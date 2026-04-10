@@ -1,0 +1,823 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sdf version="1.8">
+    <model name="fsd_racetrack_1_track">
+        <static>true</static>
+        <type>track</type>
+        <!--cone_L_001-->
+        <include>
+            <name>cone_L_001</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>1.918 1.432 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_001-->
+        <include>
+            <name>cone_R_001</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>2.299 -1.862 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_002-->
+        <include>
+            <name>cone_L_002</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>4.649 1.629 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_002-->
+        <include>
+            <name>cone_R_002</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>5.895 -2.422 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_003-->
+        <include>
+            <name>cone_L_003</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>8.847 0.954 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_003-->
+        <include>
+            <name>cone_R_003</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>8.388 -2.660 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_004-->
+        <include>
+            <name>cone_L_004</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>12.607 0.154 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_004-->
+        <include>
+            <name>cone_R_004</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>12.086 -3.158 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_005-->
+        <include>
+            <name>cone_L_005</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>16.446 -0.661 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_005-->
+        <include>
+            <name>cone_R_005</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>14.703 -4.410 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_006-->
+        <include>
+            <name>cone_L_006</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>19.697 -1.958 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_006-->
+        <include>
+            <name>cone_R_006</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>17.092 -5.512 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_007-->
+        <include>
+            <name>cone_L_007</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>23.046 -3.972 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_007-->
+        <include>
+            <name>cone_R_007</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>19.927 -7.047 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_008-->
+        <include>
+            <name>cone_L_008</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>25.369 -5.614 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_008-->
+        <include>
+            <name>cone_R_008</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>22.859 -8.674 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_009-->
+        <include>
+            <name>cone_L_009</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>27.474 -8.506 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_009-->
+        <include>
+            <name>cone_R_009</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>24.949 -11.084 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_010-->
+        <include>
+            <name>cone_L_010</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>29.007 -11.916 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_010-->
+        <include>
+            <name>cone_R_010</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>26.253 -14.524 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_011-->
+        <include>
+            <name>cone_L_011</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>29.825 -15.497 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_011-->
+        <include>
+            <name>cone_R_011</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>26.756 -18.325 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_012-->
+        <include>
+            <name>cone_L_012</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>30.807 -18.992 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_012-->
+        <include>
+            <name>cone_R_012</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>27.595 -21.868 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_013-->
+        <include>
+            <name>cone_L_013</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>33.052 -22.128 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_013-->
+        <include>
+            <name>cone_R_013</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>29.471 -24.768 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_014-->
+        <include>
+            <name>cone_L_014</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>35.030 -22.784 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_014-->
+        <include>
+            <name>cone_R_014</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>34.040 -26.821 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_015-->
+        <include>
+            <name>cone_L_015</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>36.571 -21.678 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_015-->
+        <include>
+            <name>cone_R_015</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>38.458 -26.008 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_016-->
+        <include>
+            <name>cone_L_016</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>38.763 -19.943 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_016-->
+        <include>
+            <name>cone_R_016</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>40.571 -23.885 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_017-->
+        <include>
+            <name>cone_L_017</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>40.621 -16.842 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_017-->
+        <include>
+            <name>cone_R_017</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>41.813 -21.742 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_018-->
+        <include>
+            <name>cone_L_018</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>42.031 -13.912 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_018-->
+        <include>
+            <name>cone_R_018</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>43.545 -18.334 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_019-->
+        <include>
+            <name>cone_L_019</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>43.427 -10.822 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_019-->
+        <include>
+            <name>cone_R_019</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>44.998 -15.358 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_020-->
+        <include>
+            <name>cone_L_020</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>44.397 -8.611 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_020-->
+        <include>
+            <name>cone_R_020</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>46.146 -12.824 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_021-->
+        <include>
+            <name>cone_L_021</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>45.866 -5.158 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_021-->
+        <include>
+            <name>cone_R_021</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>47.222 -10.204 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_022-->
+        <include>
+            <name>cone_L_022</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>47.010 -2.167 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_022-->
+        <include>
+            <name>cone_R_022</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>48.844 -6.989 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_023-->
+        <include>
+            <name>cone_L_023</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>48.009 1.540 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_023-->
+        <include>
+            <name>cone_R_023</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>50.371 -3.291 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_024-->
+        <include>
+            <name>cone_L_024</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>48.489 5.411 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_024-->
+        <include>
+            <name>cone_R_024</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>51.357 0.714 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_025-->
+        <include>
+            <name>cone_L_025</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>48.895 8.318 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_025-->
+        <include>
+            <name>cone_R_025</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>52.100 4.307 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_026-->
+        <include>
+            <name>cone_L_026</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>47.545 10.801 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_026-->
+        <include>
+            <name>cone_R_026</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>52.355 7.505 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_027-->
+        <include>
+            <name>cone_L_027</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>45.265 11.705 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_027-->
+        <include>
+            <name>cone_R_027</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>52.140 11.158 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_028-->
+        <include>
+            <name>cone_L_028</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>42.186 9.592 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_028-->
+        <include>
+            <name>cone_R_028</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>50.282 14.156 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_029-->
+        <include>
+            <name>cone_L_029</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>40.738 5.904 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_029-->
+        <include>
+            <name>cone_R_029</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>47.046 16.198 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_030-->
+        <include>
+            <name>cone_L_030</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>38.506 3.078 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_030-->
+        <include>
+            <name>cone_R_030</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>43.141 15.771 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_031-->
+        <include>
+            <name>cone_L_031</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>37.089 1.425 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_031-->
+        <include>
+            <name>cone_R_031</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>40.965 14.044 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_032-->
+        <include>
+            <name>cone_L_032</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>34.492 0.446 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_032-->
+        <include>
+            <name>cone_R_032</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>39.130 11.718 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_033-->
+        <include>
+            <name>cone_L_033</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>31.221 0.040 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_033-->
+        <include>
+            <name>cone_R_033</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>37.725 9.341 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_034-->
+        <include>
+            <name>cone_L_034</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>27.629 0.202 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_034-->
+        <include>
+            <name>cone_R_034</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>35.484 5.246 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_035-->
+        <include>
+            <name>cone_L_035</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>25.539 2.025 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_035-->
+        <include>
+            <name>cone_R_035</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>33.622 4.034 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_036-->
+        <include>
+            <name>cone_L_036</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>24.328 3.256 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_036-->
+        <include>
+            <name>cone_R_036</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>30.873 3.310 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_037-->
+        <include>
+            <name>cone_L_037</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>23.756 5.023 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_037-->
+        <include>
+            <name>cone_R_037</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>28.310 4.403 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_038-->
+        <include>
+            <name>cone_L_038</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>23.904 8.792 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_038-->
+        <include>
+            <name>cone_R_038</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>27.832 6.491 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_039-->
+        <include>
+            <name>cone_L_039</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>24.302 13.199 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_039-->
+        <include>
+            <name>cone_R_039</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>27.524 9.161 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_040-->
+        <include>
+            <name>cone_L_040</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>24.906 17.671 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_040-->
+        <include>
+            <name>cone_R_040</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>27.970 12.240 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_041-->
+        <include>
+            <name>cone_L_041</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>24.958 20.859 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_041-->
+        <include>
+            <name>cone_R_041</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>28.246 16.143 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_042-->
+        <include>
+            <name>cone_L_042</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>24.714 23.504 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_042-->
+        <include>
+            <name>cone_R_042</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>28.521 19.447 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_043-->
+        <include>
+            <name>cone_L_043</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>24.314 26.082 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_043-->
+        <include>
+            <name>cone_R_043</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>28.463 23.418 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_044-->
+        <include>
+            <name>cone_L_044</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>23.358 28.335 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_044-->
+        <include>
+            <name>cone_R_044</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>28.568 26.608 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_045-->
+        <include>
+            <name>cone_L_045</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>21.407 31.460 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_045-->
+        <include>
+            <name>cone_R_045</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>26.099 30.825 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_046-->
+        <include>
+            <name>cone_L_046</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>19.163 33.101 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_046-->
+        <include>
+            <name>cone_R_046</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>23.663 34.127 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_047-->
+        <include>
+            <name>cone_L_047</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>16.759 33.916 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_047-->
+        <include>
+            <name>cone_R_047</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>20.761 36.471 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_048-->
+        <include>
+            <name>cone_L_048</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>14.140 33.740 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_048-->
+        <include>
+            <name>cone_R_048</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>18.723 37.741 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_049-->
+        <include>
+            <name>cone_L_049</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>11.880 32.465 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_049-->
+        <include>
+            <name>cone_R_049</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>16.234 37.920 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_050-->
+        <include>
+            <name>cone_L_050</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>10.279 30.487 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_050-->
+        <include>
+            <name>cone_R_050</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>12.467 37.418 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_051-->
+        <include>
+            <name>cone_L_051</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>9.733 27.700 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_051-->
+        <include>
+            <name>cone_R_051</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>10.856 36.584 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_052-->
+        <include>
+            <name>cone_L_052</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>10.291 25.440 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_052-->
+        <include>
+            <name>cone_R_052</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>9.186 35.504 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_053-->
+        <include>
+            <name>cone_L_053</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>11.359 23.185 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_053-->
+        <include>
+            <name>cone_R_053</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>6.750 32.683 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_054-->
+        <include>
+            <name>cone_L_054</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>12.236 20.357 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_054-->
+        <include>
+            <name>cone_R_054</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>5.722 28.284 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_055-->
+        <include>
+            <name>cone_L_055</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>12.437 17.892 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_055-->
+        <include>
+            <name>cone_R_055</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>6.320 24.509 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_056-->
+        <include>
+            <name>cone_L_056</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>11.845 15.720 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_056-->
+        <include>
+            <name>cone_R_056</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>7.982 21.217 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_057-->
+        <include>
+            <name>cone_L_057</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>10.415 13.690 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_057-->
+        <include>
+            <name>cone_R_057</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>8.558 19.111 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_058-->
+        <include>
+            <name>cone_L_058</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>7.836 12.250 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_058-->
+        <include>
+            <name>cone_R_058</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>8.046 16.979 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_059-->
+        <include>
+            <name>cone_L_059</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>4.935 11.321 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_059-->
+        <include>
+            <name>cone_R_059</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>6.366 15.640 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_060-->
+        <include>
+            <name>cone_L_060</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>1.775 10.192 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_060-->
+        <include>
+            <name>cone_R_060</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>3.886 14.442 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_061-->
+        <include>
+            <name>cone_L_061</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>-1.298 8.819 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_061-->
+        <include>
+            <name>cone_R_061</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>0.374 13.034 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_062-->
+        <include>
+            <name>cone_L_062</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>-5.612 6.994 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_062-->
+        <include>
+            <name>cone_R_062</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-3.219 11.778 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_063-->
+        <include>
+            <name>cone_L_063</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>-6.786 4.631 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_063-->
+        <include>
+            <name>cone_R_063</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-7.286 10.300 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_064-->
+        <include>
+            <name>cone_L_064</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>-5.706 2.110 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_064-->
+        <include>
+            <name>cone_R_064</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-10.022 7.913 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_065-->
+        <include>
+            <name>cone_L_065</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>-3.082 1.303 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_065-->
+        <include>
+            <name>cone_R_065</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-10.950 5.079 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_L_066-->
+        <include>
+            <name>cone_L_066</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>-0.496 1.419 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_066-->
+        <include>
+            <name>cone_R_066</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-10.177 1.539 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_067-->
+        <include>
+            <name>cone_R_067</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-9.223 -0.346 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_068-->
+        <include>
+            <name>cone_R_068</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-6.748 -1.397 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_069-->
+        <include>
+            <name>cone_R_069</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-3.682 -2.009 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_R_070-->
+        <include>
+            <name>cone_R_070</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>-0.370 -2.083 0.000 0.000 0.000 0.000</pose>
+        </include>
+    </model>
+</sdf>

@@ -1,10 +1,10 @@
 debug_mode: false
 track:
-  name: figure8
+  name: fsd_racetrack_1_track
   start_pose:
     pitch: 0.0
     roll: 0.0
-    x: 0.0
-    y: -14.4
-    yaw: 1.57079632679
+    x: 2.1088438034057617
+    y: -0.21509206295013428
+    yaw: -0.05721079517413765
     z: 0.24

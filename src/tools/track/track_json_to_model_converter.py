@@ -17,6 +17,9 @@ class TrackJsonToModelConverter:
         # model_file_path: 模型文件的保存根目录
         self.model_file_dir = model_file_path
 
+    def get_model_folder_path(self, track_name):
+        return os.path.join(self.model_file_dir, track_name)
+
     def convert(self, overwrite=False):
         # 读取 json 文件
         track_data = self.read_json_file()
@@ -49,12 +52,12 @@ class TrackJsonToModelConverter:
         return track_data
     
     def check_model_folder_exists(self, track_name):
-        model_folder_path = os.path.join(self.model_file_dir, track_name)
+        model_folder_path = self.get_model_folder_path(track_name)
         return os.path.exists(model_folder_path)
 
     def create_model_folder(self, track_data):
         # 文件夹名以json文件名命名
-        model_folder_path = os.path.join(self.model_file_dir, track_data['track_name'])
+        model_folder_path = self.get_model_folder_path(track_data['track_name'])
         if not os.path.exists(model_folder_path): # 如果模型文件夹不存在，则创建
             os.makedirs(model_folder_path)
 
@@ -107,13 +110,13 @@ class TrackJsonToModelConverter:
         return '\n'.join(lines)
 
     def write_sdf_file(self, sdf_content, track_name):
-        sdf_file_path = os.path.join(self.model_file_dir, track_name, 'model.sdf')
+        sdf_file_path = os.path.join(self.get_model_folder_path(track_name), 'model.sdf')
         with open(sdf_file_path, 'w') as f:
             f.write(sdf_content)
         print(f"SDF文件已写入: {sdf_file_path}")
 
     def write_config_file(self, config_content, track_name):
-        config_file_path = os.path.join(self.model_file_dir, track_name, 'model.config')
+        config_file_path = os.path.join(self.get_model_folder_path(track_name), 'model.config')
         with open(config_file_path, 'w') as f:
             f.write(config_content)
         print(f"Config文件已写入: {config_file_path}")
@@ -124,7 +127,7 @@ def main():
     # 从环境变量获取模型文件的保存根目录
     model_file_dir = os.path.join(os.getenv('HPS_WS_PATH'), 'src', 'hps_description', 'models', 'tracks')
     
-    track_name = 'acceleration_with_yellow_brake' # 赛道名称
+    track_name = 'FSD_racetrack/fsd_racetrack_1' # 赛道名称
     json_file_path = os.path.join(json_file_dir, f'{track_name}.json')
 
     converter = TrackJsonToModelConverter(json_file_path, model_file_dir)

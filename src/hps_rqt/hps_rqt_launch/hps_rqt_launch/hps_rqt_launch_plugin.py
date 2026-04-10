@@ -33,6 +33,8 @@ class HpsRqtLaunchPlugin(Plugin):
         self.load_qcombo()
         # 加载启动配置到 GUI 上
         self.load_start_config_to_gui()
+        # 初始化 current_config 字典
+        self.init_current_config()
 
         # 连接信号和槽
         self.connect_signals()
@@ -78,8 +80,6 @@ class HpsRqtLaunchPlugin(Plugin):
         """将 config.yaml 的内容加载到 GUI 上"""
         # 首先读取配置文件，得到一个字典
         start_config = self.read_yaml(self.start_config_path)
-        # 将读取的配置保存到 current_config 中，供后续使用
-        self.current_config = copy.deepcopy(start_config)
 
         # ============= 加载 Debug 模式设置 =============
         debug_mode = start_config.get('debug_mode', False)
@@ -87,16 +87,41 @@ class HpsRqtLaunchPlugin(Plugin):
 
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
+        track_name = track.get('name', '')
         track_combo = self._ui.TrackSelector
         flag = False
         for i in range(track_combo.count()):
-            if track_combo.itemText(i) == track:
+            if track_combo.itemText(i) == track_name:
                 track_combo.setCurrentIndex(i)
                 flag = True
                 break
         # 如果没有找到对应项，设置为默认赛道（第一个）
         if not flag:
+            print(f'[WARNING] 配置文件中的赛道 "{track_name}" 不在下拉列表中，已设置为默认赛道', flush=True)
             track_combo.setCurrentIndex(0)
+
+    def init_current_config(self):
+        """根据 GUI 当前的设置初始化 current_config 字典"""
+        track_name = self._ui.TrackSelector.currentText()
+        track_json_stem = track_name[:-6] if track_name.endswith('_track') else track_name
+        track_json_name = track_json_stem + '.json'
+        track_config = self.read_json(os.path.join(self.hps_core_tracks_dir, track_json_name))
+
+        start_pose_from_json = track_config.get('start_pose', {})
+        self.current_config = {
+            'debug_mode': self._ui.DebugModeCheckBox.isChecked(),
+            'track': {
+                'name': track_name,
+                'start_pose': {
+                    'x': start_pose_from_json.get('x', 0.0),
+                    'y': start_pose_from_json.get('y', 0.0),
+                    'z': start_pose_from_json.get('z', 0.0),
+                    'roll': start_pose_from_json.get('roll', 0.0),
+                    'pitch': start_pose_from_json.get('pitch', 0.0),
+                    'yaw': start_pose_from_json.get('yaw', 0.0),
+                }
+            }
+        }
 
     def init_plugin(self):
         """插件初始化"""
@@ -212,13 +237,22 @@ class HpsRqtLaunchPlugin(Plugin):
 
     def on_TrackSelector_currentIndexChanged(self):
         """处理赛道选择下拉列表变化事件的回调函数"""
-        print(f"[INFO] 选择了赛道: {self._ui.TrackSelector.currentText()}", flush=True)
+        print(f"[INFO] 选择赛道: {self._ui.TrackSelector.currentText()}", flush=True)
         # 设置赛道名
         self.current_config['track']['name'] = self._ui.TrackSelector.currentText()
         # 设置赛道配置中的赛车初始位姿（从对应的 track_config.json 文件中读取）
-        track_config = self.read_json(os.path.join(self.hps_core_tracks_dir, self.current_config['track']['name'] + '.json'))
-        track_config_start_pose = track_config.get('start_pose', [0, 0, 0, 0, 0, 0])
-        self.current_config['track']['start_pose'] = track_config_start_pose
+        track_name = self.current_config['track']['name']
+        if track_name.endswith('_track'): # 去掉后缀 "_track"，得到纯赛道名
+            track_name = track_name[:-6]
+        track_json_name = track_name + '.json'
+        track_config = self.read_json(os.path.join(self.hps_core_tracks_dir, track_json_name))
+        self.current_config['track']['start_pose']['x'] = track_config['start_pose']['x']
+        self.current_config['track']['start_pose']['y'] = track_config['start_pose']['y']
+        self.current_config['track']['start_pose']['z'] = track_config['start_pose']['z']
+        self.current_config['track']['start_pose']['roll'] = track_config['start_pose']['roll']
+        self.current_config['track']['start_pose']['pitch'] = track_config['start_pose']['pitch']
+        self.current_config['track']['start_pose']['yaw'] = track_config['start_pose']['yaw']
+
         self.save_config_to_yaml(self.hps_core_config_path)
 
     def on_TrackSelectorRefreshButton_clicked(self):
