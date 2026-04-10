@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sdf version="1.8">
-    <model name="acceleration_with_yellow_brake_track">
+    <model name="acceleration_track">
         <static>true</static>
         <type>track</type>
         <!--cone_L_001-->

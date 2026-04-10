@@ -31,7 +31,7 @@ def spawn_track(context, *args, **kwargs):
     # track.sdf 文件路径
     track_sdf_path = os.path.join(
         FindPackageShare('hps_description').find('hps_description'),
-        'models', 'tracks', track_name, 'model.sdf'
+        'models', 'tracks', f'{track_name}' + '_track', 'model.sdf'
     )
     if not os.path.exists(track_sdf_path):
         print(f"[ERROR] 赛道文件 {track_sdf_path} 不存在，请检查配置文件中的 track 参数是否正确", flush=True)
