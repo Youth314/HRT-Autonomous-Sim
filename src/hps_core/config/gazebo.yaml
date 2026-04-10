@@ -1,0 +1,3 @@
+# Gazebo 仿真相关的配置文件
+# 基础世界文件
+world: base.sdf

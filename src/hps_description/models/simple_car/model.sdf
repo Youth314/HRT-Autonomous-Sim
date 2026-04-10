@@ -1,0 +1,219 @@
+<?xml version="1.0"?>
+<sdf version="1.8">
+  <model name='simple_car' canonical_link='chassis'>
+
+    <!-- 插件 -->
+    <plugin name="HelloPlugin" filename="libhello_plugin.so">
+    </plugin>
+
+    <!-- 底盘 -->
+    <link name='chassis'>
+      <pose relative_to='__model__'>0.5 0 0.4 0 0 0</pose>
+
+      <!-- 惯性性质 -->
+      <inertial>
+        <mass>1.14395</mass>
+        <inertia>
+          <ixx>0.095329</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.381317</iyy>
+          <iyz>0</iyz>
+          <izz>0.476646</izz>
+        </inertia>
+      </inertial>
+
+      <!-- 可视化 -->
+      <visual name='visual'>
+        <geometry>
+          <box>
+            <size>2.0 1.0 0.5</size>
+          </box>
+        </geometry>
+
+        <material>
+          <ambient>0.0 0.0 1.0 1</ambient>
+          <diffuse>0.0 0.0 1.0 1</diffuse>
+          <specular>0.0 0.0 1.0 1</specular>
+        </material>
+      </visual>
+
+      <!-- 碰撞 -->
+      <collision name='collision'>
+        <geometry>
+          <box>
+            <size>2.0 1.0 0.5</size>
+          </box>
+        </geometry>
+      </collision>
+
+    </link>
+
+    <!-- 左轮 -->
+    <link name='left_wheel'>
+      <pose relative_to="chassis">-0.5 0.6 0 -1.5707 0 0</pose>
+
+      <inertial>
+        <mass>1</mass>
+        <inertia>
+          <ixx>0.043333</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.043333</iyy>
+          <iyz>0</iyz>
+          <izz>0.08</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='visual'>
+        <geometry>
+          <cylinder>
+            <radius>0.4</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>1.0 0.0 0.0 1</ambient>
+          <diffuse>1.0 0.0 0.0 1</diffuse>
+          <specular>1.0 0.0 0.0 1</specular>
+        </material>
+      </visual>
+
+      <collision name='collision'>
+        <geometry>
+          <cylinder>
+            <radius>0.4</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+      </collision>
+
+    </link>
+
+    <!-- 右轮 -->
+    <link name='right_wheel'>
+      <pose relative_to="chassis">-0.5 -0.6 0 -1.5707 0 0</pose>
+
+      <inertial>
+        <mass>1</mass>
+        <inertia>
+          <ixx>0.043333</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.043333</iyy>
+          <iyz>0</iyz>
+          <izz>0.08</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='visual'>
+        <geometry>
+          <cylinder>
+            <radius>0.4</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>1.0 0.0 0.0 1</ambient>
+          <diffuse>1.0 0.0 0.0 1</diffuse>
+          <specular>1.0 0.0 0.0 1</specular>
+        </material>
+      </visual>
+
+      <collision name='collision'>
+        <geometry>
+          <cylinder>
+            <radius>0.4</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+      </collision>
+
+    </link>
+
+    <!-- 前轮支架坐标系（以底盘为参考） -->
+    <frame name="caster_frame" attached_to='chassis'>
+      <pose>0.8 0 -0.2 0 0 0</pose>
+    </frame>
+
+    <!-- 前轮 -->
+    <link name='caster'>
+      <pose relative_to='caster_frame' />
+
+      <inertial>
+        <mass>1</mass>
+        <inertia>
+          <ixx>0.016</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.016</iyy>
+          <iyz>0</iyz>
+          <izz>0.016</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='visual'>
+        <geometry>
+          <sphere>
+            <radius>0.2</radius>
+          </sphere>
+        </geometry>
+        <material>
+          <ambient>0.0 1 0.0 1</ambient>
+          <diffuse>0.0 1 0.0 1</diffuse>
+          <specular>0.0 1 0.0 1</specular>
+        </material>
+      </visual>
+
+      <collision name='collision'>
+        <geometry>
+          <sphere>
+            <radius>0.2</radius>
+          </sphere>
+        </geometry>
+      </collision>
+
+    </link>
+
+    <!-- 左轮关节 -->
+    <joint name='left_wheel_joint' type='revolute'>
+      <pose relative_to='left_wheel' />
+
+      <parent>chassis</parent>
+      <child>left_wheel</child>
+
+      <axis>
+        <xyz expressed_in='__model__'>0 1 0</xyz>
+        <limit>
+          <lower>-1.79769e+308</lower>    <!-- 负无穷 -->
+          <upper>1.79769e+308</upper>     <!-- 正无穷 -->
+        </limit>
+      </axis>
+
+    </joint>
+
+    <!-- 右轮关节 -->
+    <joint name='right_wheel_joint' type='revolute'>
+      <pose relative_to='right_wheel' />
+
+      <parent>chassis</parent>
+      <child>right_wheel</child>
+
+      <axis>
+        <xyz expressed_in='__model__'>0 1 0</xyz>
+        <limit>
+          <lower>-1.79769e+308</lower>
+          <upper>1.79769e+308</upper>
+        </limit>
+      </axis>
+
+    </joint>
+
+    <!-- 前轮关节 -->
+    <joint name='caster_wheel' type='ball'>
+      <parent>chassis</parent>
+      <child>caster</child>
+    </joint>
+
+  </model>
+</sdf>

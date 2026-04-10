@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sdf version="1.8">
+    <model name="example_track">
+        <static>true</static>
+        <type>track</type>
+        <!--cone_001-->
+        <include>
+            <name>cone_001</name>
+            <uri>model://cones/small_red_cone</uri>
+            <pose>1.000 -4.500 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_002-->
+        <include>
+            <name>cone_002</name>
+            <uri>model://cones/small_blue_cone</uri>
+            <pose>1.000 -1.500 0.000 0.000 0.000 1.570</pose>
+        </include>
+        <!--cone_003-->
+        <include>
+            <name>cone_003</name>
+            <uri>model://cones/small_yellow_cone</uri>
+            <pose>1.000 1.500 0.000 0.000 0.000 0.000</pose>
+        </include>
+        <!--cone_004-->
+        <include>
+            <name>cone_004</name>
+            <uri>model://cones/big_yellow_cone</uri>
+            <pose>1.000 4.500 0.000 0.000 0.000 1.570</pose>
+        </include>
+    </model>
+</sdf>

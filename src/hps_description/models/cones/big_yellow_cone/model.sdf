@@ -1,0 +1,21 @@
+<?xml version='1.0'?>
+<sdf version='1.8'>
+  <model name='big_yellow_cone'>
+    <static>true</static>
+
+    <type>cone</type>
+
+    <link name='link'>
+      <pose>0 0 0 0 0 0</pose>
+      
+      <!-- 视觉 -->
+      <visual name='visual'>
+        <geometry>
+          <mesh>
+            <uri>file://cones/big_yellow_cone/meshes/big_yellow_cone.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

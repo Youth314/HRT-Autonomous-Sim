@@ -1,0 +1,230 @@
+<?xml version="1.0"?>
+<sdf version="1.8">
+  <model name='racecar' canonical_link='chassis'>
+    <static>true</static>
+
+    <type>racecar</type>
+
+    <!-- 核心插件 -->
+    <plugin name='RacecarCorePlugin' filename='libracecar_core_plugin.so'>
+      <!-- 执行器模型 -->
+      <executor_model>BicycleExecutorModel</executor_model>
+      <!-- 轮胎模型 -->
+      <tire_model>DefaultTireModel</tire_model>
+      <!-- 动力学模型 -->
+      <dynamics_model>DefaultDynamicsModel</dynamics_model>
+
+      <!-- 几何参数 -->
+      <COG_to_front_axle>0.819</COG_to_front_axle> <!-- 质心到前轴距离 -->
+      <COG_to_rear_axle>0.711</COG_to_rear_axle> <!-- 质心到后轴距离 -->
+      <track_width>1.4</track_width> <!-- 轮距（左右对陈） -->
+      <wheel_radius>0.2525</wheel_radius> <!-- 轮半径 -->
+      <!-- 整车物理参数 -->
+      <mass>225.0</mass> <!-- 车辆质量（kg） -->
+      <yaw_inertia>31.27</yaw_inertia> <!-- 车辆绕z轴转动惯量（kg*m^2） -->
+      <gravity>9.81</gravity> <!-- 重力加速度（m/s^2） -->
+      <front_axle_load_ratio>0.45</front_axle_load_ratio> <!-- 前轴载荷占比 -->
+      <height_COG>0.4</height_COG> <!-- 质心高度（m） -->
+      <!-- 执行器参数 -->
+      <max_steering_angle>0.4363323129985824</max_steering_angle> <!-- 最大转向角 -->
+      <max_steering_angle_rate>0.5</max_steering_angle_rate> <!-- 最大转向角速度 -->
+      <max_steering_angle_acceleration>10.0</max_steering_angle_acceleration> <!-- 最大转向角加速度 -->
+      <max_wheel_speed>120.0</max_wheel_speed> <!-- 最大轮速 -->
+      <max_wheel_acceleration>12.0</max_wheel_acceleration> <!-- 最大轮加速度 -->
+      <max_wheel_deceleration>40.0</max_wheel_deceleration> <!-- 最大轮减速度 -->
+      <!-- Pacejka 轮胎模型参数，暂时只采用一套 BCDE 参数以适配老仿真 -->
+      <tire_pacejka_b>12.56</tire_pacejka_b>
+      <tire_pacejka_c>1.38</tire_pacejka_c>
+      <tire_pacejka_d>1.60</tire_pacejka_d>
+      <tire_pacejka_e>-0.58</tire_pacejka_e>
+      <!-- 空气动力学参数 -->
+      <aero_drag_coeff>0.5</aero_drag_coeff>
+      <aero_downforce_coeff>0.0</aero_downforce_coeff>
+
+      <!-- 碰撞体积 -->
+      <collision_area>
+        <!-- 包围球-->
+        <bounding_sphere>
+          <center>0.4 0 0.4</center>
+          <radius>10.0</radius>
+        </bounding_sphere>
+  
+        <!-- OBB 箱体 -->
+        <obb>
+          <size>2.8 1.7 1.2</size>
+          <pose>0.4 0 0.4 0 0 0</pose>
+        </obb>
+      </collision_area>
+    </plugin>
+
+    <!-- current_pose 发布插件 -->
+    <plugin name='CurrentPosePubPlugin' filename='libcurrent_pose_pub_plugin.so'>
+      <!-- 发布频率 -->
+      <pub_rate_hz>200</pub_rate_hz>
+    </plugin>
+
+
+    <!-- 车身 -->
+    <link name='chassis'>
+      <visual name='chassis_visual'>
+        <geometry>
+          <mesh>
+            <uri>model://race_car/meshes/chassis.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name='chassis_collision'>
+        <geometry>
+          <mesh>
+            <uri>model://race_car/meshes/chassis.dae</uri>
+          </mesh>
+        </geometry>
+      </collision>
+
+      <inertial>
+        <mass>140.0</mass>
+        <inertia>
+          <ixx>16.3</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>33.6</iyy>
+          <iyz>0</iyz>
+          <izz>47.9</izz>
+        </inertia>
+      </inertial>
+    </link>
+
+    <!-- 左前轮 -->
+    <link name='wheel_lf'>
+      <pose relative_to='chassis'>0.819 0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>10.0</mass>
+        <inertia>
+          <ixx>0.3</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.2</iyy>
+          <iyz>0</iyz>
+          <izz>0.2</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='wheel_lf_visual'>
+        <geometry>
+          <mesh>
+            <uri>model://race_car/meshes/wheel_left.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name='wheel_lf_collision'>
+        <geometry>
+          <cylinder>
+            <radius>0.2525</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 右前轮 -->
+    <link name='wheel_rf'>
+      <pose relative_to='chassis'>0.819 -0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>10.0</mass>
+        <inertia>
+          <ixx>0.3</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.2</iyy>
+          <iyz>0</iyz>
+          <izz>0.2</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='wheel_rf_visual'>
+        <geometry>
+          <mesh>
+            <uri>model://race_car/meshes/wheel_right.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name='wheel_rf_collision'>
+        <geometry>
+          <cylinder>
+            <radius>0.2525</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 左后轮 -->
+    <link name='wheel_lb'>
+      <pose relative_to='chassis'>-0.711 0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>10.0</mass>
+        <inertia>
+          <ixx>0.3</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.2</iyy>
+          <iyz>0</iyz>
+          <izz>0.2</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='wheel_lb_visual'>
+        <geometry>
+          <mesh>
+            <uri>model://race_car/meshes/wheel_left.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name='wheel_lb_collision'>
+        <geometry>
+          <cylinder>
+            <radius>0.2525</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 右后轮 -->
+    <link name='wheel_rb'>
+      <pose relative_to='chassis'>-0.711 -0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>10.0</mass>
+        <inertia>
+          <ixx>0.3</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>0.2</iyy>
+          <iyz>0</iyz>
+          <izz>0.2</izz>
+        </inertia>
+      </inertial>
+
+      <visual name='wheel_rb_visual'>
+        <geometry>
+          <mesh>
+            <uri>model://race_car/meshes/wheel_right.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name='wheel_rb_collision'>
+        <geometry>
+          <cylinder>
+            <radius>0.2525</radius>
+            <length>0.2</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

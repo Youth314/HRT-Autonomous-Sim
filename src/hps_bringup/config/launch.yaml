@@ -1,0 +1,2 @@
+# 是否启动配置 GUI 界面
+use_gui: true

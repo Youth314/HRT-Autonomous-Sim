@@ -1,0 +1,15 @@
+<library path="hps_rqt_launch.hps_rqt_launch_plugin">
+  <class name="HpsRqtLaunchPlugin" type="hps_rqt_launch.hps_rqt_launch_plugin.HpsRqtLaunchPlugin" base_class_type="rqt_gui_py::Plugin">
+    <description>
+      HRT Perception Simulation Launcher Plugin for RQT.
+    </description>
+    <qtgui>
+      <group>
+        <label>Simulation</label>
+      </group>
+      <label>HRT Perception Sim Launcher</label>
+      <icon type="theme">system-run</icon>
+      <statustip>Launch HRT Perception simulation environment</statustip>
+    </qtgui>
+  </class>
+</library>

@@ -1,0 +1,15 @@
+<library path="hps_rqt_control.hps_rqt_control_plugin">
+  <class name="HpsRqtControlPlugin" type="hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin" base_class_type="rqt_gui_py::Plugin">
+    <description>
+      HRT Perception Simulation Control Plugin for RQT.
+    </description>
+    <qtgui>
+      <group>
+        <label>Simulation</label>
+      </group>
+      <label>HRT Perception Sim Control</label>
+      <icon type="theme">system-run</icon>
+      <statustip>Control HRT Perception simulation environment</statustip>
+    </qtgui>
+  </class>
+</library>
