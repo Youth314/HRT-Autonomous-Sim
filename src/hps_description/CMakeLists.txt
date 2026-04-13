@@ -16,6 +16,26 @@ install(DIRECTORY models
   DESTINATION share/${PROJECT_NAME}/
 )
 
+# 安装 xacro 文件
+install(DIRECTORY xacro
+  DESTINATION share/${PROJECT_NAME}/
+)
+
+# 安装配置文件
+install(DIRECTORY config
+  DESTINATION share/${PROJECT_NAME}/
+)
+
+# 安装赛道参数（yaml）
+install(DIRECTORY tracks
+  DESTINATION share/${PROJECT_NAME}/
+)
+
+# 安装 launch 文件
+install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME}/
+)
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights

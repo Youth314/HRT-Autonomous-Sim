@@ -27,6 +27,7 @@
   <depend>foxglove_bridge</depend>
   <depend>nlohmann_json</depend>
   <depend>yaml-cpp</depend>
+  <exec_depend>hps_description</exec_depend>
   
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>

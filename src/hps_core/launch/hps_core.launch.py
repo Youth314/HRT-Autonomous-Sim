@@ -85,7 +85,7 @@ def generate_launch_description():
     load_track = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([
-                FindPackageShare('hps_core'),
+                FindPackageShare('hps_description'),
                 'launch/load_track.launch.py'
             ])
         )
@@ -96,7 +96,7 @@ def generate_launch_description():
     load_racecar = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([
-                FindPackageShare('hps_core'),
+                FindPackageShare('hps_description'),
                 'launch/load_racecar.launch.py'
             ])
         )

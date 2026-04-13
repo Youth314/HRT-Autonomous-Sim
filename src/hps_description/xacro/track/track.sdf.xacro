@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<sdf version="1.8" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- 输入参数：赛道 YAML 配置路径 -->
+  <xacro:arg name="config_file" default=""/>
+  <!-- 从 YAML 加载赛道参数 -->
+  <xacro:property name="cfg" value="${xacro.load_yaml('$(arg config_file)')}"/>
+
+  <!-- 递归展开 cones 列表，生成 include -->
+  <xacro:macro name="emit_cones" params="cones idx:=0">
+    <xacro:if value="${idx &lt; len(cones)}">
+      <xacro:property name="cone" value="${cones[idx]}"/>
+      <xacro:property name="cone_color" value="${str(cone.get('color', 'yellow')).lower()}"/>
+      <xacro:property name="cone_size" value="${str(cone.get('size', 'small')).lower()}"/>
+      <xacro:property name="cone_uri"
+                      value="${'model://cones/small_red_cone' if cone_color == 'red' else 'model://cones/small_blue_cone' if cone_color == 'blue' else 'model://cones/big_yellow_cone' if cone_color == 'yellow' and cone_size == 'big' else 'model://cones/small_yellow_cone'}"/>
+
+      <include>
+        <name>${cone.get('name', 'cone_' + str(idx))}</name>
+        <uri>${cone_uri}</uri>
+        <pose>${'%.3f %.3f %.3f %.3f %.3f %.3f' % (float(cone.get('x', 0.0)), float(cone.get('y', 0.0)), float(cone.get('z', 0.0)), float(cone.get('roll', 0.0)), float(cone.get('pitch', 0.0)), float(cone.get('yaw', 0.0)))}</pose>
+      </include>
+
+      <xacro:emit_cones cones="${cones}" idx="${idx + 1}"/>
+    </xacro:if>
+  </xacro:macro>
+
+  <!-- 赛道主模型 -->
+  <model name="${cfg.get('track_name', 'track')}">
+    <static>true</static>
+    <type>track</type>
+    <xacro:emit_cones cones="${cfg.get('cones', [])}"/>
+  </model>
+</sdf>

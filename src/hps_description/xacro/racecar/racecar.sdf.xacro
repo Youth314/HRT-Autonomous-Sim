@@ -1,0 +1,311 @@
+<?xml version="1.0"?>
+<sdf version="1.8" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- 输入参数：由 launch 传入配置文件路径 -->
+  <xacro:arg name="config_file" default=""/>
+  <!-- 从 YAML 加载模型参数 -->
+  <xacro:property name="cfg" value="${xacro.load_yaml('$(arg config_file)')}"/>
+
+  <!-- racecar 主模型 -->
+  <model name="${cfg['racecar']['name']}" canonical_link="chassis">
+    <static>${'true' if cfg['racecar']['static'] else 'false'}</static>
+
+    <type>${cfg['racecar']['type']}</type>
+
+    <!-- 核心车辆插件 -->
+    <plugin name="RacecarCorePlugin" filename="libracecar_core_plugin.so">
+      <!-- 执行器/轮胎/动力学模型选择 -->
+      <executor_model>${cfg['core_plugin']['executor_model']}</executor_model>
+      <tire_model>${cfg['core_plugin']['tire_model']}</tire_model>
+      <dynamics_model>${cfg['core_plugin']['dynamics_model']}</dynamics_model>
+
+      <!-- 几何参数 -->
+      <COG_to_front_axle>${cfg['core_plugin']['cog_to_front_axle']}</COG_to_front_axle>
+      <COG_to_rear_axle>${cfg['core_plugin']['cog_to_rear_axle']}</COG_to_rear_axle>
+      <track_width>${cfg['core_plugin']['track_width']}</track_width>
+      <wheel_radius>${cfg['core_plugin']['wheel_radius']}</wheel_radius>
+      <!-- 整车物理参数 -->
+      <mass>${cfg['core_plugin']['mass']}</mass>
+      <yaw_inertia>${cfg['core_plugin']['yaw_inertia']}</yaw_inertia>
+      <gravity>${cfg['core_plugin']['gravity']}</gravity>
+      <front_axle_load_ratio>${cfg['core_plugin']['front_axle_load_ratio']}</front_axle_load_ratio>
+      <height_COG>${cfg['core_plugin']['height_cog']}</height_COG>
+
+      <!-- 执行器约束 -->
+      <max_steering_angle>${cfg['core_plugin']['max_steering_angle']}</max_steering_angle>
+      <max_steering_angle_rate>${cfg['core_plugin']['max_steering_angle_rate']}</max_steering_angle_rate>
+      <max_steering_angle_acceleration>${cfg['core_plugin']['max_steering_angle_acceleration']}</max_steering_angle_acceleration>
+      <max_wheel_speed>${cfg['core_plugin']['max_wheel_speed']}</max_wheel_speed>
+      <max_wheel_acceleration>${cfg['core_plugin']['max_wheel_acceleration']}</max_wheel_acceleration>
+      <max_wheel_deceleration>${cfg['core_plugin']['max_wheel_deceleration']}</max_wheel_deceleration>
+
+      <!-- Pacejka 轮胎参数 -->
+      <tire_pacejka_b>${cfg['core_plugin']['tire_pacejka_b']}</tire_pacejka_b>
+      <tire_pacejka_c>${cfg['core_plugin']['tire_pacejka_c']}</tire_pacejka_c>
+      <tire_pacejka_d>${cfg['core_plugin']['tire_pacejka_d']}</tire_pacejka_d>
+      <tire_pacejka_e>${cfg['core_plugin']['tire_pacejka_e']}</tire_pacejka_e>
+
+      <!-- 空气动力学参数 -->
+      <aero_drag_coeff>${cfg['core_plugin']['aero_drag_coeff']}</aero_drag_coeff>
+      <aero_downforce_coeff>${cfg['core_plugin']['aero_downforce_coeff']}</aero_downforce_coeff>
+
+      <!-- debug snapshot 参数 -->
+      <debug_snapshot_enabled>${'true' if cfg['core_plugin']['debug_snapshot_enabled'] else 'false'}</debug_snapshot_enabled>
+      <debug_snapshot_output_dir>${cfg['core_plugin']['debug_snapshot_output_dir']}</debug_snapshot_output_dir>
+      <debug_snapshot_output_name>${cfg['core_plugin']['debug_snapshot_output_name']}</debug_snapshot_output_name>
+      <debug_snapshot_decimation>${cfg['core_plugin']['debug_snapshot_decimation']}</debug_snapshot_decimation>
+      <debug_snapshot_max_rows>${cfg['core_plugin']['debug_snapshot_max_rows']}</debug_snapshot_max_rows>
+      <debug_snapshot_max_file_size_mb>${cfg['core_plugin']['debug_snapshot_max_file_size_mb']}</debug_snapshot_max_file_size_mb>
+      <debug_snapshot_flush_every_step>${'true' if cfg['core_plugin']['debug_snapshot_flush_every_step'] else 'false'}</debug_snapshot_flush_every_step>
+
+      <!-- 车辆碰撞包络配置 -->
+      <collision_area>
+        <bounding_sphere>
+          <center>${cfg['core_plugin']['collision_area']['bounding_sphere']['center']}</center>
+          <radius>${cfg['core_plugin']['collision_area']['bounding_sphere']['radius']}</radius>
+        </bounding_sphere>
+
+        <obb>
+          <size>${cfg['core_plugin']['collision_area']['obb']['size']}</size>
+          <pose>${cfg['core_plugin']['collision_area']['obb']['pose']}</pose>
+        </obb>
+      </collision_area>
+    </plugin>
+
+    <!-- current pose 发布插件 -->
+    <plugin name="CurrentPosePubPlugin" filename="libcurrent_pose_pub_plugin.so">
+      <!-- 发布频率 -->
+      <pub_rate_hz>${cfg['current_pose_pub']['rate_hz']}</pub_rate_hz>
+    </plugin>
+
+    <!-- 雷达坐标系 -->
+    <frame name="lidar_frame" attached_to="chassis">
+      <pose>${cfg['frames']['lidar_pose']}</pose>
+    </frame>
+
+    <!-- IMU 坐标系 -->
+    <frame name="imu_frame" attached_to="chassis">
+      <pose>${cfg['frames']['imu_pose']}</pose>
+    </frame>
+
+    <!-- 车身 -->
+    <link name="chassis">
+      <visual name="chassis_visual">
+        <geometry>
+          <mesh>
+            <uri>model://racecar/meshes/chassis.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name="chassis_collision">
+        <geometry>
+          <mesh>
+            <uri>model://racecar/meshes/chassis.dae</uri>
+          </mesh>
+        </geometry>
+      </collision>
+
+      <inertial>
+        <mass>${cfg['chassis']['inertial_mass']}</mass>
+        <inertia>
+          <ixx>${cfg['chassis']['inertia']['ixx']}</ixx>
+          <ixy>${cfg['chassis']['inertia']['ixy']}</ixy>
+          <ixz>${cfg['chassis']['inertia']['ixz']}</ixz>
+          <iyy>${cfg['chassis']['inertia']['iyy']}</iyy>
+          <iyz>${cfg['chassis']['inertia']['iyz']}</iyz>
+          <izz>${cfg['chassis']['inertia']['izz']}</izz>
+        </inertia>
+      </inertial>
+
+      <!-- 雷达位置可视化 -->
+      <visual name="lidar_visual">
+        <pose relative_to="lidar_frame">0 0 0 0 0 0</pose>
+        <geometry>
+          <sphere>
+            <radius>0.05</radius>
+          </sphere>
+        </geometry>
+        <material>
+          <ambient>1 0 0 1</ambient>
+          <diffuse>1 0 0 1</diffuse>
+          <specular>1 0 0 1</specular>
+        </material>
+      </visual>
+
+      <!-- 激光雷达传感器 -->
+      <sensor name="gpu_lidar" type="gpu_lidar">
+        <pose relative_to="lidar_frame">0 0 0 0 0 0</pose>
+        <topic>${cfg['lidar']['topic']}</topic>
+        <update_rate>${cfg['lidar']['update_rate']}</update_rate>
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>${cfg['lidar']['horizontal']['samples']}</samples>
+              <resolution>${cfg['lidar']['horizontal']['resolution']}</resolution>
+              <!-- -80 deg -->
+              <min_angle>${cfg['lidar']['horizontal']['min_angle']}</min_angle>
+              <!-- 80 deg -->
+              <max_angle>${cfg['lidar']['horizontal']['max_angle']}</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>${cfg['lidar']['vertical']['samples']}</samples>
+              <resolution>${cfg['lidar']['vertical']['resolution']}</resolution>
+              <!-- -30 deg -->
+              <min_angle>${cfg['lidar']['vertical']['min_angle']}</min_angle>
+              <!-- 30 deg -->
+              <max_angle>${cfg['lidar']['vertical']['max_angle']}</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>${cfg['lidar']['range']['min']}</min>
+            <max>${cfg['lidar']['range']['max']}</max>
+            <resolution>${cfg['lidar']['range']['resolution']}</resolution>
+          </range>
+        </ray>
+        <always_on>${'1' if cfg['lidar']['always_on'] else '0'}</always_on>
+        <visualize>${'true' if cfg['lidar']['visualize'] else 'false'}</visualize>
+      </sensor>
+
+      <!-- IMU 传感器 -->
+      <sensor name="imu_sensor" type="imu">
+        <pose relative_to="imu_frame">0 0 0 0 0 0</pose>
+        <always_on>${'1' if cfg['imu']['always_on'] else '0'}</always_on>
+        <update_rate>${cfg['imu']['update_rate']}</update_rate>
+        <visualize>${'true' if cfg['imu']['visualize'] else 'false'}</visualize>
+        <topic>${cfg['imu']['topic']}</topic>
+      </sensor>
+    </link>
+
+    <!-- 左前轮 -->
+    <link name="wheel_lf">
+      <pose relative_to="chassis">0.819 0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>${cfg['wheel']['mass']}</mass>
+        <inertia>
+          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
+          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
+          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
+          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
+          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
+          <izz>${cfg['wheel']['inertia']['izz']}</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="wheel_lf_visual">
+        <geometry>
+          <mesh>
+            <uri>model://racecar/meshes/wheel_left.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name="wheel_lf_collision">
+        <geometry>
+          <cylinder>
+            <radius>${cfg['wheel']['radius']}</radius>
+            <length>${cfg['wheel']['length']}</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 右前轮 -->
+    <link name="wheel_rf">
+      <pose relative_to="chassis">0.819 -0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>${cfg['wheel']['mass']}</mass>
+        <inertia>
+          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
+          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
+          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
+          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
+          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
+          <izz>${cfg['wheel']['inertia']['izz']}</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="wheel_rf_visual">
+        <geometry>
+          <mesh>
+            <uri>model://racecar/meshes/wheel_right.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name="wheel_rf_collision">
+        <geometry>
+          <cylinder>
+            <radius>${cfg['wheel']['radius']}</radius>
+            <length>${cfg['wheel']['length']}</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 左后轮 -->
+    <link name="wheel_lb">
+      <pose relative_to="chassis">-0.711 0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>${cfg['wheel']['mass']}</mass>
+        <inertia>
+          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
+          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
+          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
+          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
+          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
+          <izz>${cfg['wheel']['inertia']['izz']}</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="wheel_lb_visual">
+        <geometry>
+          <mesh>
+            <uri>model://racecar/meshes/wheel_left.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name="wheel_lb_collision">
+        <geometry>
+          <cylinder>
+            <radius>${cfg['wheel']['radius']}</radius>
+            <length>${cfg['wheel']['length']}</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+
+    <!-- 右后轮 -->
+    <link name="wheel_rb">
+      <pose relative_to="chassis">-0.711 -0.7 0 1.5708 0 0</pose>
+      <inertial>
+        <mass>${cfg['wheel']['mass']}</mass>
+        <inertia>
+          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
+          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
+          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
+          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
+          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
+          <izz>${cfg['wheel']['inertia']['izz']}</izz>
+        </inertia>
+      </inertial>
+
+      <visual name="wheel_rb_visual">
+        <geometry>
+          <mesh>
+            <uri>model://racecar/meshes/wheel_right.dae</uri>
+          </mesh>
+        </geometry>
+      </visual>
+
+      <collision name="wheel_rb_collision">
+        <geometry>
+          <cylinder>
+            <radius>${cfg['wheel']['radius']}</radius>
+            <length>${cfg['wheel']['length']}</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

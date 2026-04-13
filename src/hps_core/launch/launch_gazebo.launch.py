@@ -33,8 +33,15 @@ def launch_gazebo_func(context, *args, **kwargs):
         print(f"[ERROR] 读取 {gazebo_yaml} 出错: {e}", flush=True)
         import sys; sys.exit(1)
 
-    # 加载 debug 模式
-    launch_yaml = os.path.join(ws_path, 'config', 'launch.yaml')
+    # 加载 debug 模式（优先 HPS_CONFIG_DIR，其次兼容旧路径）
+    launch_yaml_candidates = []
+    config_dir = os.getenv('HPS_CONFIG_DIR')
+    if config_dir:
+        launch_yaml_candidates.append(os.path.join(config_dir, 'launch.yaml'))
+    launch_yaml_candidates.append(os.path.join(ws_path, '.config', 'launch.yaml'))
+    launch_yaml_candidates.append(os.path.join(ws_path, 'config', 'launch.yaml'))
+
+    launch_yaml = next((p for p in launch_yaml_candidates if os.path.exists(p)), launch_yaml_candidates[0])
     debug_mode = False
     try:
         with open(launch_yaml, 'r') as f:

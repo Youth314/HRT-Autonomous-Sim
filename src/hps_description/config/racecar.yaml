@@ -1,0 +1,170 @@
+# racecar 模型参数配置
+# 该文件由 load_racecar.launch.py 传入 xacro，用于组装完整 SDF。
+# 字段组织尽量与 models/racecar/model.sdf 的语义分段一致，便于对照维护。
+
+racecar:
+  # Gazebo 中实体名称（spawn 时可被 launch 参数 entity_name 覆盖）
+  name: racecar
+  # 车辆是否静态（true 时车辆不会受动力学影响）
+  static: true
+  # 车辆类型标识，供插件或上层逻辑识别
+  type: racecar
+
+core_plugin:
+  # ==================== 核心模型选择 ====================
+  # 执行器模型
+  executor_model: BicycleExecutorModel
+  # 轮胎模型
+  tire_model: DefaultTireModel
+  # 动力学模型
+  dynamics_model: DefaultDynamicsModel
+
+  # ==================== 几何参数 ====================
+  # 质心到前轴距离（m）
+  cog_to_front_axle: 0.819
+  # 质心到后轴距离（m）
+  cog_to_rear_axle: 0.711
+  # 轮距（左右对称，m）
+  track_width: 1.4
+  # 轮胎半径（m）
+  wheel_radius: 0.2525
+
+  # ==================== 整车物理参数 ====================
+  # 车辆质量（kg）
+  mass: 225.0
+  # 车辆绕 z 轴转动惯量（kg*m^2）
+  yaw_inertia: 31.27
+  # 重力加速度（m/s^2）
+  gravity: 9.81
+  # 前轴载荷占比（0~1）
+  front_axle_load_ratio: 0.45
+  # 质心高度（m）
+  height_cog: 0.4
+
+  # ==================== 执行器约束 ====================
+  # 最大转向角（rad）
+  max_steering_angle: 0.4363323129985824
+  # 最大转向角速度（rad/s）
+  max_steering_angle_rate: 0.5
+  # 最大转向角加速度（rad/s^2）
+  max_steering_angle_acceleration: 10.0
+  # 最大轮速（单位随插件定义）
+  max_wheel_speed: 120.0
+  # 最大轮加速度
+  max_wheel_acceleration: 12.0
+  # 最大轮减速度
+  max_wheel_deceleration: 40.0
+
+  # ==================== Pacejka 轮胎参数 ====================
+  # 目前采用单套 BCDE 参数，兼容现有仿真配置
+  tire_pacejka_b: 12.56
+  tire_pacejka_c: 1.38
+  tire_pacejka_d: 1.60
+  tire_pacejka_e: -0.58
+
+  # ==================== 空气动力学参数 ====================
+  aero_drag_coeff: 0.5
+  aero_downforce_coeff: 0.0
+
+  # ==================== Debug Snapshot 配置 ====================
+  # 是否启用调试快照
+  debug_snapshot_enabled: false
+  # 调试快照输出目录
+  debug_snapshot_output_dir: ./debug_snapshots
+  # 输出文件名前缀，空字符串表示使用默认命名
+  debug_snapshot_output_name: ""
+  # 采样抽稀步长（每 N 步记录一次）
+  debug_snapshot_decimation: 1
+  # 单文件最大记录行数
+  debug_snapshot_max_rows: 200000
+  # 单文件最大大小（MB）
+  debug_snapshot_max_file_size_mb: 200
+  # 每步是否立即 flush
+  debug_snapshot_flush_every_step: true
+
+  # ==================== 碰撞体积（近似包络） ====================
+  collision_area:
+    bounding_sphere:
+      # 包围球中心（x y z）
+      center: "0.4 0 0.4"
+      # 包围球半径
+      radius: 10.0
+    obb:
+      # OBB 尺寸（x y z）
+      size: "2.8 1.7 1.2"
+      # OBB 位姿（x y z roll pitch yaw）
+      pose: "0.4 0 0.4 0 0 0"
+
+current_pose_pub:
+  # CurrentPosePubPlugin 发布频率（Hz）
+  rate_hz: 200
+
+frames:
+  # 雷达坐标系相对 chassis 的位姿
+  lidar_pose: "0.8 0 0.5 0 0 0"
+  # IMU 坐标系相对 chassis 的位姿
+  imu_pose: "0 0 0 0 0 0"
+
+chassis:
+  # 车身惯性参数
+  inertial_mass: 140.0
+  inertia:
+    ixx: 16.3
+    ixy: 0.0
+    ixz: 0.0
+    iyy: 33.6
+    iyz: 0.0
+    izz: 47.9
+
+lidar:
+  # ==================== 激光雷达参数 ====================
+  # 点云发布话题
+  topic: /sim/lidar
+  # 更新频率（Hz）
+  update_rate: 10
+  horizontal:
+    # 水平扫描线数
+    samples: 640
+    resolution: 1
+    # 水平最小角（rad，约 -80 deg）
+    min_angle: -1.396263
+    # 水平最大角（rad，约 80 deg）
+    max_angle: 1.396263
+  vertical:
+    # 垂直扫描线数
+    samples: 64
+    resolution: 0.01
+    # 垂直最小角（rad，约 -30 deg）
+    min_angle: -0.52359878
+    # 垂直最大角（rad，约 30 deg）
+    max_angle: 0.52359878
+  range:
+    # 最小测距（m）
+    min: 0.08
+    # 最大测距（m）
+    max: 20.0
+    resolution: 0.01
+  # 传感器是否一直启用
+  always_on: true
+  # 是否在 Gazebo 中显示雷达可视化
+  visualize: false
+
+imu:
+  # ==================== IMU 参数 ====================
+  topic: /sim/imu
+  update_rate: 1
+  always_on: true
+  visualize: true
+
+wheel:
+  # ==================== 轮胎几何与惯性参数 ====================
+  radius: 0.2525
+  length: 0.2
+  mass: 10.0
+  inertia:
+    ixx: 0.3
+    ixy: 0.0
+    ixz: 0.0
+    iyy: 0.2
+    iyz: 0.0
+    izz: 0.2
