@@ -31,7 +31,8 @@ def spawn_racecar_func(context, *args, **kwargs):
                 start_yaw = track.get('start_pose', {}).get('yaw', 0.0)
     except Exception as e:
         print(f"[ERROR] 读取 {launch_config_path} 出错: {e}", flush=True)
-        import sys; sys.exit(1)
+        import sys
+        sys.exit(1)
 
     # racecar.sdf 文件路径
     racecar_sdf_path = os.path.join(

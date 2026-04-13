@@ -11,8 +11,10 @@
 
   <depend>rclcpp</depend>
   <depend>rclcpp_lifecycle</depend>
+  <depend>ament_index_cpp</depend>
   <depend>tf2</depend>
   <depend>std_msgs</depend>
+  <depend>tf2_msgs</depend>
   <depend>lifecycle_msgs</depend>
   <depend>std_srvs</depend>
   <depend>geometry_msgs</depend>
@@ -22,6 +24,7 @@
   <depend>ros_gz</depend>
   <depend>ros_gz_bridge</depend>
   <depend>ros_gz_interfaces</depend>
+  <depend>foxglove_bridge</depend>
   <depend>nlohmann_json</depend>
   <depend>yaml-cpp</depend>
   

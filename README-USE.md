@@ -65,7 +65,7 @@ colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 首先需要 source setup_envs 文件来设置环境（需要先给予脚本执行权限，下同）：
 ```bash
-source scripts/setup_envs.bash
+source scripts/setup_envs.sh
 ```
 
 然后使用脚本运行：
@@ -89,4 +89,8 @@ ros2 launch hps_bringup launch_hps.launch.py
 | 环境变量        | 说明             |
 | --------- | -------------- |
 | `HPS_WS_PATH` | HPS 工作空间路径，默认为当前工作空间绝对路径 |
-| `HPS_CONFIG_DIR` | HPS 配置文件路径，默认为 `${HPS_WS_PATH}/configs/launch.yaml` |
+| `HPS_CONFIG_DIR` | HPS 配置文件路径，默认为 `${HPS_WS_PATH}/.config` |
+| `XDG_CONFIG_HOME` | XDG 配置目录，默认为 `${HPS_CONFIG_DIR}/xdg_config_home`，用于隔离 rqt 配置 |
+| `HPS_LOG_DIR` | HPS 日志文件目录，默认为 `${HPS_WS_PATH}/.sim_log` |
+
+rm ~/.config/ros.org/rqt_gui.ini

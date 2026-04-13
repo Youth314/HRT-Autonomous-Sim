@@ -127,7 +127,7 @@ def main():
     # 从环境变量获取模型文件的保存根目录
     model_file_dir = os.path.join(os.getenv('HPS_WS_PATH'), 'src', 'hps_description', 'models', 'tracks')
     
-    track_name = 'FSD_racetrack/fsd_racetrack_1' # 赛道名称
+    track_name = 'FSD_racetrack/fsd_racetrack_10' # 赛道名称
     json_file_path = os.path.join(json_file_dir, f'{track_name}.json')
 
     converter = TrackJsonToModelConverter(json_file_path, model_file_dir)

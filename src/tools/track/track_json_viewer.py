@@ -63,7 +63,7 @@ def main():
     # 从环境变量获取赛道的json文件目录
     json_file_dir = os.path.join(os.getenv('HPS_WS_PATH'), 'src', 'hps_core', 'tracks')
 
-    track_name = 'FSD_racetrack/' + 'fsd_racetrack_2' # 赛道名称
+    track_name = 'fsd_racetrack_6' # 赛道名称
     json_file_path = os.path.join(json_file_dir, f'{track_name}.json')
 
     viewer = TrackJsonViewer()

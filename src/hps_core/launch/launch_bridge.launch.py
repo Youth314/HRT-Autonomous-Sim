@@ -16,6 +16,15 @@ def generate_launch_description():
     )
     ld.add_action(algo_sim_bridge_node)
 
+    # TF 发布节点
+    tf_pub_node = Node(
+        package='hps_core',
+        executable='tf_pub_node',
+        name='tf_pub_node',
+        output='screen',
+    )
+    ld.add_action(tf_pub_node)
+
     # ros_gz_bridge 节点
     ros_gz_bridge_config_file = os.path.join(
         get_package_share_directory('hps_core'),

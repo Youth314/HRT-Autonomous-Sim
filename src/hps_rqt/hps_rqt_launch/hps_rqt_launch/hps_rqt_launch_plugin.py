@@ -4,8 +4,6 @@ import json
 import copy
 import subprocess
 
-import rclpy
-from rclpy.node import Node
 from ament_index_python.packages import get_package_share_directory
 
 from python_qt_binding.QtWidgets import QWidget

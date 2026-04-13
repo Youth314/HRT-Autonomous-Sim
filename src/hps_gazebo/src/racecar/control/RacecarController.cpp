@@ -42,7 +42,7 @@ void RacecarController::SetDynamicsModel(std::unique_ptr<DynamicsModel> model)
 	}
 }
 
-void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc)
+void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc, const SnapshotFunc &snapshotFunc)
 {
 	if(!this->executorModel)
 		return;
@@ -82,6 +82,23 @@ void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc)
 	if(setPoseFunc)
 	{
 		setPoseFunc(this->dynamics);
+	}
+
+	// 4. 输出调试快照。这里选择在 Update 末尾统一导出，
+	// 可以保证 snapshot 同时包含：
+	// - 当前步的输入命令；
+	// - 执行器输出的轮状态；
+	// - 轮胎模型输出的轮胎力；
+	// - 动力学模型积分后的整车状态。
+	if(snapshotFunc)
+	{
+		RacecarDebugSnapshot snapshot;
+		snapshot.dt = dt;
+		snapshot.command = cmdSnapshot;
+		snapshot.wheel_state = this->wheelState;
+		snapshot.tire_forces = this->tireForces;
+		snapshot.dynamics = this->dynamics;
+		snapshotFunc(snapshot);
 	}
 
 }

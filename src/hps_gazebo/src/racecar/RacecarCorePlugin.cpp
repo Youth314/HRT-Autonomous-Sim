@@ -10,9 +10,156 @@
 #include <ignition/msgs/empty.pb.h>
 #include <ignition/msgs/twist.pb.h>
 
+#include <filesystem>
 #include <memory>
 #include <cstdlib>
 #include <cmath>
+
+RacecarCorePlugin::~RacecarCorePlugin()
+{
+    CloseDebugSnapshot();
+}
+
+void RacecarCorePlugin::InitializeDebugSnapshot()
+{
+    if(!this->debugSnapshotEnabled_)
+        return;
+
+    namespace fs = std::filesystem;
+
+    // 相对路径统一挂到 HPS_LOG_DIR 根目录下，避免日志散落到不同工作目录。
+    fs::path outputDir(this->debugSnapshotOutputDir_);
+    if(outputDir.is_relative())
+    {
+        if(!this->log_dir.empty())
+            outputDir = fs::path(this->log_dir) / outputDir;
+        else
+            outputDir = fs::current_path() / outputDir;
+    }
+
+    std::error_code ec;
+    fs::create_directories(outputDir, ec);
+    if(ec)
+    {
+        ignwarn << "Failed to create debug snapshot directory: " << outputDir
+                << ", error: " << ec.message() << std::endl;
+        this->debugSnapshotEnabled_ = false;
+        return;
+    }
+
+    // 文件名可以显式指定；为空时自动生成时间戳文件名，避免多次运行互相覆盖。
+    std::string fileName = this->debugSnapshotOutputName_;
+    if(fileName.empty())
+    {
+        fileName = "racecar_debug_" +
+            std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count()) + ".csv";
+    }
+
+    fs::path outputPath = outputDir / fileName;
+    this->debugSnapshotStream_.open(outputPath, std::ios::out | std::ios::trunc);
+    if(!this->debugSnapshotStream_.is_open())
+    {
+        ignwarn << "Failed to open debug snapshot file: " << outputPath << std::endl;
+        this->debugSnapshotEnabled_ = false;
+        return;
+    }
+
+    this->debugSnapshotStepCounter_ = 0;
+    this->debugSnapshotWrittenRows_ = 0;
+    // 第一版 CSV 采用扁平列组织，优先保证后处理简单直接。
+    this->debugSnapshotStream_
+        << "sim_time,dt,racecar_state,"
+        << "cmd_speed,cmd_steering,"
+        << "wheel_fl_steer,wheel_fr_steer,wheel_rl_steer,wheel_rr_steer,"
+        << "wheel_fl_speed,wheel_fr_speed,wheel_rl_speed,wheel_rr_speed,"
+        << "tire_fl_fx,tire_fr_fx,tire_rl_fx,tire_rr_fx,"
+        << "tire_fl_fy,tire_fr_fy,tire_rl_fy,tire_rr_fy,"
+        << "x,y,z,yaw,x_vel,y_vel,yaw_rate\n";
+    this->debugSnapshotStream_.flush();
+    ignmsg << "Debug snapshot CSV enabled: " << outputPath << std::endl;
+}
+
+void RacecarCorePlugin::CloseDebugSnapshot()
+{
+    if(this->debugSnapshotStream_.is_open())
+    {
+        this->debugSnapshotStream_.flush();
+        this->debugSnapshotStream_.close();
+    }
+}
+
+void RacecarCorePlugin::WriteDebugSnapshot(const gz::sim::UpdateInfo &info,
+                                           const RacecarDebugSnapshot &snapshot,
+                                           RacecarState state)
+{
+    if(!this->debugSnapshotEnabled_ || !this->debugSnapshotStream_.is_open())
+        return;
+
+    // 使用简单的 N 步抽样，而不是按时间抽样，便于和控制积分步严格对应。
+    const std::uint64_t decimation = std::max<std::uint64_t>(1, this->debugSnapshotDecimation_);
+    const std::uint64_t stepIndex = this->debugSnapshotStepCounter_++;
+    if(stepIndex % decimation != 0)
+        return;
+
+    if(this->debugSnapshotMaxRows_ > 0 &&
+       this->debugSnapshotWrittenRows_ >= this->debugSnapshotMaxRows_)
+    {
+        ignwarn << "Debug snapshot reached max rows (" << this->debugSnapshotMaxRows_
+                << "), stopping further CSV writes." << std::endl;
+        this->debugSnapshotEnabled_ = false;
+        CloseDebugSnapshot();
+        return;
+    }
+
+    const std::streampos currentPos = this->debugSnapshotStream_.tellp();
+    if(currentPos >= 0 &&
+       this->debugSnapshotMaxFileSizeBytes_ > 0 &&
+       static_cast<std::uint64_t>(currentPos) >= this->debugSnapshotMaxFileSizeBytes_)
+    {
+        ignwarn << "Debug snapshot reached max file size ("
+                << this->debugSnapshotMaxFileSizeBytes_ << " bytes), stopping further CSV writes."
+                << std::endl;
+        this->debugSnapshotEnabled_ = false;
+        CloseDebugSnapshot();
+        return;
+    }
+
+    const double simTime = std::chrono::duration<double>(info.simTime).count();
+    this->debugSnapshotStream_
+        << simTime << ','
+        << snapshot.dt << ','
+        << ToString(state) << ','
+        << snapshot.command.linear_velocity << ','
+        << snapshot.command.steering_angle << ','
+        << snapshot.wheel_state.front_left.steering_angle << ','
+        << snapshot.wheel_state.front_right.steering_angle << ','
+        << snapshot.wheel_state.rear_left.steering_angle << ','
+        << snapshot.wheel_state.rear_right.steering_angle << ','
+        << snapshot.wheel_state.front_left.wheel_speed << ','
+        << snapshot.wheel_state.front_right.wheel_speed << ','
+        << snapshot.wheel_state.rear_left.wheel_speed << ','
+        << snapshot.wheel_state.rear_right.wheel_speed << ','
+        << snapshot.tire_forces.front_left.longitudinal_force << ','
+        << snapshot.tire_forces.front_right.longitudinal_force << ','
+        << snapshot.tire_forces.rear_left.longitudinal_force << ','
+        << snapshot.tire_forces.rear_right.longitudinal_force << ','
+        << snapshot.tire_forces.front_left.lateral_force << ','
+        << snapshot.tire_forces.front_right.lateral_force << ','
+        << snapshot.tire_forces.rear_left.lateral_force << ','
+        << snapshot.tire_forces.rear_right.lateral_force << ','
+        << snapshot.dynamics.x << ','
+        << snapshot.dynamics.y << ','
+        << snapshot.dynamics.z << ','
+        << snapshot.dynamics.yaw << ','
+        << snapshot.dynamics.x_vel << ','
+        << snapshot.dynamics.y_vel << ','
+        << snapshot.dynamics.yaw_rate << '\n';
+    ++this->debugSnapshotWrittenRows_;
+
+    if(this->debugSnapshotFlushEveryStep_)
+        this->debugSnapshotStream_.flush();
+}
 
 void RacecarCorePlugin::InitializeNode()
 {
@@ -75,8 +222,28 @@ void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
         ignwarn << "Environment variable HPS_CONFIG_DIR not set." << std::endl;
     }
 
+    const char* log_dir_env = std::getenv("HPS_LOG_DIR");
+    if (log_dir_env) {
+        this->log_dir = std::string(log_dir_env);
+    } else {
+        ignwarn << "Environment variable HPS_LOG_DIR not set, debug logs will fall back to current working directory." << std::endl;
+    }
+
     // 初始化 transport 节点通信
     InitializeNode();
+
+    // debug snapshot 属于调试能力，因此默认关闭；需要时由 SDF 显式开启。
+    this->debugSnapshotEnabled_ = sdf_->Get<bool>("debug_snapshot_enabled", false).first;
+    this->debugSnapshotOutputDir_ = sdf_->Get<std::string>("debug_snapshot_output_dir", this->debugSnapshotOutputDir_).first;
+    this->debugSnapshotOutputName_ = sdf_->Get<std::string>("debug_snapshot_output_name", this->debugSnapshotOutputName_).first;
+    this->debugSnapshotDecimation_ = sdf_->Get<std::uint64_t>("debug_snapshot_decimation", this->debugSnapshotDecimation_).first;
+    this->debugSnapshotMaxRows_ = sdf_->Get<std::uint64_t>("debug_snapshot_max_rows", this->debugSnapshotMaxRows_).first;
+    const std::uint64_t maxFileSizeMb = sdf_->Get<std::uint64_t>(
+        "debug_snapshot_max_file_size_mb",
+        this->debugSnapshotMaxFileSizeBytes_ / (1024ULL * 1024ULL)).first;
+    this->debugSnapshotMaxFileSizeBytes_ = maxFileSizeMb * 1024ULL * 1024ULL;
+    this->debugSnapshotFlushEveryStep_ = sdf_->Get<bool>("debug_snapshot_flush_every_step", this->debugSnapshotFlushEveryStep_).first;
+    InitializeDebugSnapshot();
 
     // 读取初始位姿
     LoadInitialDynamics();
@@ -111,29 +278,11 @@ void RacecarCorePlugin::OnStateMsg(const gz::msgs::StringMsg &msg)
 void RacecarCorePlugin::PublishEvent(const RacecarEvent &event)
 {
     gz::msgs::StringMsg event_msg;
-    switch(event)
+    event_msg.set_data(ToString(event));
+    if(event_msg.data() == "UNKNOWN")
     {
-        case RacecarEvent::LOADED:
-            event_msg.set_data("LOADED");
-            break;
-        case RacecarEvent::INITIALIZED:
-            event_msg.set_data("INITIALIZED");
-            break;
-        case RacecarEvent::START:
-            event_msg.set_data("START");
-            break;
-        case RacecarEvent::COMPLETE:
-            event_msg.set_data("COMPLETE");
-            break;
-        case RacecarEvent::EBS_TRIGGERED:
-            event_msg.set_data("EBS_TRIGGERED");
-            break;
-        case RacecarEvent::RESET:
-            event_msg.set_data("RESET");
-            break;
-        default:
-            ignwarn << "Unknown racecar event: " << static_cast<int>(event) << std::endl;
-            return; // 不发布未知事件
+        ignwarn << "Unknown racecar event: " << static_cast<int>(event) << std::endl;
+        return;
     }
     this->racecar_event_pub_.Publish(event_msg);
 }
@@ -365,10 +514,22 @@ void RacecarCorePlugin::OnDriving(const gz::sim::UpdateInfo &info,
         return;
 
     auto entity = this->model_.Entity();
+    RacecarState stateSnapshot;
+    {
+        std::lock_guard<std::mutex> stateLock(this->stateMutex_);
+        stateSnapshot = this->currentRacecarState;
+    }
+
     this->controller->Update(dt,
         [this, &ecm, entity](const RacecarDynamics &state)
         {
             SetPose(ecm, entity, state);
+        },
+        [this, &info, stateSnapshot](const RacecarDebugSnapshot &snapshot)
+        {
+            // 在控制器完成“命令 -> 轮状态 -> 轮胎力 -> 动力学”整条链后统一落盘，
+            // 这样每行 CSV 都对应一帧完整的控制仿真结果。
+            WriteDebugSnapshot(info, snapshot, stateSnapshot);
         });
 }
 
@@ -436,10 +597,10 @@ void RacecarCorePlugin::PreUpdate(
     if(!this->model_.Valid(ecm))
         return;
 
+    // 暂停时停止车辆更新
     if(info.paused)
         return;
 
     // 处理车辆状态
     HandleRacecarState(info, ecm);
 }
-

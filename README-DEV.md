@@ -20,7 +20,8 @@ HPS_ws/
 │   ├── hps_rqt/
 │   └── hps_msgs/
 │
-├── configs/
+├── .configs/
+|   ├── xdg_config_home/
 │   └── launch.yaml
 │
 ├── scripts/
@@ -28,21 +29,26 @@ HPS_ws/
 |   ├── start.sh
 │   └── setup_envs.sh
 |
-├── README.md
+├── README-DEV.md
+|
+├── README-USE.md
+|
+├── requirements.txt
 |
 ├── tools/
 |   └── track/
 |       ├── track_json_viewer.py
 |       └── example.json
 |
-└── sim.log
+└── .sim_log/
+    └── debug_snapshot/
 ```
 
 **根据以上目录结构，项目主要分为以下几个部分：**
 
 * `src/`：包含所有 ROS2 软件包的源代码，每个包负责不同的功能模块。 
 
-* `configs/`：存放用户配置文件，仿真启动时会读取这些配置来控制仿真行为。
+* `.config/`：存放用户配置文件，仿真启动时会读取这些配置来控制仿真行为。
 
 * `scripts/`：包含构建和运行等脚本，简化开发和使用流程。
 
@@ -50,7 +56,7 @@ HPS_ws/
 
 * `README.md`：项目文档，包含系统架构、开发规范、目录结构等内容。
 
-* `sim.log`：仿真日志文件，记录仿真过程中的重要事件和调试信息。由于终端日志输出较多，这个文件方便开发时进行查看和分析。
+* `.sim_log`：存放仿真日志文件，记录仿真过程中的重要事件和调试信息。
 
 **接下来是对其中一些部分的进一步说明：**
 
@@ -67,7 +73,7 @@ HPS_ws/
 
   * `hps_msgs`：自定义 ROS 消息包，用于仿真内部通信。
 
-* `configs/`：目前仅包含 `launch.yaml`，后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
+* `.config/`：目前仅包含 `launch.yaml`，后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
 
 * `scripts/`：
   * `build.sh`：用于构建整个项目。
@@ -102,7 +108,7 @@ HPS_ws/
 
 配置文件主要分为两类：
 
-* **用户配置**：默认在 `configs/` 目录下的 YAML 文件。
+* **用户配置**：默认在 `.config/` 目录下的 YAML 文件。
 
   配置文件的目录可以通过修改环境变量 `HPS_CONFIG_DIR` 来指定。仿真启动时会读取这些配置来控制仿真行为。用户可以通过 **手动** 或 **rqt GUI** 来在启动前修改这些配置。
 

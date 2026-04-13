@@ -20,6 +20,7 @@ find_package(tf2 REQUIRED)
 # ROS2 消息（包括标准消息，仿真自定义消息，以及其他第三方消息）
 find_package(hps_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(tf2_msgs REQUIRED)
 find_package(lifecycle_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(autoware_msgs REQUIRED)
@@ -75,6 +76,33 @@ ament_target_dependencies(algo_sim_bridge_node
 
 install(TARGETS
   algo_sim_bridge_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# tf_pub_node
+add_executable(tf_pub_node
+  app/TFPubNodeMain.cpp
+  src/algo_sim_bridge/TFPubNode.cpp
+)
+
+target_include_directories(tf_pub_node PUBLIC
+  include
+)
+
+target_link_libraries(tf_pub_node
+  yaml-cpp
+)
+
+ament_target_dependencies(tf_pub_node
+  rclcpp
+  tf2
+  tf2_msgs
+  geometry_msgs
+  ament_index_cpp
+)
+
+install(TARGETS
+  tf_pub_node
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -40,6 +40,14 @@
       <!-- 空气动力学参数 -->
       <aero_drag_coeff>0.5</aero_drag_coeff>
       <aero_downforce_coeff>0.0</aero_downforce_coeff>
+      <!-- debug snapshot -->
+      <debug_snapshot_enabled>true</debug_snapshot_enabled> <!-- 是否启用 debug snapshot 功能 -->
+      <debug_snapshot_output_dir>./debug_snapshots</debug_snapshot_output_dir> <!-- 输出目录 -->
+      <debug_snapshot_output_name></debug_snapshot_output_name> <!-- 输出文件名前缀，留空则默认 -->
+      <debug_snapshot_decimation>1</debug_snapshot_decimation> <!-- 每 1 步记录一次 --> 
+      <debug_snapshot_max_rows>200000</debug_snapshot_max_rows> <!-- 最多记录 200000 行数据 -->
+      <debug_snapshot_max_file_size_mb>200</debug_snapshot_max_file_size_mb> <!-- 每个文件最大 200 MB -->
+      <debug_snapshot_flush_every_step>true</debug_snapshot_flush_every_step> <!-- 每步都 flush 输出 -->
 
       <!-- 碰撞体积 -->
       <collision_area>
@@ -63,6 +71,10 @@
       <pub_rate_hz>200</pub_rate_hz>
     </plugin>
 
+    <!-- 激光雷达坐标系 -->
+    <frame name="lidar_frame" attached_to='chassis'>
+      <pose>0.8 0 0.5 0 0 0</pose>
+    </frame>
 
     <!-- 车身 -->
     <link name='chassis'>
@@ -93,6 +105,50 @@
           <izz>47.9</izz>
         </inertia>
       </inertial>
+
+      <!-- 雷达位置可视化 -->
+      <visual name='lidar_visual'>
+        <pose relative_to='lidar_frame'>0 0 0 0 0 0</pose>
+        <geometry>
+          <sphere>
+            <radius>0.05</radius>
+          </sphere>
+        </geometry>
+        <material>
+          <ambient>1 0 0 1</ambient>
+          <diffuse>1 0 0 1</diffuse>
+          <specular>1 0 0 1</specular>
+        </material>
+      </visual>
+      <!-- 激光雷达传感器 -->
+      <sensor name='gpu_lidar' type='gpu_lidar'>
+        <pose relative_to='lidar_frame'>0 0 0 0 0 0</pose>
+        <topic>/sim/lidar</topic>
+        <update_rate>10</update_rate>
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>640</samples>
+              <resolution>1</resolution>
+              <min_angle>-1.396263</min_angle> <!-- -80 degrees -->
+              <max_angle>1.396263</max_angle> <!-- 80 degrees -->
+            </horizontal>
+            <vertical>
+              <samples>64</samples>
+              <resolution>0.01</resolution>
+              <min_angle>-0.52359878</min_angle> <!-- -30 degrees -->
+              <max_angle>0.52359878</max_angle> <!-- 30 degrees -->
+            </vertical>
+          </scan>
+          <range>
+            <min>0.08</min>
+            <max>20.0</max>
+            <resolution>0.01</resolution>
+          </range>
+        </ray>
+        <always_on>1</always_on>
+        <visualize>false</visualize>
+      </sensor>
     </link>
 
     <!-- 左前轮 -->

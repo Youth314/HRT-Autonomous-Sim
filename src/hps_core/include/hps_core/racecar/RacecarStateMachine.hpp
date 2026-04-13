@@ -56,7 +56,7 @@ public:
             case State::UNLOADED:
                 if(event == Event::LOADED)
                 {
-                    std::cout << "[UNLOADED] -> INITIALIZING\n";
+                    // std::cout << "[UNLOADED] -> INITIALIZING\n";
                     current_state_ = State::INITIALIZING;
                     // 可以在这里调用加载函数，例如加载模型、资源等
                 }
@@ -65,7 +65,7 @@ public:
             case State::INITIALIZING:
                 if(event == Event::INITIALIZED)
                 {
-                    std::cout << "[INITIALIZING] -> READY\n";
+                    // std::cout << "[INITIALIZING] -> READY\n";
                     current_state_ = State::READY;
                 }
                 break;
@@ -73,7 +73,7 @@ public:
             case State::READY:
                 if(event == Event::START)
                 {
-                    std::cout << "[READY] -> DRIVING\n";
+                    // std::cout << "[READY] -> DRIVING\n";
                     current_state_ = State::DRIVING;
                 }
                 break;
@@ -81,17 +81,17 @@ public:
             case State::DRIVING:
                 if(event == Event::COMPLETE)
                 {
-                    std::cout << "[DRIVING] -> COMPLETED\n";
+                    // std::cout << "[DRIVING] -> COMPLETED\n";
                     current_state_ = State::COMPLETED;
                 }
                 else if(event == Event::EBS_TRIGGERED)
                 {
-                    std::cout << "[DRIVING] -> EBS (Emergency Brake Triggered!)\n";
+                    // std::cout << "[DRIVING] -> EBS (Emergency Brake Triggered!)\n";
                     current_state_ = State::EBS;
                 }
                 else if(event == Event::RESET)
                 {
-                    std::cout << "[DRIVING] -> INITIALIZING (Resetting vehicle)\n";
+                    // std::cout << "[DRIVING] -> INITIALIZING (Resetting vehicle)\n";
                     current_state_ = State::INITIALIZING;
                 }
                 break;
@@ -100,8 +100,8 @@ public:
             case State::EBS:
                 if(event == Event::RESET)
                 {
-                    std::cout << "[" << (current_state_ == State::COMPLETED ? "COMPLETED" : "EBS") 
-                              << "] -> INITIALIZING (Resetting vehicle)\n";
+                    // std::cout << "[" << (current_state_ == State::COMPLETED ? "COMPLETED" : "EBS") 
+                    //           << "] -> INITIALIZING (Resetting vehicle)\n";
                     current_state_ = State::INITIALIZING;
                     // 可以在这里调用重置函数，例如回位、重置计时器等
                 }

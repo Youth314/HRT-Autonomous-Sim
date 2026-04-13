@@ -4,7 +4,6 @@
 #include "hps_gazebo/racecar/control/executors/ExecutorModel.hpp"
 #include "hps_gazebo/racecar/control/tires/TireModel.hpp"
 #include "hps_gazebo/racecar/control/dynamics/DynamicsModel.hpp"
-#include "hps_gazebo/racecar/datastruct/RacecarWheel.hpp"
 
 #include <functional>
 #include <memory>
@@ -22,6 +21,7 @@ class RacecarController
 public:
     // 外部写回位姿的回调类型：controller 调用它把最新 dynamics 通知给仿真层
     using SetPoseFunc = std::function<void(const RacecarDynamics &)>;
+    using SnapshotFunc = std::function<void(const RacecarDebugSnapshot &)>;
 
     // 初始化，包括传入车辆参数，初始位姿，四轮状态等
     void Init(const RacecarParams params, const RacecarDynamics initialDynamics, const RacecarWheel initialWheelState = {})
@@ -79,7 +79,7 @@ public:
     }
 
     // 每帧调用，计算状态更新并通过 setPoseFunc 写回位姿
-    void Update(double dt, const SetPoseFunc &setPoseFunc);
+    void Update(double dt, const SetPoseFunc &setPoseFunc, const SnapshotFunc &snapshotFunc = nullptr);
 
 private:
     bool initialized = false;

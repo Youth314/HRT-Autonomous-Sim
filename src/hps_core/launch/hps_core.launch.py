@@ -61,6 +61,17 @@ def generate_launch_description():
     )
     ld.add_action(bridge)
 
+    # launch_foxglove_bridge
+    foxglove_bridge = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([
+                FindPackageShare('hps_core'),
+                'launch/launch_foxglove_bridge.launch.py'
+            ])
+        )
+    )
+    ld.add_action(foxglove_bridge)
+
     # current_pose_pub_node
     current_pose_pub_node = Node(
         package='hps_core',

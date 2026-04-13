@@ -13,21 +13,6 @@ find_package(ignition-plugin1 REQUIRED)
 find_package(ignition-math6 REQUIRED)
 find_package(ignition-common4 REQUIRED)
 
-# hello plugin
-add_library(hello_plugin SHARED
-  src/HelloPlugin.cpp
-)
-
-ament_target_dependencies(hello_plugin
-  ignition-gazebo6
-  ignition-plugin1
-  ignition-common4
-)
-
-install(TARGETS hello_plugin
-  LIBRARY DESTINATION lib
-)
-
 # current_pose pub plugin
 add_library(current_pose_pub_plugin SHARED
   src/racecar/topics/CurrentPosePubPlugin.cpp

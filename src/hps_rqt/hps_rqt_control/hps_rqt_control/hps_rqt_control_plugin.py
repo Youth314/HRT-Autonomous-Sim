@@ -37,6 +37,7 @@ class HpsRqtControlPlugin(Plugin):
         """连接信号和槽的函数"""
         self._ui.ResetButton.clicked.connect(self.on_ResetButton_clicked)
         self._ui.GoButton.clicked.connect(self.on_GoButton_clicked)
+        
 
     # ========================= 初始化 =========================
 
@@ -219,6 +220,7 @@ class HpsRqtControlPlugin(Plugin):
 
     def on_racecar_state_msg(self, msg):
         """处理 /core/racecar_state 话题消息的回调函数"""
+        # 根据小车状态消息更新 Go 和 Reset 按钮的可用性
         if msg.data == "READY":
             self._ui.GoButton.setEnabled(True)
         else:
@@ -228,6 +230,9 @@ class HpsRqtControlPlugin(Plugin):
             self._ui.ResetButton.setEnabled(True)
         else:
             self._ui.ResetButton.setEnabled(False)
+
+        # 控制台上显示当前小车状态
+        self._ui.CurrentRacecarState.setText(f"{msg.data}")
 
     # ==========================================================
 

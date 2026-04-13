@@ -1,6 +1,7 @@
 #include "hps_core/racecar/CurrentPosePubNode.h"
 
 #include <cstdlib>
+#include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Transform.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <yaml-cpp/yaml.h>
@@ -51,7 +52,13 @@ void AlgoSimBridgeNode::OnCurrentPose(const nav_msgs::msg::Odometry::SharedPtr m
     // map 坐标约定：x 前、y 左、z 上
     poseStamped.pose.position.x = T_start_relative.getOrigin().x();
     poseStamped.pose.position.y = T_start_relative.getOrigin().y();
-    poseStamped.pose.position.z = T_start_relative.getOrigin().z();
+
+    // 业务约定：current_pose 的 position.z 填充 yaw 角（rad）
+    double roll = 0.0;
+    double pitch = 0.0;
+    double yaw = 0.0;
+    tf2::Matrix3x3(T_start_relative.getRotation()).getRPY(roll, pitch, yaw);
+    poseStamped.pose.position.z = yaw;
 
     poseStamped.pose.orientation.x = T_start_relative.getRotation().x();
     poseStamped.pose.orientation.y = T_start_relative.getRotation().y();
@@ -82,11 +89,6 @@ void AlgoSimBridgeNode::SimToMapTransform()
     double roll  = config["track"]["start_pose"]["roll"].as<double>();
     double pitch = config["track"]["start_pose"]["pitch"].as<double>();
     double yaw   = config["track"]["start_pose"]["yaw"].as<double>();
-
-    // 临时方案：先使用固定变量控制绕 z 轴 90 度旋转 n 次
-    const int rotate_z_90_n = 0;
-    const double kHalfPi = 1.5707963267948966;
-    yaw += static_cast<double>(rotate_z_90_n) * kHalfPi;
     
     tf2::Quaternion q;
     q.setRPY(roll, pitch, yaw);
@@ -94,8 +96,6 @@ void AlgoSimBridgeNode::SimToMapTransform()
     tf2::Vector3 t(x, y, z);
 
     this->T_start_ = tf2::Transform(q, t);
-
-    RCLCPP_INFO(this->get_logger(), "SimToMapTransform: rotate_z_90_n=%d, final_yaw=%.6f", rotate_z_90_n, yaw);
 }
 
 } // namespace hps
