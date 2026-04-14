@@ -33,7 +33,6 @@ class HpsRqtLaunchPlugin(Plugin):
         self.load_start_config_to_gui()
         # 初始化 current_config 字典
         self.init_current_config()
-
         # 初始化时同步刷新赛道缩略图
         self.update_track_thumbnail()
 

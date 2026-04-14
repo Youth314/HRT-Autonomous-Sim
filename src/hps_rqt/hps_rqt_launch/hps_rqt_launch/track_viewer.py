@@ -1,19 +1,22 @@
 import math
 
-from python_qt_binding.QtCore import QPointF, Qt
+from python_qt_binding.QtCore import QEvent, QObject, QPointF, Qt
 from python_qt_binding.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF
 from python_qt_binding.QtWidgets import QGraphicsPolygonItem, QGraphicsScene
 
 
-class TrackViewer:
+class TrackViewer(QObject):
     """赛道缩略图渲染器：将 track yaml 的配置绘制到 QGraphicsView。"""
 
     def __init__(self, graphics_view):
+        super(TrackViewer, self).__init__(graphics_view)
         self.graphics_view = graphics_view
         self.scene = QGraphicsScene(self.graphics_view)
         self.graphics_view.setScene(self.scene)
         self.graphics_view.setRenderHint(QPainter.Antialiasing, True)
         self.graphics_view.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        # 监听视图显示/尺寸变化事件，确保首次显示和窗口缩放时都能正确 fitInView
+        self.graphics_view.installEventFilter(self)
 
     def render_track(self, track_config):
         """根据赛道配置绘制缩略图。"""
@@ -27,6 +30,12 @@ class TrackViewer:
         self._draw_start_pose(start_pose)
 
         self._fit_scene_to_view()
+
+    def eventFilter(self, watched, event):
+        """监听 QGraphicsView 关键事件并重算缩放。"""
+        if watched is self.graphics_view and event.type() in (QEvent.Show, QEvent.Resize):
+            self._fit_scene_to_view()
+        return super(TrackViewer, self).eventFilter(watched, event)
 
     def _draw_cone(self, cone):
         """绘制单个锥桶。"""
