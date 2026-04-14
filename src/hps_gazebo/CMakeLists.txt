@@ -37,6 +37,7 @@ add_library(racecar_core_plugin SHARED
   src/racecar/RacecarCorePlugin.cpp
   src/racecar/control/RacecarController.cpp
   src/racecar/control/DebugSnapshotWriter.cpp
+  src/racecar/control/RacecarModelFactory.cpp
   # 在以下添加控制模型的源文件
 )
 

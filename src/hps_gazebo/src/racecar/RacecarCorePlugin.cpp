@@ -1,9 +1,5 @@
 #include "hps_gazebo/racecar/RacecarCorePlugin.h"
-// 需要包含具体动力学模型的头文件，以便在 Configure 中实例化
-#include "hps_gazebo/racecar/control/executors/models/BicycleModel.hpp"
-#include "hps_gazebo/racecar/control/executors/models/ArchermannModel.hpp"
-#include "hps_gazebo/racecar/control/tires/models/DefaultModel.hpp"
-#include "hps_gazebo/racecar/control/dynamics/models/DefaultModel.hpp"
+#include "hps_gazebo/racecar/control/RacecarModelFactory.h"
 
 #include <gz/common/Console.hh>
 #include <gz/math/Pose3.hh>
@@ -226,52 +222,12 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     this->controller->Init(params, this->initialDynamics);
 
     // 2、创建并注入执行器模型
-    {
-        std::unique_ptr<ExecutorModel> executorModel;
-        std::string executorType = "DefaultExecutorModel";
-        if(sdf_->HasElement("executor_model"))
-        {
-            executorType = sdf_->Get<std::string>("executor_model");
-        }
-
-        if(executorType == "BicycleExecutorModel")
-        {
-            executorModel = std::make_unique<BicycleExecutorModel>();
-        }
-        else if(executorType == "ArchermannExecutorModel")
-        {
-            executorModel = std::make_unique<ArchermannExecutorModel>();
-        }
-        else
-        {
-            ignwarn << "Unknown executor_model type: " << executorType
-                    << ", falling back to DefaultExecutorModel." << std::endl;
-            executorModel = std::make_unique<BicycleExecutorModel>();
-        }
-        this->controller->SetExecutorModel(std::move(executorModel));
-    }
+    const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
+    this->controller->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
 
     // 3、创建并注入轮胎模型
-    {
-        std::unique_ptr<TireModel> tireModel;
-        std::string tireType = "DefaultTireModel";
-        if(sdf_->HasElement("tire_model"))
-        {
-            tireType = sdf_->Get<std::string>("tire_model");
-        }
-
-        if(tireType == "DefaultTireModel" || tireType == "DefaultModel")
-        {
-            tireModel = std::make_unique<DefaultTireModel>();
-        }
-        else
-        {
-            ignwarn << "Unknown tire_model type: " << tireType
-                    << ", falling back to DefaultTireModel." << std::endl;
-            tireModel = std::make_unique<DefaultTireModel>();
-        }
-        this->controller->SetTireModel(std::move(tireModel));
-    }
+    const std::string tireType = this->sdf_->Get<std::string>("tire_model", "DefaultTireModel").first;
+    this->controller->SetTireModel(RacecarModelFactory::CreateTireModel(tireType));
 
     // 4、设置车辆初始位姿
     this->controller->Reset(this->initialDynamics);
@@ -279,25 +235,8 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     SetPose(ecm, model_.Entity(), initialDynamics);
 
     // 5、创建并注入动力学模型
-    {
-        std::unique_ptr<DynamicsModel> dynModel;
-        std::string modelType = "DefaultDynamicsModel";
-        if(sdf_->HasElement("dynamics_model"))
-        {
-            modelType = sdf_->Get<std::string>("dynamics_model");
-        }
-        if(modelType == "DefaultDynamicsModel")
-        {
-            dynModel = std::make_unique<DefaultDynamicsModel>();
-        }
-        else
-        {
-            ignwarn << "Unknown dynamics_model type: " << modelType
-                    << ", falling back to DefaultDynamicsModel." << std::endl;
-            dynModel = std::make_unique<DefaultDynamicsModel>();
-        }
-        this->controller->SetDynamicsModel(std::move(dynModel));
-    }
+    const std::string dynamicsType = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
+    this->controller->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(dynamicsType));
 }
 
 void RacecarCorePlugin::OnUnloaded()
