@@ -1,5 +1,62 @@
 #include "hps_gazebo/racecar/control/RacecarController.h"
 
+void RacecarController::Init(const RacecarParams params,
+                             const RacecarDynamics initialDynamics,
+                             const RacecarWheel initialWheelState)
+{
+	this->params = params;
+	this->Reset(initialDynamics, initialWheelState);
+	this->initialized = true;
+}
+
+void RacecarController::Reset(const RacecarDynamics &initialDynamics,
+							  const RacecarWheel &initialWheelState)
+{
+	this->dynamics = initialDynamics;
+	this->wheelState = initialWheelState;
+	this->tireForces = {};
+	this->lastStepSnapshot = {};
+	this->lastStepSnapshot.dynamics = this->dynamics;
+	this->lastStepSnapshot.wheel_state = this->wheelState;
+	this->lastStepSnapshot.tire_forces = this->tireForces;
+
+	ControlCommand resetCmd;
+	{
+		std::lock_guard<std::mutex> lock(this->controlCmdMutex);
+		this->controlCmd = {};
+		resetCmd = this->controlCmd;
+		this->lastStepSnapshot.command = resetCmd;
+	}
+
+	if(this->executorModel)
+	{
+		this->executorModel->SetControlCmd(resetCmd);
+		this->executorModel->SetWheelState(this->wheelState);
+	}
+	if(this->tireModel)
+	{
+		this->tireModel->SetWheelState(this->wheelState);
+		this->tireModel->SetDynamics(this->dynamics);
+	}
+	if(this->dynamicsModel)
+	{
+		this->dynamicsModel->SetWheelState(this->wheelState);
+		this->dynamicsModel->SetTireForces(this->tireForces);
+		this->dynamicsModel->SetDynamics(this->dynamics);
+	}
+}
+
+void RacecarController::SetControlCmd(const ControlCommand &cmd)
+{
+	std::lock_guard<std::mutex> lock(this->controlCmdMutex);
+	this->controlCmd = cmd;
+}
+
+const RacecarDebugSnapshot &RacecarController::GetLastStepSnapshot() const
+{
+	return this->lastStepSnapshot;
+}
+
 void RacecarController::SetExecutorModel(std::unique_ptr<ExecutorModel> model)
 {
 	this->executorModel = std::move(model);
@@ -42,7 +99,7 @@ void RacecarController::SetDynamicsModel(std::unique_ptr<DynamicsModel> model)
 	}
 }
 
-void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc, const SnapshotFunc &snapshotFunc)
+void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc)
 {
 	if(!this->executorModel)
 		return;
@@ -78,27 +135,16 @@ void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc, const 
 	this->dynamicsModel->Step(dt);
 	this->dynamics = this->dynamicsModel->GetDynamics();
 
+	// 统一缓存最近一步完整快照，供外部调试模块按需读取。
+	this->lastStepSnapshot.dt = dt;
+	this->lastStepSnapshot.command = cmdSnapshot;
+	this->lastStepSnapshot.wheel_state = this->wheelState;
+	this->lastStepSnapshot.tire_forces = this->tireForces;
+	this->lastStepSnapshot.dynamics = this->dynamics;
+
 	// 3. 通知仿真层写回位姿
 	if(setPoseFunc)
 	{
 		setPoseFunc(this->dynamics);
 	}
-
-	// 4. 输出调试快照。这里选择在 Update 末尾统一导出，
-	// 可以保证 snapshot 同时包含：
-	// - 当前步的输入命令；
-	// - 执行器输出的轮状态；
-	// - 轮胎模型输出的轮胎力；
-	// - 动力学模型积分后的整车状态。
-	if(snapshotFunc)
-	{
-		RacecarDebugSnapshot snapshot;
-		snapshot.dt = dt;
-		snapshot.command = cmdSnapshot;
-		snapshot.wheel_state = this->wheelState;
-		snapshot.tire_forces = this->tireForces;
-		snapshot.dynamics = this->dynamics;
-		snapshotFunc(snapshot);
-	}
-
 }

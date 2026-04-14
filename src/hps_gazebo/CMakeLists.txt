@@ -36,6 +36,7 @@ install(TARGETS current_pose_pub_plugin
 add_library(racecar_core_plugin SHARED
   src/racecar/RacecarCorePlugin.cpp
   src/racecar/control/RacecarController.cpp
+  src/racecar/control/DebugSnapshotWriter.cpp
   # 在以下添加控制模型的源文件
 )
 

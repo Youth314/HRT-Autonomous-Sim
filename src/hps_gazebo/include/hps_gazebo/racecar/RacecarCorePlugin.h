@@ -11,7 +11,6 @@
 #include <sdf/Element.hh>
 
 #include <chrono>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -21,6 +20,7 @@
 
 #include "hps_gazebo/racecar/RacecarData.hpp"
 #include "hps_gazebo/racecar/control/RacecarController.h"
+#include "hps_gazebo/racecar/control/DebugSnapshotWriter.h"
 
 class RacecarCorePlugin : public gz::sim::System,
                     public gz::sim::ISystemConfigure,
@@ -79,22 +79,7 @@ private:
     std::chrono::steady_clock::duration lastSimTime{-1}; // 上一次更新的仿真时间，用于计算增量时间 dt
 
     // ========== Debug Snapshot =========
-    bool debugSnapshotEnabled_{false};                   // 是否启用 CSV 调试快照
-    std::string debugSnapshotOutputDir_{"./debug_snapshots"}; // CSV 输出目录，默认相对当前运行目录
-    std::string debugSnapshotOutputName_{""};           // CSV 文件名；为空时自动生成时间戳文件名
-    std::uint64_t debugSnapshotDecimation_{1};          // 抽样倍率，1 表示每步都记
-    std::uint64_t debugSnapshotMaxRows_{200000};        // 最大记录行数，达到后自动停止继续写
-    std::uint64_t debugSnapshotMaxFileSizeBytes_{200ULL * 1024ULL * 1024ULL}; // 最大文件大小，默认 200 MB
-    bool debugSnapshotFlushEveryStep_{true};            // 是否每步 flush，便于实时观察但会降低性能
-    std::uint64_t debugSnapshotStepCounter_{0};         // 从开启记录后开始计步，用于抽样
-    std::uint64_t debugSnapshotWrittenRows_{0};         // 已写入的有效数据行数（不含表头）
-    std::ofstream debugSnapshotStream_;                 // CSV 输出流
-    void InitializeDebugSnapshot();
-    void CloseDebugSnapshot();
-    // 将单帧调试快照展开成扁平 CSV 行；该函数只负责序列化，不参与仿真计算。
-    void WriteDebugSnapshot(const gz::sim::UpdateInfo &info,
-                            const RacecarDebugSnapshot &snapshot,
-                            RacecarState state);
+    DebugSnapshotWriter debugSnapshotWriter_;
     
     // ========== 其他工具函数 =========
     // 设置车辆位姿

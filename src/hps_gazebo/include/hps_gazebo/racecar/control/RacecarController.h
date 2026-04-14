@@ -21,48 +21,12 @@ class RacecarController
 public:
     // 外部写回位姿的回调类型：controller 调用它把最新 dynamics 通知给仿真层
     using SetPoseFunc = std::function<void(const RacecarDynamics &)>;
-    using SnapshotFunc = std::function<void(const RacecarDebugSnapshot &)>;
 
     // 初始化，包括传入车辆参数，初始位姿，四轮状态等
-    void Init(const RacecarParams params, const RacecarDynamics initialDynamics, const RacecarWheel initialWheelState = {})
-    {
-        this->params = params;
-        this->Reset(initialDynamics, initialWheelState);
-        
-        this->initialized = true;
-    }
+    void Init(const RacecarParams params, const RacecarDynamics initialDynamics, const RacecarWheel initialWheelState = {});
 
     // 重置（位姿）
-    void Reset(const RacecarDynamics &initialDynamics, const RacecarWheel &initialWheelState = {})
-    {
-        this->dynamics = initialDynamics;
-        this->wheelState = initialWheelState;
-        this->tireForces = {};
-
-        ControlCommand resetCmd; // 重置控制指令为全零（安全起见，确保重置时不受之前指令的影响）
-        {
-            std::lock_guard<std::mutex> lock(this->controlCmdMutex);
-            this->controlCmd = {};
-            resetCmd = this->controlCmd;
-        }
-
-        if(this->executorModel)
-        {
-            this->executorModel->SetControlCmd(resetCmd);
-            this->executorModel->SetWheelState(this->wheelState);
-        }
-        if(this->tireModel)
-        {
-            this->tireModel->SetWheelState(this->wheelState);
-            this->tireModel->SetDynamics(this->dynamics);
-        }
-        if(this->dynamicsModel)
-        {
-            this->dynamicsModel->SetWheelState(this->wheelState);
-            this->dynamicsModel->SetTireForces(this->tireForces);
-            this->dynamicsModel->SetDynamics(this->dynamics);
-        }
-    }
+    void Reset(const RacecarDynamics &initialDynamics, const RacecarWheel &initialWheelState = {});
 
     // 设置执行器模型
     void SetExecutorModel(std::unique_ptr<ExecutorModel> model);
@@ -72,14 +36,13 @@ public:
     void SetDynamicsModel(std::unique_ptr<DynamicsModel> model);
 
     // 设置控制指令（控制命令回调时调用此函数）
-    void SetControlCmd(const ControlCommand &cmd)
-    {
-        std::lock_guard<std::mutex> lock(this->controlCmdMutex);
-        this->controlCmd = cmd;
-    }
+    void SetControlCmd(const ControlCommand &cmd);
 
     // 每帧调用，计算状态更新并通过 setPoseFunc 写回位姿
-    void Update(double dt, const SetPoseFunc &setPoseFunc, const SnapshotFunc &snapshotFunc = nullptr);
+    void Update(double dt, const SetPoseFunc &setPoseFunc);
+
+    // 获取最近一次 Update 生成的调试快照（只读）
+    const RacecarDebugSnapshot &GetLastStepSnapshot() const;
 
 private:
     bool initialized = false;
@@ -89,6 +52,7 @@ private:
     RacecarDynamics dynamics; // 当前车辆动力学状态
     RacecarWheel wheelState; // 当前轮胎状态
     RacecarTire tireForces; // 当前轮胎力
+    RacecarDebugSnapshot lastStepSnapshot; // 最近一步的完整快照（用于调试输出）
 
     ControlCommand controlCmd; // 上层控制指令
     std::mutex controlCmdMutex;
