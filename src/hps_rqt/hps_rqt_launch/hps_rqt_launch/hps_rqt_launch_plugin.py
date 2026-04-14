@@ -10,6 +10,8 @@ from qt_gui.plugin import Plugin
 # 导入pyuic生成的UI类
 from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
 
+from hps_rqt_launch.track_viewer import TrackViewer
+
 class HpsRqtLaunchPlugin(Plugin):
     def __init__(self, context):
         """插件初始化函数"""
@@ -31,6 +33,9 @@ class HpsRqtLaunchPlugin(Plugin):
         self.load_start_config_to_gui()
         # 初始化 current_config 字典
         self.init_current_config()
+
+        # 初始化时同步刷新赛道缩略图
+        self.update_track_thumbnail()
 
         # 连接信号和槽
         self.connect_signals()
@@ -86,8 +91,7 @@ class HpsRqtLaunchPlugin(Plugin):
 
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
-        track_yaml_name = self._ui.TrackSelector.currentText()
-        track_config = self.read_yaml(os.path.join(self.hps_description_tracks_dir, track_yaml_name))
+        track_config = self.get_selected_track_config()
         track_name = track_config.get('track_name', '')
 
         start_pose_from_yaml = track_config.get('start_pose', {})
@@ -105,6 +109,7 @@ class HpsRqtLaunchPlugin(Plugin):
                 }
             }
         }
+        
 
     def init_plugin(self):
         """插件初始化"""
@@ -115,8 +120,20 @@ class HpsRqtLaunchPlugin(Plugin):
         # 创建UI实例并设置到widget上
         self._ui = Ui_HRTPerceptionSimLaunch()
         self._ui.setupUi(self._widget)
+        # 赛道缩略图渲染器
+        self.track_viewer = TrackViewer(self._ui.TrackGraphicsView)
         # 将widget添加到用户界面
         self.context.add_widget(self._widget)
+
+    def get_selected_track_config(self):
+        """读取当前下拉框选中的赛道 yaml 配置。"""
+        track_yaml_name = self._ui.TrackSelector.currentText()
+        return self.read_yaml(os.path.join(self.hps_description_tracks_dir, track_yaml_name))
+
+    def update_track_thumbnail(self):
+        """刷新赛道缩略图。"""
+        track_config = self.get_selected_track_config()
+        self.track_viewer.render_track(track_config)
 
     # 配置初始化
     def init_config(self):
@@ -213,8 +230,7 @@ class HpsRqtLaunchPlugin(Plugin):
         """处理赛道选择下拉列表变化事件的回调函数"""
         print(f"[INFO] 选择赛道: {self._ui.TrackSelector.currentText()}", flush=True)
         # 设置赛道名（由 track_config.yaml 中的 track_name 字段提供）
-        selected_track_yaml = self._ui.TrackSelector.currentText()
-        track_config = self.read_yaml(os.path.join(self.hps_description_tracks_dir, selected_track_yaml))
+        track_config = self.get_selected_track_config()
         self.current_config['track']['name'] = track_config.get('track_name', '')
 
         # 设置赛道配置中的赛车初始位姿（从对应的 track_config.yaml 文件中读取）
@@ -226,10 +242,15 @@ class HpsRqtLaunchPlugin(Plugin):
         self.current_config['track']['start_pose']['yaw'] = track_config['start_pose']['yaw']
 
         self.save_config_to_yaml(self.hps_core_config_path)
+        # 刷新赛道缩略图
+        self.update_track_thumbnail()
 
     def on_TrackSelectorRefreshButton_clicked(self):
         """处理刷新赛道文件列表按钮点击事件的回调函数"""
+        # 刷新赛道列表
         self.load_files_to_qcombo("Tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
+        # 刷新赛道缩略图
+        self.update_track_thumbnail()
     
     # ==========================================================
 
