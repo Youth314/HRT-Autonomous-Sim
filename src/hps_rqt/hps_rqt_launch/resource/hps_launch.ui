@@ -33,14 +33,7 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="0">
-       <widget class="QLabel" name="TrackSelectorLabel">
-        <property name="text">
-         <string>赛道</string>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="0">
+      <item row="3" column="0">
        <spacer name="horizontalSpacer_2">
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
@@ -53,7 +46,14 @@
         </property>
        </spacer>
       </item>
-      <item row="2" column="2">
+      <item row="0" column="0">
+       <widget class="QLabel" name="TrackSelectorLabel">
+        <property name="text">
+         <string>赛道</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="2">
        <spacer name="verticalSpacer">
         <property name="orientation">
          <enum>Qt::Vertical</enum>
@@ -65,6 +65,9 @@
          </size>
         </property>
        </spacer>
+      </item>
+      <item row="2" column="0">
+       <widget class="QGraphicsView" name="TrackGraphicsView"/>
       </item>
      </layout>
     </widget>

@@ -1,7 +1,5 @@
 import os
 import yaml
-import json
-import copy
 import subprocess
 
 from ament_index_python.packages import get_package_share_directory
@@ -43,7 +41,7 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
-
+    
     # ========================= 初始化 =========================
 
     # 配置文件解析相关
@@ -56,22 +54,9 @@ class HpsRqtLaunchPlugin(Plugin):
             print(f'[ERROR] 解析 YAML 配置文件失败: {e}', flush=True)
             return {}
 
-    def read_json(self, config_file_path):
-        """通过文件名解析 JSON 配置文件，返回一个字典"""
-        try:
-            with open(config_file_path, 'r') as file:
-                return json.load(file)
-        except Exception as e:
-            print(f'[ERROR] 解析 JSON 配置文件失败: {e}', flush=True)
-            return {}
-        
     def save_config_to_yaml(self, config_file_path):
         """将配置（字典）保存到yaml文件"""
         yaml.safe_dump(self.current_config, open(config_file_path, 'w'))
-    
-    def save_config_to_json(self, config_file_path):
-        """将配置（字典）保存到json文件"""
-        json.dump(self.current_config, open(config_file_path, 'w'), indent=4)
 
     # rqt 插件初始化
     def load_start_config_to_gui(self):
@@ -86,10 +71,11 @@ class HpsRqtLaunchPlugin(Plugin):
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
         track_name = track.get('name', '')
+        track_yaml_name = f'{track_name}.yaml'
         track_combo = self._ui.TrackSelector
         flag = False
         for i in range(track_combo.count()):
-            if track_combo.itemText(i) == track_name:
+            if track_combo.itemText(i) == track_yaml_name:
                 track_combo.setCurrentIndex(i)
                 flag = True
                 break
@@ -100,23 +86,22 @@ class HpsRqtLaunchPlugin(Plugin):
 
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
-        track_name = self._ui.TrackSelector.currentText()
-        track_json_stem = track_name[:-6] if track_name.endswith('_track') else track_name
-        track_json_name = track_json_stem + '.json'
-        track_config = self.read_json(os.path.join(self.hps_core_tracks_dir, track_json_name))
+        track_yaml_name = self._ui.TrackSelector.currentText()
+        track_config = self.read_yaml(os.path.join(self.hps_description_tracks_dir, track_yaml_name))
+        track_name = track_config.get('track_name', '')
 
-        start_pose_from_json = track_config.get('start_pose', {})
+        start_pose_from_yaml = track_config.get('start_pose', {})
         self.current_config = {
             'debug_mode': self._ui.DebugModeCheckBox.isChecked(),
             'track': {
                 'name': track_name,
                 'start_pose': {
-                    'x': start_pose_from_json.get('x', 0.0),
-                    'y': start_pose_from_json.get('y', 0.0),
-                    'z': start_pose_from_json.get('z', 0.0),
-                    'roll': start_pose_from_json.get('roll', 0.0),
-                    'pitch': start_pose_from_json.get('pitch', 0.0),
-                    'yaw': start_pose_from_json.get('yaw', 0.0),
+                    'x': start_pose_from_yaml.get('x', 0.0),
+                    'y': start_pose_from_yaml.get('y', 0.0),
+                    'z': start_pose_from_yaml.get('z', 0.0),
+                    'roll': start_pose_from_yaml.get('roll', 0.0),
+                    'pitch': start_pose_from_yaml.get('pitch', 0.0),
+                    'yaw': start_pose_from_yaml.get('yaw', 0.0),
                 }
             }
         }
@@ -148,7 +133,7 @@ class HpsRqtLaunchPlugin(Plugin):
         try:
             # 获取 hps_description 包的 tracks 路径
             hps_description_share_dir = get_package_share_directory('hps_description')
-            self.tracks_sdf_dir = os.path.join(hps_description_share_dir, 'models', 'tracks')
+            self.hps_description_tracks_dir = os.path.join(hps_description_share_dir, 'tracks')
         except Exception as e:
             print(f'[ERROR] 获取 hps_description 包路径失败: {e}', flush=True)
             import sys
@@ -162,15 +147,6 @@ class HpsRqtLaunchPlugin(Plugin):
             self.hps_core_config_path = os.path.join(hps_config_dir, 'launch.yaml')
         except Exception as e:
             print(f'[ERROR] 获取配置文件路径失败: {e}', flush=True)
-            import sys
-            sys.exit(1)
-
-        try:
-            # 获取 hps_core 包的 tracks 路径
-            hps_core_share_dir = get_package_share_directory('hps_core')
-            self.hps_core_tracks_dir = os.path.join(hps_core_share_dir, 'tracks')
-        except Exception as e:
-            print(f'[ERROR] 获取 hps_core 包路径失败: {e}', flush=True)
             import sys
             sys.exit(1)
 
@@ -211,7 +187,7 @@ class HpsRqtLaunchPlugin(Plugin):
     
     def load_qcombo(self):
         """加载所有下拉列表"""
-        self.load_files_to_qcombo("tracks", self.tracks_sdf_dir, self._ui.TrackSelector, ".json")
+        self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
 
     # ======================== GUI 回调 =========================
     # 回调函数命名规范：on_<组件名>_<事件名>
@@ -236,14 +212,12 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_TrackSelector_currentIndexChanged(self):
         """处理赛道选择下拉列表变化事件的回调函数"""
         print(f"[INFO] 选择赛道: {self._ui.TrackSelector.currentText()}", flush=True)
-        # 设置赛道名
-        self.current_config['track']['name'] = self._ui.TrackSelector.currentText()
-        # 设置赛道配置中的赛车初始位姿（从对应的 track_config.json 文件中读取）
-        track_name = self.current_config['track']['name']
-        if track_name.endswith('_track'): # 去掉后缀 "_track"，得到纯赛道名
-            track_name = track_name[:-6]
-        track_json_name = track_name + '.json'
-        track_config = self.read_json(os.path.join(self.hps_core_tracks_dir, track_json_name))
+        # 设置赛道名（由 track_config.yaml 中的 track_name 字段提供）
+        selected_track_yaml = self._ui.TrackSelector.currentText()
+        track_config = self.read_yaml(os.path.join(self.hps_description_tracks_dir, selected_track_yaml))
+        self.current_config['track']['name'] = track_config.get('track_name', '')
+
+        # 设置赛道配置中的赛车初始位姿（从对应的 track_config.yaml 文件中读取）
         self.current_config['track']['start_pose']['x'] = track_config['start_pose']['x']
         self.current_config['track']['start_pose']['y'] = track_config['start_pose']['y']
         self.current_config['track']['start_pose']['z'] = track_config['start_pose']['z']
@@ -255,10 +229,9 @@ class HpsRqtLaunchPlugin(Plugin):
 
     def on_TrackSelectorRefreshButton_clicked(self):
         """处理刷新赛道文件列表按钮点击事件的回调函数"""
-        self.load_files_to_qcombo("Tracks", self.tracks_sdf_dir, self._ui.TrackSelector)
+        self.load_files_to_qcombo("Tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
     
     # ==========================================================
 
     def shutdown_plugin(self):
         """插件关闭时的清理工作"""
-

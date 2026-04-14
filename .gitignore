@@ -3,6 +3,9 @@
 /install
 
 /others
+/src/jsk_recognition
+/src/ins_msgs
+/src/autoware_msgs
 
 .vscode
 .codex
