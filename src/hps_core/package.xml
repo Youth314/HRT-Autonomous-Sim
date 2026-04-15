@@ -20,6 +20,7 @@
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>hps_msgs</depend>
+  <depend>ins_msgs</depend>
   <depend>autoware_msgs</depend>
   <depend>ros_gz</depend>
   <depend>ros_gz_bridge</depend>

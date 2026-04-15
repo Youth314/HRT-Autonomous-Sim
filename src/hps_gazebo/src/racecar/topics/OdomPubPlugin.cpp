@@ -17,7 +17,7 @@ void OdomPubPlugin::Configure(const gz::sim::Entity &entity,
 
     std::string entityName = model_.Name(ecm);
     
-    this->pub_ = this->node_->Advertise<gz::msgs::Odometry>("/sim/current_pose");
+    this->pub_ = this->node_->Advertise<gz::msgs::Odometry>("/sim/odom");
 
     if(sdf && sdf->HasElement("pub_rate_hz"))
     { // 如果 SDF 中指定了发布频率，则覆盖默认值

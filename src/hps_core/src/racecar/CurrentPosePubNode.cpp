@@ -18,7 +18,7 @@ AlgoSimBridgeNode::AlgoSimBridgeNode() : Node("algo_sim_bridge_node")
 
     current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>("/current_pose", 10);
     current_pose_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
-        "/sim/current_pose", 10,
+        "/sim/odom", 10,
         std::bind(&AlgoSimBridgeNode::OnCurrentPose, this, std::placeholders::_1));
 }
 

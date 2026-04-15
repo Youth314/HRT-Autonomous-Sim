@@ -23,6 +23,7 @@ find_package(std_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(lifecycle_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(ins_msgs REQUIRED)
 find_package(autoware_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -125,6 +126,29 @@ ament_target_dependencies(waypoints_pub_node
 
 install(TARGETS
   waypoints_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# ins_output_pub_node
+
+add_executable(ins_output_pub_node
+  app/INSOutputPubNodeMain.cpp
+  src/racecar/INSOutputPubNode.cpp
+)
+
+target_include_directories(ins_output_pub_node PUBLIC
+  include
+)
+
+ament_target_dependencies(ins_output_pub_node
+  rclcpp
+  tf2
+  nav_msgs
+  ins_msgs
+)
+
+install(TARGETS
+  ins_output_pub_node
   DESTINATION lib/${PROJECT_NAME}
 )
 

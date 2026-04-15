@@ -6,10 +6,10 @@
   lazy: false                               # 是否懒加载（即在 Gazebo 中首次订阅/发布时才创建桥接）
   direction: ROS_TO_GZ                      # 消息传递方向
 
-# /current_pose
-- gz_topic_name: "/sim/current_pose"
+# 车辆 odom
+- gz_topic_name: "/sim/odom"
   gz_type_name: "gz.msgs.Odometry"
-  ros_topic_name: "/sim/current_pose"
+  ros_topic_name: "/sim/odom"
   ros_type_name: "nav_msgs/msg/Odometry"
   lazy: false
   direction: GZ_TO_ROS

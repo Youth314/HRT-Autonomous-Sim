@@ -1,0 +1,110 @@
+#include "hps_core/racecar/INSOutputPubNode.h"
+
+#include <cmath>
+
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
+
+namespace hps
+{
+namespace
+{
+
+constexpr double kReferenceLatitudeDeg = 35.0;
+constexpr double kReferenceLongitudeDeg = 122.0;
+constexpr double kReferenceAltitudeM = 0.0;
+constexpr double kMetersPerDeg = 111319.5;
+constexpr double kRadToDeg = 180.0 / M_PI;
+ 
+double WrapTo180(double angle_deg)
+{
+    while (angle_deg > 180.0) {
+        angle_deg -= 360.0;
+    }
+    while (angle_deg < -180.0) {
+        angle_deg += 360.0;
+    }
+    return angle_deg;
+}
+
+} // namespace
+
+INSOutputPubNode::INSOutputPubNode() : Node("ins_output_pub_node")
+{
+    RCLCPP_INFO(this->get_logger(), "INSOutputPubNode has been started.");
+
+    // 创建 Odom 订阅者
+    odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
+        "/sim/odom", 10,
+        std::bind(&INSOutputPubNode::OnOdom, this, std::placeholders::_1));
+    
+    // 创建 INSOutput 发布者
+    ins_output_publisher_ = this->create_publisher<ins_msgs::msg::INSOutput>("/INSOutput", 10);
+}
+
+void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
+{
+    ins_msgs::msg::INSOutput ins_msg;
+
+    // 按 ins_plugin 当前行为：frame_id 固定为 base_link，时间戳沿用仿真侧时间。
+    ins_msg.header.stamp = msg->header.stamp;
+    ins_msg.header.frame_id = "base_link";
+
+    // 角速度、线速度直接拷贝
+    ins_msg.angular_velocity = msg->twist.twist.angular;
+    ins_msg.liner_velocity = msg->twist.twist.linear;
+
+    // 按文档行为填充：x/y 为 0，z 为重力加速度 9.81。
+    ins_msg.liner_acceleration.x = 0.0;
+    ins_msg.liner_acceleration.y = 0.0;
+    ins_msg.liner_acceleration.z = 9.81;
+
+    // 按文档行为填充：当前实现将该字段写为线速度值，而非精度统计量。
+    ins_msg.liner_velocity_accuracy = ins_msg.liner_velocity;
+
+    // 姿态四元数转 RPY，heading/pitch 以角度（deg）输出，并约束到 [-180, 180]。
+    tf2::Quaternion q(
+        msg->pose.pose.orientation.x,
+        msg->pose.pose.orientation.y,
+        msg->pose.pose.orientation.z,
+        msg->pose.pose.orientation.w);
+
+    double roll_rad = 0.0;
+    double pitch_rad = 0.0;
+    double yaw_rad = 0.0;
+    tf2::Matrix3x3(q).getRPY(roll_rad, pitch_rad, yaw_rad);
+
+    const double heading_deg = WrapTo180(yaw_rad * kRadToDeg);
+    const double pitch_deg = WrapTo180(pitch_rad * kRadToDeg);
+
+    // 按文档行为：仅写 rpy_angle.yaw；roll/pitch 保持默认 0。
+    ins_msg.rpy_angle.yaw = heading_deg;
+
+    // ENU 近似映射到地理坐标（y->lat, x->lon, z->alt）。
+    const double ref_lat_rad = kReferenceLatitudeDeg / kRadToDeg;
+    const double meters_per_deg_lon = kMetersPerDeg * std::cos(ref_lat_rad);
+
+    ins_msg.latitude = kReferenceLatitudeDeg + (msg->pose.pose.position.y / kMetersPerDeg);
+    if (std::abs(meters_per_deg_lon) > 1e-9) {
+        ins_msg.longitude = kReferenceLongitudeDeg + (msg->pose.pose.position.x / meters_per_deg_lon);
+    } else {
+        ins_msg.longitude = kReferenceLongitudeDeg;
+    }
+    ins_msg.altitude = kReferenceAltitudeM + msg->pose.pose.position.z;
+
+    // 按文档行为：gnss_* 直接复用当前地理解算结果。
+    ins_msg.gnss_latitude = ins_msg.latitude;
+    ins_msg.gnss_longitude = ins_msg.longitude;
+    ins_msg.gnss_altitude = ins_msg.altitude;
+    ins_msg.gnss_heading = heading_deg;
+    ins_msg.gnss_pitch = pitch_deg;
+
+    // 按文档固定值填充状态位，其他未赋值字段保持默认 0。
+    ins_msg.satellite_position_status = ins_msgs::msg::INSOutput::STATUS_WIDE_INT;   // 49
+    ins_msg.satellite_orientation_status = ins_msgs::msg::INSOutput::STATUS_NARROW_INT; // 50
+
+    ins_output_publisher_->publish(ins_msg);
+
+}
+
+} // namespace hps

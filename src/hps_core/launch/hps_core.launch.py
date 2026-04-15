@@ -32,6 +32,15 @@ def generate_launch_description():
     )
     ld.add_action(racecar_state_node)
 
+    # ins_output_pub_node
+    ins_output_pub_node = Node(
+        package='hps_core',
+        executable='ins_output_pub_node',
+        name='ins_output_pub_node',
+        output='screen'
+    )
+    ld.add_action(ins_output_pub_node)
+
     # 启动控制 GUI
     control_gui = ExecuteProcess(
         cmd=['rqt', '--standalone', 'hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin'],
