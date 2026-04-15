@@ -3,12 +3,17 @@
 
 #include <gz/common/Console.hh>
 #include <gz/math/Pose3.hh>
+#include <gz/sim/Link.hh>
+#include <gz/sim/components/LinearVelocity.hh>
+#include <gz/sim/components/AngularVelocity.hh>
+#include <gz/sim/components/PoseCmd.hh>
 #include <ignition/msgs/empty.pb.h>
 #include <ignition/msgs/twist.pb.h>
 
 #include <memory>
 #include <cstdlib>
 #include <cmath>
+#include <functional>
 
 RacecarCorePlugin::~RacecarCorePlugin()
 {
@@ -235,8 +240,42 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     SetPose(ecm, model_.Entity(), initialDynamics);
 
     // 5、创建并注入动力学模型
-    const std::string dynamicsType = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
-    this->controller->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(dynamicsType));
+    this->dynamicsModelType_ = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
+    this->physicsDynamicsEnabled_ = (this->dynamicsModelType_ == "GazeboPhysicsDynamicsModel");
+    this->controller->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
+
+    // 默认注册位姿写回回调，物理模式下会在后续显式关闭。
+    this->controller->SetPoseWritebackFunc(
+        std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+
+    // Gazebo 物理动力学模式：在初始化时定位施力目标 link，并启用速度检查。
+    if(this->physicsDynamicsEnabled_)
+    {
+        this->physicsLinkEntity_ = this->model_.CanonicalLink(ecm);
+        if(this->physicsLinkEntity_ == gz::sim::kNullEntity) // 未找到 canonical link，无法启用物理动力学模式，回退到默认动力学模型并保持位姿写回功能
+        {
+            ignwarn << "GazeboPhysicsDynamicsModel enabled but canonical link not found, "
+                    << "falling back to DefaultDynamicsModel." << std::endl;
+            this->dynamicsModelType_ = "DefaultDynamicsModel";
+            this->controller->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
+            this->controller->SetPoseWritebackFunc(
+                std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+            this->physicsDynamicsEnabled_ = false;
+        }
+        else
+        {
+            gz::sim::Link physicsLink(this->physicsLinkEntity_);
+            physicsLink.EnableVelocityChecks(ecm, true);
+
+            // 物理模式下禁用强写位姿，避免与物理引擎积分冲突。
+            this->controller->SetPoseWritebackFunc(RacecarController::SetPoseFunc{});
+
+            // 物理动力学回调一次性注册：Step 内按需调用。
+            this->controller->SetDynamicsRuntimeCallbacks(
+                std::bind(&RacecarCorePlugin::ApplyWrenchToPhysics, this, std::placeholders::_1),
+                std::bind(&RacecarCorePlugin::ReadDynamicsFromPhysics, this, std::placeholders::_1));
+        }
+    }
 }
 
 void RacecarCorePlugin::OnUnloaded()
@@ -307,13 +346,10 @@ void RacecarCorePlugin::OnDriving(const gz::sim::UpdateInfo &info,
         std::lock_guard<std::mutex> lock(this->controllerMutex_);
         if (!this->controller)
             return;
-
-        auto entity = this->model_.Entity();
-        this->controller->Update(dt,
-            [this, &ecm, entity](const RacecarDynamics &state)
-            {
-                SetPose(ecm, entity, state);
-            });
+        // 更新当前仿真步的 ECM 句柄。
+        this->activeEcm_ = &ecm;
+        this->controller->Update(dt);
+        this->activeEcm_ = nullptr;
         
         // 2. 获取最新的调试快照并保存到 snapshot 变量中
         snapshot = this->controller->GetLastStepSnapshot();
@@ -321,6 +357,64 @@ void RacecarCorePlugin::OnDriving(const gz::sim::UpdateInfo &info,
 
     // 3. 读 snapshot 并写入调试快照 CSV
     this->debugSnapshotWriter_.Write(info, snapshot, stateSnapshot);
+}
+
+void RacecarCorePlugin::SetPoseFromController(const RacecarDynamics &dynamics)
+{
+    if(!this->activeEcm_)
+        return;
+    SetPose(*this->activeEcm_, this->model_.Entity(), dynamics);
+}
+
+void RacecarCorePlugin::ApplyWrenchToPhysics(const VehicleWrench &wrench)
+{
+    if(!this->activeEcm_)
+        return;
+    if(this->physicsLinkEntity_ == gz::sim::kNullEntity)
+        return;
+
+    const gz::sim::Link physicsLink(this->physicsLinkEntity_);
+    physicsLink.AddWorldWrench(
+        *this->activeEcm_,
+        gz::math::Vector3d(wrench.force_x, wrench.force_y, wrench.force_z),
+        gz::math::Vector3d(wrench.torque_x, wrench.torque_y, wrench.torque_z));
+}
+
+bool RacecarCorePlugin::ReadDynamicsFromPhysics(RacecarDynamics &state)
+{
+    if(!this->activeEcm_)
+        return false;
+    if(this->physicsLinkEntity_ == gz::sim::kNullEntity)
+        return false;
+
+    const auto *poseComp = this->activeEcm_->Component<gz::sim::components::Pose>(this->model_.Entity());
+    if(!poseComp)
+        return false;
+
+    const gz::sim::Link physicsLink(this->physicsLinkEntity_);
+    const auto linearVelOpt = physicsLink.WorldLinearVelocity(*this->activeEcm_);
+    const auto angularVelOpt = physicsLink.WorldAngularVelocity(*this->activeEcm_);
+    if(!linearVelOpt || !angularVelOpt)
+        return false;
+
+    const auto pose = poseComp->Data();
+    const auto rot = pose.Rot();
+    const auto &linearVel = *linearVelOpt;
+    const auto &angularVel = *angularVelOpt;
+
+    state.x = pose.Pos().X();
+    state.y = pose.Pos().Y();
+    state.z = pose.Pos().Z();
+    state.roll = rot.Roll();
+    state.pitch = rot.Pitch();
+    state.yaw = rot.Yaw();
+    state.x_vel = linearVel.X();
+    state.y_vel = linearVel.Y();
+    state.z_vel = linearVel.Z();
+    state.roll_rate = angularVel.X();
+    state.pitch_rate = angularVel.Y();
+    state.yaw_rate = angularVel.Z();
+    return true;
 }
 
 void RacecarCorePlugin::OnCompleted()
@@ -356,7 +450,9 @@ void RacecarCorePlugin::SetPose(gz::sim::EntityComponentManager &ecm,
             const RacecarDynamics &state)
 {
     // 使用命名空间别名简化代码
-    using gz::sim::components::Pose;
+    using gz::sim::components::WorldPoseCmd;
+    using gz::sim::components::LinearVelocity;
+    using gz::sim::components::AngularVelocity;
     using gz::sim::ComponentState;
 
     // 将自定义的 pose 格式转为 gz 的 pose
@@ -369,15 +465,41 @@ void RacecarCorePlugin::SetPose(gz::sim::EntityComponentManager &ecm,
         state.yaw
     );
     
-    // 写入位姿
-    if (auto *comp = ecm.Component<Pose>(ent)) { // 如果已经有 Pose 组件则直接更新数据
-        comp->Data() = gzPose;
-    } else { // 如果没有组件则创建一个新的 Pose 组件
-        ecm.CreateComponent(ent, Pose(gzPose));
+    // 通过 WorldPoseCmd 下发一次性位姿命令（Fortress 官方组件接口）
+    if(auto *cmd = ecm.Component<WorldPoseCmd>(ent))
+    {
+        cmd->Data() = gzPose;
     }
+    else
+    {
+        ecm.CreateComponent(ent, WorldPoseCmd(gzPose));
+    }
+    ecm.SetChanged(ent, WorldPoseCmd::typeId, ComponentState::OneTimeChange);
 
-    // 设置组件状态为 OneTimeChange，表示这是一次性的改变，仿真引擎会在处理完这个更新周期后重置这个状态
-    ecm.SetChanged(ent, Pose::typeId, ComponentState::OneTimeChange);
+    // 物理模式下，SetPose 后同步将 canonical link 速度清零，避免 reset/回位后沿用旧速度。
+    if(this->physicsDynamicsEnabled_ && this->physicsLinkEntity_ != gz::sim::kNullEntity)
+    {
+        const gz::math::Vector3d zeroVec(0.0, 0.0, 0.0);
+        if(auto *linearVel = ecm.Component<LinearVelocity>(this->physicsLinkEntity_))
+        {
+            linearVel->Data() = zeroVec;
+        }
+        else
+        {
+            ecm.CreateComponent(this->physicsLinkEntity_, LinearVelocity(zeroVec));
+        }
+        ecm.SetChanged(this->physicsLinkEntity_, LinearVelocity::typeId, ComponentState::OneTimeChange);
+
+        if(auto *angularVel = ecm.Component<AngularVelocity>(this->physicsLinkEntity_))
+        {
+            angularVel->Data() = zeroVec;
+        }
+        else
+        {
+            ecm.CreateComponent(this->physicsLinkEntity_, AngularVelocity(zeroVec));
+        }
+        ecm.SetChanged(this->physicsLinkEntity_, AngularVelocity::typeId, ComponentState::OneTimeChange);
+    }
 }
 
 void RacecarCorePlugin::PreUpdate(

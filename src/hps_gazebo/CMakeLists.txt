@@ -13,22 +13,22 @@ find_package(ignition-plugin1 REQUIRED)
 find_package(ignition-math6 REQUIRED)
 find_package(ignition-common4 REQUIRED)
 
-# current_pose pub plugin
-add_library(current_pose_pub_plugin SHARED
-  src/racecar/topics/CurrentPosePubPlugin.cpp
+# odom pub plugin
+add_library(odom_pub_plugin SHARED
+  src/racecar/topics/OdomPubPlugin.cpp
 )
 
-target_include_directories(current_pose_pub_plugin PRIVATE
+target_include_directories(odom_pub_plugin PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-ament_target_dependencies(current_pose_pub_plugin
+ament_target_dependencies(odom_pub_plugin
   ignition-gazebo6
   ignition-plugin1
   ignition-common4
 )
 
-install(TARGETS current_pose_pub_plugin
+install(TARGETS odom_pub_plugin
   LIBRARY DESTINATION lib
 )
 

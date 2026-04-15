@@ -4,7 +4,7 @@ track_name: acceleration_with_yellow_brake
 start_pose:
   x: -37.2
   y: 0.0
-  z: 0.24
+  z: 0.25
   roll: 0.0
   pitch: 0.0
   yaw: 0.0

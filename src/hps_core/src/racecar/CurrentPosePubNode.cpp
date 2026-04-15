@@ -1,5 +1,6 @@
 #include "hps_core/racecar/CurrentPosePubNode.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Transform.hpp>
@@ -60,10 +61,13 @@ void AlgoSimBridgeNode::OnCurrentPose(const nav_msgs::msg::Odometry::SharedPtr m
     tf2::Matrix3x3(T_start_relative.getRotation()).getRPY(roll, pitch, yaw);
     poseStamped.pose.position.z = yaw;
 
-    poseStamped.pose.orientation.x = T_start_relative.getRotation().x();
-    poseStamped.pose.orientation.y = T_start_relative.getRotation().y();
-    poseStamped.pose.orientation.z = T_start_relative.getRotation().z();
-    poseStamped.pose.orientation.w = T_start_relative.getRotation().w();
+    // 业务约定：orientation.xyz 填充角速度（rad/s），orientation.w 填充速度（m/s）
+    poseStamped.pose.orientation.x = msg->twist.twist.angular.x;
+    poseStamped.pose.orientation.y = msg->twist.twist.angular.y;
+    poseStamped.pose.orientation.z = msg->twist.twist.angular.z;
+
+    const auto& v = msg->twist.twist.linear;
+    poseStamped.pose.orientation.w = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 
     current_pose_publisher_->publish(poseStamped);
 }

@@ -44,8 +44,8 @@ private:
     sdf::ElementPtr sdf_;
 
     std::string config_dir; // 配置文件目录
-    std::string log_dir; // 日志根目录，来自环境变量 HPS_LOG_DIR
     YAML::Node yamlConfig; // YAML 配置节点
+    std::string log_dir; // 日志根目录，来自环境变量 HPS_LOG_DIR
     
     // ========== 车辆状态控制 =========
     RacecarState currentRacecarState{RacecarState::UNLOADED}; // 当前车辆状态，初始为 UNLOADED
@@ -73,6 +73,10 @@ private:
     std::unique_ptr<RacecarController> controller;
     mutable std::mutex controllerMutex_; // 保护 controller 的并发访问
     RacecarDynamics initialDynamics; // 车辆的初始状态
+    std::string dynamicsModelType_{"DefaultDynamicsModel"}; // 当前动力学模型类型
+    bool physicsDynamicsEnabled_{false}; // 是否启用 Gazebo 物理动力学后端
+    gz::sim::Entity physicsLinkEntity_{gz::sim::kNullEntity}; // 物理动力学施力目标 link
+    gz::sim::EntityComponentManager *activeEcm_{nullptr}; // 当前仿真步可用的 ECM（用于注入回调）
     void LoadInitialDynamics(); // 读取配置并加载初始状态
     void InitializeController(gz::sim::EntityComponentManager &ecm);
     void OnCmdMsg(const gz::msgs::Twist &msg); // 处理控制命令的回调函数
@@ -86,6 +90,12 @@ private:
     void SetPose(gz::sim::EntityComponentManager &ecm,
                  const gz::sim::Entity &ent,
                  const RacecarDynamics &dynamics);
+    // 给控制器的位姿写回函数（内部复用 SetPose）
+    void SetPoseFromController(const RacecarDynamics &dynamics);
+    // 物理施力函数（gazebo 物理引擎模式下使用）
+    void ApplyWrenchToPhysics(const VehicleWrench &wrench);
+    // 状态读回函数（gazebo 物理引擎模式下使用）
+    bool ReadDynamicsFromPhysics(RacecarDynamics &state);
 
 };
 

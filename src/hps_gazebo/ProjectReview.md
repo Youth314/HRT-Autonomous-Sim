@@ -4,7 +4,7 @@
 
 - `RacecarCorePlugin`
   负责接收控制命令、维护车辆状态机、组织控制器计算，并把结果写回 Gazebo 实体位姿。
-- `CurrentPosePubPlugin`
+- `OdomPubPlugin`
   负责把 Gazebo 中车辆当前位姿发布到仿真话题，供 ROS 侧桥接和下游模块使用。
 
 从当前实现看，这套仿真并没有依赖 Gazebo 原生关节动力学去驱动车轮，而是采用了“插件内自行维护车辆状态并直接写回模型 Pose”的方案。因此它本质上是一套运行在 Gazebo 插件中的自定义车辆运动学 / 动力学仿真框架。
@@ -15,8 +15,8 @@
 
 - `src/racecar/RacecarCorePlugin.cpp`
 - `include/hps_gazebo/racecar/RacecarCorePlugin.h`
-- `src/racecar/topics/CurrentPosePubPlugin.cpp`
-- `include/hps_gazebo/racecar/topics/CurrentPosePubPlugin.h`
+- `src/racecar/topics/OdomPubPlugin.cpp`
+- `include/hps_gazebo/racecar/topics/OdomPubPlugin.h`
 
 ### 控制仿真框架
 
@@ -34,14 +34,21 @@
 
 - 执行器模型
   - `include/hps_gazebo/racecar/control/executors/ExecutorModel.hpp`
-  - `include/hps_gazebo/racecar/control/executors/models/BicycleModel.hpp`
-  - `include/hps_gazebo/racecar/control/executors/models/ArchermannModel.hpp`
+  - `include/hps_gazebo/racecar/control/executors/models/BicycleExecutorModel.hpp`
+  - `include/hps_gazebo/racecar/control/executors/models/ArchermannExecutorModel.hpp`
 - 轮胎模型
   - `include/hps_gazebo/racecar/control/tires/TireModel.hpp`
-  - `include/hps_gazebo/racecar/control/tires/models/DefaultModel.hpp`
+  - `include/hps_gazebo/racecar/control/tires/models/DefaultTireModel.hpp`
 - 动力学模型
   - `include/hps_gazebo/racecar/control/dynamics/DynamicsModel.hpp`
-  - `include/hps_gazebo/racecar/control/dynamics/models/DefaultModel.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/VehicleWrench.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/forces/ForceModel.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/forces/models/DefaultForceModel.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/integrators/Integrator.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/integrators/models/DefaultIntegrator.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/integrators/models/GazeboPhysicsIntegrator.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/models/DefaultDynamicsModel.hpp`
+  - `include/hps_gazebo/racecar/control/dynamics/models/GazeboPhysicsDynamicsModel.hpp`
 
 ### 模型挂载位置
 
@@ -74,15 +81,19 @@ TireModel::Step()
         ↓
 RacecarTire
         ↓
-DynamicsModel::Step()
+ForceModel::Compute()
+        ↓
+VehicleWrench
+        ↓
+Integrator::Integrate()
         ↓
 RacecarDynamics
         ↓
-RacecarCorePlugin::SetPose()
+RacecarCorePlugin::SetPose() / 物理状态回读
         ↓
 Gazebo 模型 Pose 组件
         ↓
-CurrentPosePubPlugin
+OdomPubPlugin
         ↓
 Gazebo transport /sim/current_pose
         ↓
@@ -98,11 +109,11 @@ ROS /current_pose
 这说明整个控制仿真框架可以分成四层：
 
 1. `Gazebo 插件调度层`
-   由 `RacecarCorePlugin` 和 `CurrentPosePubPlugin` 组成，负责和仿真引擎交互。
+   由 `RacecarCorePlugin` 和 `OdomPubPlugin` 组成，负责和仿真引擎交互。
 2. `控制组织层`
    由 `RacecarController` 组成，负责按固定顺序驱动各模型。
 3. `模型层`
-   由 `ExecutorModel`、`TireModel`、`DynamicsModel` 三类接口和它们的具体实现组成。
+   由 `ExecutorModel`、`TireModel`、`DynamicsModel` 组成，其中 `DynamicsModel` 作为门面，内部再组合 `ForceModel + Integrator`。
 4. `数据层`
    由 `ControlCommand`、`RacecarWheel`、`RacecarTire`、`RacecarDynamics`、`RacecarParams` 组成，作为各层之间的统一数据协议。
 
@@ -235,13 +246,13 @@ ControlCommand
   -> setPoseFunc
 ```
 
-`RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc)` 的流程是：
+`RacecarController::Update(double dt)` 的流程是：
 
 1. 线程安全地读取控制命令快照。
 2. 用执行器模型计算新的轮状态。
 3. 用轮胎模型根据轮状态和整车状态计算轮胎力。
-4. 用动力学模型根据轮胎力积分新的整车状态。
-5. 通过回调把新的 `RacecarDynamics` 写回仿真层。
+4. 用动力学门面模型推进新的整车状态（内部：`ForceModel -> Integrator`）。
+5. 通过一次性注入的位姿写回函数把新的 `RacecarDynamics` 写回仿真层（非物理模式）；物理模式下由积分器从 Gazebo 回读状态。
 
 ### 4.1 控制器的数据职责
 
@@ -363,7 +374,7 @@ ControlCommand
 
 ## 6. 三层模型的接口设计
 
-当前控制仿真框架把模型分成三层，每层都定义了一个抽象基类，用于后续替换实现。
+当前控制仿真框架把模型分成三层主接口，并在动力学层进一步拆成两个子模型接口。
 
 ## 6.1 执行器模型 ExecutorModel
 
@@ -451,11 +462,14 @@ ControlCommand
 - 更精细的左右轮局部速度差建模
 - 轮胎饱和后的热衰减 / 瞬态松弛长度
 
-## 6.3 动力学模型 DynamicsModel
+## 6.3 动力学门面 DynamicsModel
 
 职责：
 
-- 根据轮胎力、轮状态和整车参数，积分下一时刻整车状态。
+- 对上层保持统一接口；
+- 内部按固定顺序组合：
+  - `ForceModel`：轮胎力/轮状态 -> 整车等效 `VehicleWrench`
+  - `Integrator`：`VehicleWrench + dt + state` -> 下一时刻整车状态
 
 输入：
 
@@ -477,24 +491,38 @@ ControlCommand
 - `const RacecarDynamics& GetDynamics() const`
 - `virtual void Step(double dt)`
 
-默认实现 `DefaultDynamicsModel` 的主要特点：
+当前默认与物理两种门面实现分别为：
 
-- 在车体坐标系下汇总四轮合力和偏航力矩。
-- 施加纵向空气阻力。
-- 使用平面刚体模型推进：
-  - 纵向速度
-  - 横向速度
-  - 偏航角速度
-- 用显式欧拉法积分位置和航向。
+- `DefaultDynamicsModel = DefaultForceModel + DefaultIntegrator`
+- `GazeboPhysicsDynamicsModel = DefaultForceModel + GazeboPhysicsIntegrator`
 
-当前模型实际是一个 2D 平面动力学模型，尽管 `RacecarDynamics` 保留了 `z / roll / pitch` 字段，但默认实现中主要推进的是：
+其中：
 
-- `x`
-- `y`
-- `yaw`
-- `x_vel`
-- `y_vel`
-- `yaw_rate`
+- `DefaultIntegrator` 使用平面刚体 + 显式欧拉推进；
+- `GazeboPhysicsIntegrator` 把 `VehicleWrench` 下发给 Gazebo 物理引擎并回读真实状态。
+
+## 6.4 力矩合成模型 ForceModel
+
+职责：
+
+- 将四轮轮胎力与轮转角合成为整车等效 `VehicleWrench`。
+
+默认实现 `DefaultForceModel` 的主要特点：
+
+- 在车体坐标系汇总四轮力与偏航力矩；
+- 加入纵向气动阻力；
+- 转换为世界系 `VehicleWrench` 输出给积分器。
+
+## 6.5 积分器 Integrator
+
+职责：
+
+- 接收 `VehicleWrench` 并推进 `RacecarDynamics`。
+
+当前实现：
+
+- `DefaultIntegrator`：内部积分（插件自积分路径）。
+- `GazeboPhysicsIntegrator`：Gazebo 物理引擎接管积分（施力 + 状态回读路径）。
 
 ## 7. 状态机与控制时序
 
@@ -525,7 +553,9 @@ ControlCommand
 - 根据 `info.simTime` 计算 `dt`。
 - 若 `dt <= 0` 或过大则跳过本次更新。
 - 调用 `controller->Update(...)` 推进一帧。
-- 通过回调把新状态写回 Gazebo Pose。
+- 根据当前积分器类型：
+  - 非物理模式通过回调写回 Gazebo Pose；
+  - 物理模式由 Gazebo 积分并回读状态。
 
 ### 7.5 COMPLETED / EBS
 
@@ -691,9 +721,9 @@ x,y,z,yaw,x_vel,y_vel,yaw_rate
 - 控制输入来自 ROS，但在仿真内部使用 Gazebo transport。
 - 仿真结果先经 Gazebo transport 发布，再桥接回 ROS。
 
-## 8.3 CurrentPosePubPlugin
+## 8.3 OdomPubPlugin
 
-`CurrentPosePubPlugin` 是一个独立插件，职责单一：
+`OdomPubPlugin` 是一个独立插件，职责单一：
 
 - 在 `Configure(...)` 中创建 transport publisher。
 - 在 `PostUpdate(...)` 中按频率读取模型 Pose。
@@ -705,8 +735,9 @@ x,y,z,yaw,x_vel,y_vel,yaw_rate
 - frame_id=`sim`
 - pose.position
 - pose.orientation
+- twist（基于相邻发布帧差分估速得到）
 
-当前没有填充完整速度项，因此下游如果把它当标准 `Odometry` 使用，需要注意这实际上是“以 Pose 为主的轻量 Odometry”。
+因此当前 `Odometry` 已包含速度字段，但其速度属于差分估计值，精度与发布频率和轨迹平滑度相关。
 
 ## 9. SDF 配置接口
 
@@ -720,7 +751,7 @@ x,y,z,yaw,x_vel,y_vel,yaw_rate
   ...
 </plugin>
 
-<plugin name='CurrentPosePubPlugin' filename='libcurrent_pose_pub_plugin.so'>
+<plugin name='OdomPubPlugin' filename='libodom_pub_plugin.so'>
   <pub_rate_hz>200</pub_rate_hz>
 </plugin>
 ```
@@ -790,9 +821,11 @@ x,y,z,yaw,x_vel,y_vel,yaw_rate
 
 ### 10.2 当前边界
 
-- 车辆状态是直接写 Pose，而非交由 Gazebo 物理引擎求解。
-- `DefaultDynamicsModel` 主要是平面 2D 模型。
-- `CurrentPosePubPlugin` 主要发布 pose，没有完整速度信息。
+- 车辆状态支持两条路径：
+  - 插件自积分后写 Pose（`DefaultIntegrator`）
+  - Gazebo 物理引擎积分并回读状态（`GazeboPhysicsIntegrator`）
+- 当前 `DefaultForceModel` 仍是“四轮力合成整车等效质点 wrench”的建模方式，尚未进入轮级物理求解。
+- `DefaultDynamicsModel` 主要是平面 2D 推进模型。
 - Debug snapshot 当前只支持本地 CSV 输出，不支持 ROS / Gazebo 话题实时可视化。
 - `COMPLETED` / `EBS` 状态尚未实现实际制动或停车逻辑。
 - 当前执行器模型更接近“理想目标跟踪 + 限幅器”，不是完整执行机构仿真。
@@ -831,14 +864,15 @@ x,y,z,yaw,x_vel,y_vel,yaw_rate
 - 轮胎温度与磨损
 - 松弛长度 / 瞬态轮胎模型
 
-### 11.3 新增动力学模型
+### 11.3 新增动力学相关模型（推荐）
 
 步骤：
 
-1. 继承 `DynamicsModel`。
-2. 实现 `Step(double dt)`。
-3. 在插件中加入类型分发。
-4. 在 `model.sdf` 中配置 `<dynamics_model>`。
+1. 若修改力矩合成：继承 `ForceModel` 并实现 `Compute()`。
+2. 若修改积分后端：继承 `Integrator` 并实现 `Integrate(...)`。
+3. 通过新的 `DynamicsModel` 门面组合二者（或新增一个门面实现）。
+4. 在插件中加入类型分发。
+5. 在 `model.sdf` 中配置 `<dynamics_model>`。
 
 适用场景：
 
@@ -856,9 +890,11 @@ state(t), cmd(t), params
     -> wheel_state(t+dt)
     -> tire
     -> tire_force(t+dt)
-    -> dynamics
+    -> force_model
+    -> vehicle_wrench(t+dt)
+    -> integrator
     -> state(t+dt)
-    -> gazebo_pose
+    -> gazebo_pose / physics_state
 ```
 
 其中：

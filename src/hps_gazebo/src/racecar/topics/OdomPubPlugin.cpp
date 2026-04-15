@@ -1,6 +1,8 @@
-#include "hps_gazebo/racecar/topics/CurrentPosePubPlugin.h"
+#include "hps_gazebo/racecar/topics/OdomPubPlugin.h"
 
-void CurrentPosePubPlugin::Configure(const gz::sim::Entity &entity,
+#include <cmath>
+
+void OdomPubPlugin::Configure(const gz::sim::Entity &entity,
                                   const std::shared_ptr<const sdf::Element> &sdf,
                                   gz::sim::EntityComponentManager &ecm,
                                   gz::sim::EventManager &eventMgr)
@@ -23,7 +25,7 @@ void CurrentPosePubPlugin::Configure(const gz::sim::Entity &entity,
     }
 }
 
-void CurrentPosePubPlugin::PostUpdate(const gz::sim::UpdateInfo &info,
+void OdomPubPlugin::PostUpdate(const gz::sim::UpdateInfo &info,
                                    const gz::sim::EntityComponentManager &ecm)
 {
     if(info.paused)
@@ -37,11 +39,12 @@ void CurrentPosePubPlugin::PostUpdate(const gz::sim::UpdateInfo &info,
         this->lastSimTime = info.simTime;
         return;
     }
-    if(std::chrono::duration<double>(info.simTime - this->lastSimTime).count() < 1.0 / this->pubRateHz)
+
+    const double dt = std::chrono::duration<double>(info.simTime - this->lastSimTime).count();
+    if(dt < 1.0 / this->pubRateHz)
     {
         return; // 距离上次发布还不到一个周期则跳过发布
     }
-    this->lastSimTime = info.simTime;
 
     auto poseComp = ecm.Component<gz::sim::components::Pose>(model_.Entity());
     if(poseComp)
@@ -76,6 +79,37 @@ void CurrentPosePubPlugin::PostUpdate(const gz::sim::UpdateInfo &info,
         pose_msg->mutable_orientation()->set_y(rot.Y());
         pose_msg->mutable_orientation()->set_z(rot.Z());
         pose_msg->mutable_orientation()->set_w(rot.W());
+
+        // --- twist（差分估速）---
+        auto *twist_msg = msg.mutable_twist();
+        double vx = 0.0;
+        double vy = 0.0;
+        double vz = 0.0;
+        double yawRate = 0.0;
+
+        if(this->hasLastPublishedPose_ && dt > 1e-9)
+        {
+            vx = (pose.Pos().X() - this->lastPublishedPose_.Pos().X()) / dt;
+            vy = (pose.Pos().Y() - this->lastPublishedPose_.Pos().Y()) / dt;
+            vz = (pose.Pos().Z() - this->lastPublishedPose_.Pos().Z()) / dt;
+
+            const double currentYaw = pose.Rot().Yaw();
+            const double lastYaw = this->lastPublishedPose_.Rot().Yaw();
+            const double dYaw = std::atan2(std::sin(currentYaw - lastYaw), std::cos(currentYaw - lastYaw));
+            yawRate = dYaw / dt;
+        }
+
+        twist_msg->mutable_linear()->set_x(vx);
+        twist_msg->mutable_linear()->set_y(vy);
+        twist_msg->mutable_linear()->set_z(vz);
+        twist_msg->mutable_angular()->set_x(0.0);
+        twist_msg->mutable_angular()->set_y(0.0);
+        twist_msg->mutable_angular()->set_z(yawRate);
+
+        this->lastPublishedPose_ = pose;
+        this->hasLastPublishedPose_ = true;
+        this->lastSimTime = info.simTime;
+
         // 发布位姿消息
         this->pub_.Publish(msg);
     }

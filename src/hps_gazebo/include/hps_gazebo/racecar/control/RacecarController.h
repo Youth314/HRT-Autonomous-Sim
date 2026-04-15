@@ -34,12 +34,17 @@ public:
     void SetTireModel(std::unique_ptr<TireModel> model);
     // 设置动力学模型
     void SetDynamicsModel(std::unique_ptr<DynamicsModel> model);
+    // 注入位姿写回回调（一次注册，多次复用）
+    void SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc);
+    // 为动力学模型注入仿真后端回调（用于物理引擎模式）
+    void SetDynamicsRuntimeCallbacks(const DynamicsModel::ApplyWrenchFunc &applyWrenchFunc,
+                                     const DynamicsModel::ReadDynamicsStateFunc &readStateFunc);
 
     // 设置控制指令（控制命令回调时调用此函数）
     void SetControlCmd(const ControlCommand &cmd);
 
-    // 每帧调用，计算状态更新并通过 setPoseFunc 写回位姿
-    void Update(double dt, const SetPoseFunc &setPoseFunc);
+    // 每帧调用，计算状态更新并按已注册回调写回位姿
+    void Update(double dt);
 
     // 获取最近一次 Update 生成的调试快照（只读）
     const RacecarDebugSnapshot &GetLastStepSnapshot() const;
@@ -60,5 +65,6 @@ private:
     std::unique_ptr<ExecutorModel> executorModel; // 执行器模型
     std::unique_ptr<TireModel> tireModel; // 轮胎模型
     std::unique_ptr<DynamicsModel> dynamicsModel; // 动力学模型
+    SetPoseFunc setPoseWritebackFunc; // 位姿写回回调（由仿真层注入）
 
 };

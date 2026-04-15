@@ -6,6 +6,7 @@
 #include <unordered_map>
 
 #include "hps_gazebo/racecar/control/dynamics/models/DefaultDynamicsModel.hpp"
+#include "hps_gazebo/racecar/control/dynamics/models/GazeboPhysicsDynamicsModel.hpp"
 #include "hps_gazebo/racecar/control/executors/models/ArchermannExecutorModel.hpp"
 #include "hps_gazebo/racecar/control/executors/models/BicycleExecutorModel.hpp"
 #include "hps_gazebo/racecar/control/tires/models/DefaultTireModel.hpp"
@@ -40,6 +41,7 @@ const std::unordered_map<std::string, DynamicsCreator> &DynamicsRegistry()
 {
     static const std::unordered_map<std::string, DynamicsCreator> registry = {
         {"DefaultDynamicsModel", [] { return std::make_unique<DefaultDynamicsModel>(); }},
+        {"GazeboPhysicsDynamicsModel", [] { return std::make_unique<GazeboPhysicsDynamicsModel>(); }},
     };
     return registry;
 }

@@ -99,7 +99,23 @@ void RacecarController::SetDynamicsModel(std::unique_ptr<DynamicsModel> model)
 	}
 }
 
-void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc)
+void RacecarController::SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc)
+{
+	this->setPoseWritebackFunc = setPoseFunc;
+}
+
+void RacecarController::SetDynamicsRuntimeCallbacks(
+	const DynamicsModel::ApplyWrenchFunc &applyWrenchFunc,
+	const DynamicsModel::ReadDynamicsStateFunc &readStateFunc)
+{
+	if(!this->dynamicsModel)
+		return;
+
+	this->dynamicsModel->SetApplyWrenchFunc(applyWrenchFunc);
+	this->dynamicsModel->SetReadDynamicsStateFunc(readStateFunc);
+}
+
+void RacecarController::Update(double dt)
 {
 	if(!this->executorModel)
 		return;
@@ -143,8 +159,8 @@ void RacecarController::Update(double dt, const SetPoseFunc &setPoseFunc)
 	this->lastStepSnapshot.dynamics = this->dynamics;
 
 	// 3. 通知仿真层写回位姿
-	if(setPoseFunc)
+	if(this->setPoseWritebackFunc)
 	{
-		setPoseFunc(this->dynamics);
+		this->setPoseWritebackFunc(this->dynamics);
 	}
 }

@@ -4,7 +4,7 @@ track_name: fsd_racetrack_4
 start_pose:
   x: 2.86232852935791
   y: -0.17904150485992432
-  z: 0.24
+  z: 0.25
   roll: 0.0
   pitch: 0.0
   yaw: 0.04190858512922202

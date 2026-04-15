@@ -5,18 +5,19 @@
 
 #include <gz/sim/Model.hh>
 #include <gz/sim/components/Pose.hh>
+#include <gz/math/Pose3.hh>
 
 #include <gz/transport.hh>
 
 #include <memory>
 #include <chrono>
 
-class CurrentPosePubPlugin : public gz::sim::System,
+class OdomPubPlugin : public gz::sim::System,
                     public gz::sim::ISystemConfigure,
                     public gz::sim::ISystemPostUpdate
 {
 public:
-    ~CurrentPosePubPlugin() override = default;
+    ~OdomPubPlugin() override = default;
 
     void Configure(const gz::sim::Entity &entity,    // 挂载此插件的实体
                    const std::shared_ptr<const sdf::Element> &sdf,  // SDF 元素，用于读取参数
@@ -34,12 +35,15 @@ private:
 
     std::chrono::steady_clock::duration lastSimTime{-1}; // 上一次更新的仿真时间
     int pubRateHz{200}; // 发布频率，单位 Hz
+
+    bool hasLastPublishedPose_{false}; // 是否已有上一帧发布位姿
+    gz::math::Pose3d lastPublishedPose_; // 上一帧发布位姿（用于差分估速）
     
 };
 
 // 用于注册插件的宏
 IGNITION_ADD_PLUGIN(
-    CurrentPosePubPlugin,
+    OdomPubPlugin,
     gz::sim::System,
     gz::sim::ISystemConfigure,
     gz::sim::ISystemPostUpdate
