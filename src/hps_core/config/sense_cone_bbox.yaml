@@ -11,5 +11,5 @@ radar:
 
   # 雷达可见范围
   range_min: 0.0
-  range_max: 40.0
+  range_max: 20.0
   fov_deg: 120.0

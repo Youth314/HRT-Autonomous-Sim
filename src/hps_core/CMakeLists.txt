@@ -22,7 +22,6 @@ find_package(hps_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
-find_package(lifecycle_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(vision_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
@@ -37,29 +36,6 @@ find_package(ros_gz_interfaces REQUIRED)
 # 其他第三方库
 find_package(nlohmann_json REQUIRED)
 find_package(yaml-cpp REQUIRED)
-
-# hps_core_node
-add_executable(hps_core_node
-  src/HpsCoreNode.cpp
-  app/HpsCoreNodeMain.cpp
-)
-
-target_include_directories(hps_core_node PUBLIC
-  include
-)
-
-ament_target_dependencies(hps_core_node
-  rclcpp
-  hps_msgs
-  std_msgs
-  std_srvs
-  lifecycle_msgs
-)
-
-install(TARGETS
-  hps_core_node
-  DESTINATION lib/${PROJECT_NAME}
-)
 
 # algo_sim_bridge_node
 add_executable(algo_sim_bridge_node

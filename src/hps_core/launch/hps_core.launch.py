@@ -12,17 +12,6 @@ import os
 def generate_launch_description():
     ld = LaunchDescription()
 
-    # hps_core_node
-    hps_core_node = Node(
-        package='hps_core',
-        executable='hps_core_node',
-        name='hps_core_node',
-        output='screen',
-        # 设定当 hps_core_node 退出时，触发 Shutdown 事件，关闭整个仿真系统
-        on_exit=EmitEvent(event=Shutdown(reason="Hps core node exited, shutting down simulation"))
-    )
-    ld.add_action(hps_core_node)
-
     # racecar_state_node
     racecar_state_node = Node(
         package='hps_core',
