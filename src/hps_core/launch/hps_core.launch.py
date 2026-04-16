@@ -32,6 +32,24 @@ def generate_launch_description():
     )
     ld.add_action(racecar_state_node)
 
+    # sense_cone_bbox_pub_node
+    sense_cone_bbox_pub_node = Node(
+        package='hps_core',
+        executable='sense_cone_bbox_pub_node',
+        name='sense_cone_bbox_pub_node',
+        output='screen'
+    )
+    ld.add_action(sense_cone_bbox_pub_node)
+
+    # sense_cone_bbox_marker_node
+    sense_cone_bbox_marker_node = Node(
+        package='hps_core',
+        executable='sense_cone_bbox_marker_node',
+        name='sense_cone_bbox_marker_node',
+        output='screen'
+    )
+    ld.add_action(sense_cone_bbox_marker_node)
+
     # ins_output_pub_node
     ins_output_pub_node = Node(
         package='hps_core',

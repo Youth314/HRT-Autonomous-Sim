@@ -20,9 +20,12 @@ find_package(tf2 REQUIRED)
 # ROS2 消息（包括标准消息，仿真自定义消息，以及其他第三方消息）
 find_package(hps_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(lifecycle_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(vision_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(ins_msgs REQUIRED)
 find_package(autoware_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
@@ -129,8 +132,60 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-# ins_output_pub_node
+# sense_cone_bbox_pub_node
+add_executable(sense_cone_bbox_pub_node
+  app/SenseConeBBoxPubNodeMain.cpp
+  src/track/SenseConeBBoxPubNode.cpp
+)
 
+target_include_directories(sense_cone_bbox_pub_node PUBLIC
+  include
+)
+
+ament_target_dependencies(sense_cone_bbox_pub_node
+  rclcpp
+  sensor_msgs
+  nav_msgs
+  tf2_msgs
+  vision_msgs
+  tf2
+  ament_index_cpp
+  nlohmann_json
+  yaml-cpp
+)
+
+target_link_libraries(sense_cone_bbox_pub_node
+  yaml-cpp
+)
+
+install(TARGETS
+  sense_cone_bbox_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# sense_cone_bbox_marker_node
+add_executable(sense_cone_bbox_marker_node
+  app/SenseConeBBoxMarkerNodeMain.cpp
+  src/track/SenseConeBBoxMarkerNode.cpp
+)
+
+target_include_directories(sense_cone_bbox_marker_node PUBLIC
+  include
+)
+
+ament_target_dependencies(sense_cone_bbox_marker_node
+  rclcpp
+  std_msgs
+  vision_msgs
+  visualization_msgs
+)
+
+install(TARGETS
+  sense_cone_bbox_marker_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# ins_output_pub_node
 add_executable(ins_output_pub_node
   app/INSOutputPubNodeMain.cpp
   src/racecar/INSOutputPubNode.cpp
@@ -235,6 +290,12 @@ install(DIRECTORY
 # 安装配置文件
 install(DIRECTORY
   config
+  DESTINATION share/${PROJECT_NAME}
+)
+
+# 安装赛道文件
+install(DIRECTORY
+  tracks
   DESTINATION share/${PROJECT_NAME}
 )
 

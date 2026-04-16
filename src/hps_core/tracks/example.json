@@ -1,0 +1,64 @@
+{
+  "track_name": "example",
+  "start_pose": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.24,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 0.0
+  },
+  "cones": [
+    {
+      "name": "cone_001",
+      "color": "red",
+      "size": "small",
+      "x": 1.0,
+      "y": -4.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "name": "cone_002",
+      "color": "blue",
+      "size": "small",
+      "x": 1.0,
+      "y": -1.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.57
+    },
+    {
+      "name": "cone_003",
+      "color": "yellow",
+      "size": "small",
+      "x": 1.0,
+      "y": 1.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0
+    },
+    {
+        "name": "cone_004",
+        "color": "yellow",
+        "size": "big",
+        "x": 1.0,
+        "y": 4.5,
+        "z": 0.0,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": 1.57
+    }
+  ],
+  "mid_points": [
+    {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    }
+  ]
+}

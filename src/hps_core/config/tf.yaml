@@ -13,17 +13,17 @@
       z: 0.0
       w: 1.0
 
-- name: "world"
-  type: "static"
-  frame_id: "world"
-  child_frame_id: "map"
-  transform:
-    translation:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-    rotation:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-      w: 1.0
+# - name: "world"
+#   type: "static"
+#   frame_id: "world"
+#   child_frame_id: "map"
+#   transform:
+#     translation:
+#       x: 0.0
+#       y: 0.0
+#       z: 0.0
+#     rotation:
+#       x: 0.0
+#       y: 0.0
+#       z: 0.0
+#       w: 1.0

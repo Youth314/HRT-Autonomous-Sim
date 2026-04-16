@@ -1,0 +1,15 @@
+# sense_cone_bbox 仿真感知配置
+publish_rate_hz: 10
+
+radar:
+  # 雷达相对车辆坐标系的安装位姿（x前、y左、z上，yaw绕z）
+  mount:
+    x: 0.8
+    y: 0.0
+    z: 0.5
+    yaw: 0.0
+
+  # 雷达可见范围
+  range_min: 0.0
+  range_max: 40.0
+  fov_deg: 120.0

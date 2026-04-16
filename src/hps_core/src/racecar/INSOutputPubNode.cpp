@@ -46,7 +46,7 @@ void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
 {
     ins_msgs::msg::INSOutput ins_msg;
 
-    // 按 ins_plugin 当前行为：frame_id 固定为 base_link，时间戳沿用仿真侧时间。
+    // frame_id 固定为 base_link，时间戳沿用仿真侧时间。
     ins_msg.header.stamp = msg->header.stamp;
     ins_msg.header.frame_id = "base_link";
 
@@ -54,12 +54,12 @@ void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
     ins_msg.angular_velocity = msg->twist.twist.angular;
     ins_msg.liner_velocity = msg->twist.twist.linear;
 
-    // 按文档行为填充：x/y 为 0，z 为重力加速度 9.81。
+    // x/y 为 0，z 为重力加速度 9.81。
     ins_msg.liner_acceleration.x = 0.0;
     ins_msg.liner_acceleration.y = 0.0;
     ins_msg.liner_acceleration.z = 9.81;
 
-    // 按文档行为填充：当前实现将该字段写为线速度值，而非精度统计量。
+    // 当前实现将该字段写为线速度值，而非精度统计量。
     ins_msg.liner_velocity_accuracy = ins_msg.liner_velocity;
 
     // 姿态四元数转 RPY，heading/pitch 以角度（deg）输出，并约束到 [-180, 180]。
@@ -77,7 +77,7 @@ void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
     const double heading_deg = WrapTo180(yaw_rad * kRadToDeg);
     const double pitch_deg = WrapTo180(pitch_rad * kRadToDeg);
 
-    // 按文档行为：仅写 rpy_angle.yaw；roll/pitch 保持默认 0。
+    // 仅写 rpy_angle.yaw；roll/pitch 保持默认 0。
     ins_msg.rpy_angle.yaw = heading_deg;
 
     // ENU 近似映射到地理坐标（y->lat, x->lon, z->alt）。
@@ -92,14 +92,14 @@ void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
     }
     ins_msg.altitude = kReferenceAltitudeM + msg->pose.pose.position.z;
 
-    // 按文档行为：gnss_* 直接复用当前地理解算结果。
+    // gnss_* 直接复用当前地理解算结果。
     ins_msg.gnss_latitude = ins_msg.latitude;
     ins_msg.gnss_longitude = ins_msg.longitude;
     ins_msg.gnss_altitude = ins_msg.altitude;
     ins_msg.gnss_heading = heading_deg;
     ins_msg.gnss_pitch = pitch_deg;
 
-    // 按文档固定值填充状态位，其他未赋值字段保持默认 0。
+    // 按固定值填充状态位，其他未赋值字段保持默认 0。
     ins_msg.satellite_position_status = ins_msgs::msg::INSOutput::STATUS_WIDE_INT;   // 49
     ins_msg.satellite_orientation_status = ins_msgs::msg::INSOutput::STATUS_NARROW_INT; // 50
 
