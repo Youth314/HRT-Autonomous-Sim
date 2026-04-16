@@ -472,3 +472,56 @@ source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
   记录 `current_pose`、调试状态、模型内部变量
 - 自动对比脚本
   对新老仿真在同一 trace 下的输出进行定量比较
+
+## 键盘控制节点（从 hps_core 迁移）
+
+`hps_core/include/hps_core/tools/KeyboardControlNode.hpp` 的功能已迁移到本包，节点名保持为：
+
+- `keyboard_control_node`
+
+用于通过键盘直接发布 `/command`（`autoware_msgs/msg/Command`），适合手工联调和冒烟测试。
+
+### 启动方式
+
+```bash
+ros2 run hps_testing keyboard_control_node
+```
+
+或使用 launch：
+
+```bash
+ros2 launch hps_testing keyboard_control.launch.py
+```
+
+### 按键映射
+
+- `W`
+  加速
+- `S`
+  刹车 / 倒车
+- `A`
+  向左转向
+- `D`
+  向右转向
+- `Space`
+  紧急制动
+- `Q`
+  退出节点
+
+### 设备权限要求
+
+该节点直接读取 `/dev/input/event*`（evdev），需要可访问输入设备：
+
+```bash
+sudo usermod -aG input $USER
+```
+
+执行后请重新登录终端会话再启动节点。
+
+### 行为说明
+
+- 默认控制周期 `20ms`（50Hz）
+- 同时监听所有键盘设备（内置/外接都可）
+- 忽略系统按键重复事件，仅基于真实 press/release 维护按键状态
+- `W+S`、`A+D` 同时按下时按“冲突松键”处理
+- 紧急制动后，按下 `W` 或 `S` 可解除

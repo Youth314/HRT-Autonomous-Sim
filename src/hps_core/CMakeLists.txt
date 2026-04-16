@@ -231,26 +231,6 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-# keyboard_control_node
-add_executable(keyboard_control_node
-  app/KeyboardControlNodeMain.cpp
-)
-
-target_include_directories(keyboard_control_node PUBLIC
-  include
-)
-
-ament_target_dependencies(keyboard_control_node
-  rclcpp
-  autoware_msgs
-)
-
-install(TARGETS
-  keyboard_control_node
-  DESTINATION lib/${PROJECT_NAME}
-)
-
-
 # 安装头文件
 install(
   DIRECTORY include/
