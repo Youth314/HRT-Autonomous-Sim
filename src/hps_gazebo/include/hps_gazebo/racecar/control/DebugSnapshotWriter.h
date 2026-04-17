@@ -18,7 +18,9 @@ public:
     ~DebugSnapshotWriter();
 
     // 从 SDF 读取调试配置并尝试初始化文件输出。
-    void Configure(const sdf::ElementPtr &sdf, const std::string &logDir);
+    void Configure(const sdf::ElementPtr &sdf,
+                   const std::string &logDir,
+                   bool enabledFromLaunch);
 
     // 写入单帧快照。
     void Write(const gz::sim::UpdateInfo &info,

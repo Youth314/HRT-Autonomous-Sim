@@ -68,8 +68,6 @@ core_plugin:
   aero_downforce_coeff: 0.0
 
   # ==================== Debug Snapshot 配置 ====================
-  # 是否启用调试快照
-  debug_snapshot_enabled: false
   # 调试快照输出目录
   debug_snapshot_output_dir: ./debug_snapshots
   # 输出文件名前缀，空字符串表示使用默认命名

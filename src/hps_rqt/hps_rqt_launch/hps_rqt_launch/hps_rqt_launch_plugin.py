@@ -1,6 +1,8 @@
 import os
 import yaml
 import subprocess
+from datetime import datetime
+import shlex
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -41,11 +43,14 @@ class HpsRqtLaunchPlugin(Plugin):
     
     def connect_signals(self):
         """连接信号和槽的函数"""
-        self._ui.DebugModeCheckBox.toggled.connect(self.on_DebugModeCheckBox_toggled)
+        self._ui.GazeboLogCheckBox.toggled.connect(self.on_GazeboLogCheckBox_toggled)
+        self._ui.TerminalLogOutputCheckBox.toggled.connect(self.on_TerminalLogOutputCheckBox_toggled)
+        self._ui.ControlSnapshotCheckBox.toggled.connect(self.on_ControlSnapshotCheckBox_toggled)
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
-    
+        self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
+
     # ========================= 初始化 =========================
 
     # 配置文件解析相关
@@ -68,9 +73,17 @@ class HpsRqtLaunchPlugin(Plugin):
         # 首先读取配置文件，得到一个字典
         start_config = self.read_yaml(self.start_config_path)
 
-        # ============= 加载 Debug 模式设置 =============
-        debug_mode = start_config.get('debug_mode', False)
-        self._ui.DebugModeCheckBox.setChecked(debug_mode)
+        # ============= 加载 Gazebo Log 设置 =============
+        gazebo_log = start_config.get('gazebo_log', False)
+        self._ui.GazeboLogCheckBox.setChecked(gazebo_log)
+
+        # ============= 加载 Terminal Log Output 设置 =============
+        terminal_log_output = start_config.get('terminal_log_output', False)
+        self._ui.TerminalLogOutputCheckBox.setChecked(terminal_log_output)
+
+        # ============= 加载 Control Snapshot 设置 =============
+        control_snapshot = start_config.get('control_snapshot', False)
+        self._ui.ControlSnapshotCheckBox.setChecked(control_snapshot)
 
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
@@ -88,6 +101,10 @@ class HpsRqtLaunchPlugin(Plugin):
             print(f'[WARNING] 配置文件中的赛道 "{track_name}" 不在下拉列表中，已设置为默认赛道', flush=True)
             track_combo.setCurrentIndex(0)
 
+        # ============= 加载 Foxglove Bridge 设置 =============
+        foxglove_bridge = start_config.get('foxglove_bridge', False)
+        self._ui.FoxgloveBridgeCheckBox.setChecked(foxglove_bridge)
+
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
         track_config = self.get_selected_track_config()
@@ -95,7 +112,9 @@ class HpsRqtLaunchPlugin(Plugin):
 
         start_pose_from_yaml = track_config.get('start_pose', {})
         self.current_config = {
-            'debug_mode': self._ui.DebugModeCheckBox.isChecked(),
+            'gazebo_log': self._ui.GazeboLogCheckBox.isChecked(),
+            'terminal_log_output': self._ui.TerminalLogOutputCheckBox.isChecked(),
+            'foxglove_bridge': self._ui.FoxgloveBridgeCheckBox.isChecked(),
             'track': {
                 'name': track_name,
                 'start_pose': {
@@ -106,7 +125,7 @@ class HpsRqtLaunchPlugin(Plugin):
                     'pitch': start_pose_from_yaml.get('pitch', 0.0),
                     'yaw': start_pose_from_yaml.get('yaw', 0.0),
                 }
-            }
+            },
         }
         
 
@@ -208,19 +227,38 @@ class HpsRqtLaunchPlugin(Plugin):
     # ======================== GUI 回调 =========================
     # 回调函数命名规范：on_<组件名>_<事件名>
     
-    def on_DebugModeCheckBox_toggled(self, checked):
-        """处理 Debug 模式复选框切换事件的回调函数"""
-        self.current_config['debug_mode'] = checked
+    def on_GazeboLogCheckBox_toggled(self, checked):
+        """处理 Gazebo Log 复选框切换事件的回调函数"""
+        self.current_config['gazebo_log'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_TerminalLogOutputCheckBox_toggled(self, checked):
+        """处理 Terminal Log Output 复选框切换事件的回调函数"""
+        self.current_config['terminal_log_output'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+        self.terminal_log_output = checked
+
+    def on_ControlSnapshotCheckBox_toggled(self, checked):
+        """处理 Control Snapshot 复选框切换事件的回调函数"""
+        self.current_config['control_snapshot'] = checked
         self.save_config_to_yaml(self.hps_core_config_path)
 
     def on_StartSimulation_clicked(self):
         """处理start按钮点击事件的回调函数"""
         self.save_config_to_yaml(self.hps_core_config_path)
-        # 日志输出文件路径
-        log_file_path = os.path.join(os.getenv('HPS_WS_PATH'), 'sim.log')
         # 启动 Gazebo 仿真（通过 subprocess 启动 ros2 launch 命令）
         try:
-            command = f"ros2 launch hps_core hps_core.launch.py "# |& tee {log_file_path}"
+            command = f"ros2 launch hps_core hps_core.launch.py "
+            if self.terminal_log_output:
+                # 使用 HPS_LOG_DIR
+                log_dir = os.path.join(os.getenv('HPS_LOG_DIR'), 'terminal_logs')
+                os.makedirs(log_dir, exist_ok=True)
+
+                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                log_file_name = f'terminal_{timestamp}.log'
+                log_file_path = os.path.join(log_dir, log_file_name)
+
+                command += f"|& tee {shlex.quote(log_file_path)}"
             subprocess.Popen(command, shell=True, executable='/bin/bash', stdin=None, stdout=None, stderr=None, start_new_session=True)
         except Exception as e:
             print(f'[ERROR] 仿真系统启动失败: {e}', flush=True)
@@ -251,6 +289,10 @@ class HpsRqtLaunchPlugin(Plugin):
         # 刷新赛道缩略图
         self.update_track_thumbnail()
     
+    def on_FoxgloveBridgeCheckBox_toggled(self, checked):
+        """处理 Foxglove Bridge 复选框切换事件的回调函数"""
+        self.current_config['foxglove_bridge'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
     # ==========================================================
 
     def shutdown_plugin(self):

@@ -11,18 +11,19 @@ DebugSnapshotWriter::~DebugSnapshotWriter()
     this->Close();
 }
 
-void DebugSnapshotWriter::Configure(const sdf::ElementPtr &sdf, const std::string &logDir)
+void DebugSnapshotWriter::Configure(const sdf::ElementPtr &sdf,
+                                    const std::string &logDir,
+                                    bool enabledFromLaunch)
 {
     this->Close(); // 先关闭之前的文件（如果有的话），确保资源正确释放
 
     this->logDir_ = logDir;
-    this->enabled_ = false;
+    this->enabled_ = enabledFromLaunch;
 
     if(!sdf)
         return;
 
     // 从 SDF 读取配置项
-    this->enabled_ = sdf->Get<bool>("debug_snapshot_enabled", false).first;
     this->outputDir_ = sdf->Get<std::string>("debug_snapshot_output_dir", this->outputDir_).first;
     this->outputName_ = sdf->Get<std::string>("debug_snapshot_output_name", this->outputName_).first;
     this->decimation_ = sdf->Get<std::uint64_t>("debug_snapshot_decimation", this->decimation_).first;

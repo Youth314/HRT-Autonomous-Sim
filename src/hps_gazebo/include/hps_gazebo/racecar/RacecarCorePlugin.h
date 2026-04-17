@@ -78,6 +78,7 @@ private:
     gz::sim::Entity physicsLinkEntity_{gz::sim::kNullEntity}; // 物理动力学施力目标 link
     gz::sim::EntityComponentManager *activeEcm_{nullptr}; // 当前仿真步可用的 ECM（用于注入回调）
     void LoadInitialDynamics(); // 读取配置并加载初始状态
+    bool GetDebugSnapshotEnabledFromLaunch() const; // 从 launch.yaml 读取 debug snapshot 启用开关
     void InitializeController(gz::sim::EntityComponentManager &ecm);
     void OnCmdMsg(const gz::msgs::Twist &msg); // 处理控制命令的回调函数
     std::chrono::steady_clock::duration lastSimTime{-1}; // 上一次更新的仿真时间，用于计算增量时间 dt

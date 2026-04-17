@@ -53,6 +53,29 @@ void RacecarCorePlugin::LoadInitialDynamics()
     this->initialDynamics.yaw = start_yaw;
 }
 
+bool RacecarCorePlugin::GetDebugSnapshotEnabledFromLaunch() const
+{
+    // 直接读取 launch.yaml 的 control_snapshot 作为开关。
+    if(!this->yamlConfig || !this->yamlConfig["control_snapshot"])
+    {
+        ignwarn << "'control_snapshot' not found in launch.yaml, debug snapshot disabled."
+                << std::endl;
+        return false;
+    }
+
+    try
+    {
+        return this->yamlConfig["control_snapshot"].as<bool>();
+    }
+    catch(const YAML::Exception &e)
+    {
+        ignwarn << "Invalid 'control_snapshot' in launch.yaml: " << e.what()
+                << ", debug snapshot disabled." << std::endl;
+    }
+
+    return false;
+}
+
 void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
                                  const std::shared_ptr<const sdf::Element> &sdf,
                                  gz::sim::EntityComponentManager &ecm,
@@ -91,8 +114,11 @@ void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
     // 初始化 transport 节点通信
     InitializeNode();
 
-    // 初始化调试快照写入器
-    this->debugSnapshotWriter_.Configure(this->sdf_, this->log_dir);
+        // 初始化调试快照写入器（开关仅来自 launch.yaml 的 control_snapshot）。
+        const bool debugSnapshotEnabled = this->GetDebugSnapshotEnabledFromLaunch();
+        ignmsg << "Debug snapshot enabled from launch.yaml control_snapshot: "
+            << (debugSnapshotEnabled ? "true" : "false") << std::endl;
+        this->debugSnapshotWriter_.Configure(this->sdf_, this->log_dir, debugSnapshotEnabled);
 
     // 读取初始位姿
     LoadInitialDynamics();

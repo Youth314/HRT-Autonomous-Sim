@@ -55,7 +55,6 @@
       <aero_downforce_coeff>${cfg['core_plugin']['aero_downforce_coeff']}</aero_downforce_coeff>
 
       <!-- debug snapshot 参数 -->
-      <debug_snapshot_enabled>${'true' if cfg['core_plugin']['debug_snapshot_enabled'] else 'false'}</debug_snapshot_enabled>
       <debug_snapshot_output_dir>${cfg['core_plugin']['debug_snapshot_output_dir']}</debug_snapshot_output_dir>
       <debug_snapshot_output_name>${cfg['core_plugin']['debug_snapshot_output_name']}</debug_snapshot_output_name>
       <debug_snapshot_decimation>${cfg['core_plugin']['debug_snapshot_decimation']}</debug_snapshot_decimation>

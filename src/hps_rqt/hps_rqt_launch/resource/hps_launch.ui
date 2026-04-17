@@ -14,6 +14,19 @@
    <string>HPS Launch</string>
   </property>
   <layout class="QGridLayout" name="gridLayout">
+   <item row="7" column="0" colspan="2">
+    <spacer name="horizontalSpacer">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>40</width>
+       <height>20</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
    <item row="1" column="0">
     <widget class="QFrame" name="TrackFrame">
      <property name="frameShape">
@@ -53,41 +66,66 @@
      </layout>
     </widget>
    </item>
-   <item row="6" column="2">
+   <item row="7" column="2">
     <widget class="QPushButton" name="StartSimButton">
      <property name="text">
       <string>启动仿真</string>
      </property>
     </widget>
    </item>
-   <item row="6" column="0" colspan="2">
-    <spacer name="horizontalSpacer">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
-     </property>
-     <property name="sizeHint" stdset="0">
-      <size>
-       <width>40</width>
-       <height>20</height>
-      </size>
-     </property>
-    </spacer>
+   <item row="2" column="0">
+    <layout class="QVBoxLayout" name="OtherVerticalLayout">
+     <item>
+      <widget class="QCheckBox" name="FoxgloveBridgeCheckBox">
+       <property name="text">
+        <string>启动 foxglove_bridge</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
    </item>
    <item row="1" column="2">
-    <layout class="QVBoxLayout" name="verticalLayout">
+    <layout class="QVBoxLayout" name="LogVerticalLayout">
      <item>
-      <widget class="QCheckBox" name="checkBox">
+      <widget class="QLabel" name="label">
+       <property name="text">
+        <string>日志输出</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QCheckBox" name="ControlSnapshotCheckBox">
        <property name="text">
         <string>ControlSnapshot</string>
        </property>
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="DebugModeCheckBox">
+      <widget class="QCheckBox" name="TerminalLogOutputCheckBox">
        <property name="text">
-        <string>Gazebo日志</string>
+        <string>终端日志输出</string>
        </property>
       </widget>
+     </item>
+     <item>
+      <widget class="QCheckBox" name="GazeboLogCheckBox">
+       <property name="text">
+        <string>Gazebo 日志</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="verticalSpacer">
+       <property name="orientation">
+        <enum>Qt::Vertical</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>40</height>
+        </size>
+       </property>
+      </spacer>
      </item>
     </layout>
    </item>

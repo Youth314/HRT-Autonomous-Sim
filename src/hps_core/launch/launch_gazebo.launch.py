@@ -33,7 +33,7 @@ def launch_gazebo_func(context, *args, **kwargs):
         print(f"[ERROR] 读取 {gazebo_yaml} 出错: {e}", flush=True)
         import sys; sys.exit(1)
 
-    # 加载 debug 模式（优先 HPS_CONFIG_DIR，其次兼容旧路径）
+    # 加载日志输出程度（优先 HPS_CONFIG_DIR，其次兼容旧路径）
     launch_yaml_candidates = []
     config_dir = os.getenv('HPS_CONFIG_DIR')
     if config_dir:
@@ -42,16 +42,16 @@ def launch_gazebo_func(context, *args, **kwargs):
     launch_yaml_candidates.append(os.path.join(ws_path, 'config', 'launch.yaml'))
 
     launch_yaml = next((p for p in launch_yaml_candidates if os.path.exists(p)), launch_yaml_candidates[0])
-    debug_mode = False
+    gazebo_log = False
     try:
         with open(launch_yaml, 'r') as f:
             launch_config = yaml.safe_load(f)
-            debug_mode = launch_config.get('debug_mode', False)
+            gazebo_log = launch_config.get('gazebo_log', False)
     except Exception as e:
         print(f"[WARN] 读取 {launch_yaml} 出错: {e}", flush=True)
 
     # 构建 gz_args 列表
-    gz_args_list = [world_file_path, '-v', '4' if debug_mode else '1']
+    gz_args_list = [world_file_path, '-v', '4' if gazebo_log else '1']
 
     # 找到 ros_gz_sim 的 launch 文件
     ros_gz_launch = os.path.join(
