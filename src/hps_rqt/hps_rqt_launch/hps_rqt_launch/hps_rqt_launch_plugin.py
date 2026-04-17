@@ -111,6 +111,7 @@ class HpsRqtLaunchPlugin(Plugin):
         track_name = track_config.get('track_name', '')
 
         start_pose_from_yaml = track_config.get('start_pose', {})
+        self.terminal_log_output = self._ui.TerminalLogOutputCheckBox.isChecked()  # 记录当前 Terminal Log Output 的状态，供启动仿真时使用
         self.current_config = {
             'gazebo_log': self._ui.GazeboLogCheckBox.isChecked(),
             'terminal_log_output': self._ui.TerminalLogOutputCheckBox.isChecked(),
