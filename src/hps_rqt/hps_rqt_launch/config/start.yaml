@@ -4,3 +4,7 @@ terminal_log_output: false
 control_snapshot: false
 track:
   name: figure8
+ros_topics:
+  /sense_cone_bbox: true
+  /INSOutput: true
+  /current_pose: true

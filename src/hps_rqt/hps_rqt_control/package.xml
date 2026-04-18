@@ -10,6 +10,7 @@
   <depend>rclpy</depend>
   <depend>rqt_gui</depend>
   <depend>rqt_gui_py</depend>
+  <depend>autoware_msgs</depend>
   <depend>hps_msgs</depend>
   <depend>std_srvs</depend>
   <depend>python_qt_binding</depend>

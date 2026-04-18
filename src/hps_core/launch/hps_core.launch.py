@@ -1,7 +1,7 @@
 from launch import LaunchDescription
+from launch.actions import OpaqueFunction, LogInfo, IncludeLaunchDescription, ExecuteProcess, Shutdown
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
-from launch.actions import IncludeLaunchDescription, ExecuteProcess
 from launch.substitutions import PathJoinSubstitution
 
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -12,6 +12,37 @@ import yaml
 _LAUNCH_CONFIG_CACHE = None
 
 
+def load_launch_config_func(context, *args, **kwargs):
+    """
+    OpaqueFunction 用于在 launch 启动时进行单次配置读取。
+    如果配置读取失败，返回 Shutdown action 立即停止 launch。
+    成功时返回 LogInfo action，表示配置已加载。
+    """
+    global _LAUNCH_CONFIG_CACHE
+    
+    launch_yaml = get_launch_yaml_path()
+    actions = []
+
+    if not launch_yaml:
+        actions.append(LogInfo(msg='[ERROR] HPS_CONFIG_DIR 未设置，无法加载配置，launch 停止'))
+        actions.append(Shutdown(reason='HPS_CONFIG_DIR not set'))
+        return actions
+
+    if not os.path.exists(launch_yaml):
+        actions.append(LogInfo(msg=f'[ERROR] 未找到 {launch_yaml}，launch 停止'))
+        actions.append(Shutdown(reason=f'Config file not found: {launch_yaml}'))
+        return actions
+
+    try:
+        with open(launch_yaml, 'r') as f:
+            _LAUNCH_CONFIG_CACHE = yaml.safe_load(f) or {}
+        actions.append(LogInfo(msg=f'[INFO] 配置已成功加载: {launch_yaml}'))
+    except Exception as e:
+        actions.append(LogInfo(msg=f'[ERROR] 读取 {launch_yaml} 失败: {e}，launch 停止'))
+        actions.append(Shutdown(reason=f'Failed to load config: {e}'))
+
+    return actions
+
 def get_launch_yaml_path():
     """返回 HPS_CONFIG_DIR 下的 launch.yaml 路径。"""
     config_dir = os.getenv('HPS_CONFIG_DIR')
@@ -20,41 +51,113 @@ def get_launch_yaml_path():
         return None
     return os.path.join(config_dir, 'launch.yaml')
 
-
 def get_launch_config():
-    """读取并缓存 launch.yaml，返回 dict。"""
+    """
+    返回已加载的配置 dict。
+    注意：此函数假设 load_launch_config_func 已在 launch 启动时执行过。
+    """
     global _LAUNCH_CONFIG_CACHE
-    if _LAUNCH_CONFIG_CACHE is not None:
-        return _LAUNCH_CONFIG_CACHE
-
-    launch_yaml = get_launch_yaml_path()
-    if not launch_yaml or not os.path.exists(launch_yaml):
-        if launch_yaml:
-            print(f'[WARN] 未找到 {launch_yaml}，配置读取将使用默认值', flush=True)
+    if _LAUNCH_CONFIG_CACHE is None:
         _LAUNCH_CONFIG_CACHE = {}
-        return _LAUNCH_CONFIG_CACHE
-
-    try:
-        with open(launch_yaml, 'r') as f:
-            _LAUNCH_CONFIG_CACHE = yaml.safe_load(f) or {}
-    except Exception as e:
-        print(f'[WARN] 读取 {launch_yaml} 出错: {e}，配置读取将使用默认值', flush=True)
-        _LAUNCH_CONFIG_CACHE = {}
-
     return _LAUNCH_CONFIG_CACHE
 
+def get_config_value(path, default=None):
+    """
+    通用配置读取函数，支持顶层 key 和点路径。
+    示例：
+      - get_config_value('foxglove_bridge', False)
+      - get_config_value('track.start_pose.yaw', 0.0)
+    """
+    config = get_launch_config()
+    if not path:
+        return default
 
-def get_config_value(key, default=None):
-    """按顶层 key 获取配置值，不存在时返回 default。"""
-    return get_launch_config().get(key, default)
+    # 兼容传入非字符串 key 的场景
+    if not isinstance(path, str):
+        return config.get(path, default)
+
+    parts = path.split('.')
+    current = config
+
+    for part in parts:
+        if not isinstance(current, dict) or part not in current:
+            return default
+        current = current[part]
+
+    return current
 
 
-def load_default_foxglove_bridge():
-    """从 HPS_CONFIG_DIR/launch.yaml 读取 foxglove_bridge 默认值。"""
-    return bool(get_config_value('foxglove_bridge', False))
+def build_config_dependent_actions(context, *args, **kwargs):
+    """在配置加载后按需创建动作，确保只读取一次配置缓存。"""
+    actions = []
+
+    # sense_cone_bbox_pub_node / sense_cone_bbox_marker_node
+    if bool(get_config_value('ros_topics./sense_cone_bbox', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='sense_cone_bbox_pub_node',
+                name='sense_cone_bbox_pub_node',
+                output='screen'
+            )
+        )
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='sense_cone_bbox_marker_node',
+                name='sense_cone_bbox_marker_node',
+                output='screen'
+            )
+        )
+
+    # ins_output_pub_node
+    if bool(get_config_value('ros_topics./INSOutput', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='ins_output_pub_node',
+                name='ins_output_pub_node',
+                output='screen'
+            )
+        )
+
+    # current_pose_pub_node
+    if bool(get_config_value('ros_topics./current_pose', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='current_pose_pub_node',
+                name='current_pose_pub_node',
+                output='screen'
+            )
+        )
+
+    # launch_foxglove_bridge
+    if bool(get_config_value('foxglove_bridge', False)):
+        actions.append(
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    PathJoinSubstitution([
+                        FindPackageShare('hps_core'),
+                        'launch/launch_foxglove_bridge.launch.py'
+                    ])
+                )
+            )
+        )
+
+    return actions
+
 
 def generate_launch_description():
     ld = LaunchDescription()
+
+    # 配置加载栅栏：在 launch 启动时立即执行，成功才继续
+    load_config = OpaqueFunction(function=load_launch_config_func)
+    ld.add_action(load_config)
+
+    # 配置依赖动作：在配置加载后创建，避免读取时机过早
+    config_dependent_actions = OpaqueFunction(function=build_config_dependent_actions)
+    ld.add_action(config_dependent_actions)
 
     # racecar_state_node
     racecar_state_node = Node(
@@ -64,33 +167,6 @@ def generate_launch_description():
         output='screen'
     )
     ld.add_action(racecar_state_node)
-
-    # sense_cone_bbox_pub_node
-    sense_cone_bbox_pub_node = Node(
-        package='hps_core',
-        executable='sense_cone_bbox_pub_node',
-        name='sense_cone_bbox_pub_node',
-        output='screen'
-    )
-    ld.add_action(sense_cone_bbox_pub_node)
-
-    # sense_cone_bbox_marker_node
-    sense_cone_bbox_marker_node = Node(
-        package='hps_core',
-        executable='sense_cone_bbox_marker_node',
-        name='sense_cone_bbox_marker_node',
-        output='screen'
-    )
-    ld.add_action(sense_cone_bbox_marker_node)
-
-    # ins_output_pub_node
-    ins_output_pub_node = Node(
-        package='hps_core',
-        executable='ins_output_pub_node',
-        name='ins_output_pub_node',
-        output='screen'
-    )
-    ld.add_action(ins_output_pub_node)
 
     # 启动控制 GUI
     control_gui = ExecuteProcess(
@@ -120,27 +196,6 @@ def generate_launch_description():
         )
     )
     ld.add_action(bridge)
-
-    # launch_foxglove_bridge
-    if load_default_foxglove_bridge():
-        foxglove_bridge = IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                PathJoinSubstitution([
-                    FindPackageShare('hps_core'),
-                    'launch/launch_foxglove_bridge.launch.py'
-                ])
-            )
-        )
-        ld.add_action(foxglove_bridge)
-
-    # current_pose_pub_node
-    current_pose_pub_node = Node(
-        package='hps_core',
-        executable='current_pose_pub_node',
-        name='current_pose_pub_node',
-        output='screen'
-    )
-    ld.add_action(current_pose_pub_node)
 
     # load_track
     load_track = IncludeLaunchDescription(

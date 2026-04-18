@@ -50,6 +50,10 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
         self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
+        
+        self._ui.SenseConeBBoxCheckBox.toggled.connect(self.on_SenseConeBBoxCheckBox_toggled)
+        self._ui.INSOutputCheckBox.toggled.connect(self.on_INSOutputCheckBox_toggled)
+        self._ui.CurrentPoseCheckBox.toggled.connect(self.on_CurrentPoseCheckBox_toggled)
 
     # ========================= 初始化 =========================
 
@@ -105,6 +109,12 @@ class HpsRqtLaunchPlugin(Plugin):
         foxglove_bridge = start_config.get('foxglove_bridge', False)
         self._ui.FoxgloveBridgeCheckBox.setChecked(foxglove_bridge)
 
+        # ============= 加载话题开关设置 =============
+        ros_topics = start_config.get('ros_topics', {})
+        self._ui.SenseConeBBoxCheckBox.setChecked(ros_topics.get('/sense_cone_bbox', False))
+        self._ui.INSOutputCheckBox.setChecked(ros_topics.get('/INSOutput', False))
+        self._ui.CurrentPoseCheckBox.setChecked(ros_topics.get('/current_pose', False))
+
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
         track_config = self.get_selected_track_config()
@@ -127,6 +137,11 @@ class HpsRqtLaunchPlugin(Plugin):
                     'yaw': start_pose_from_yaml.get('yaw', 0.0),
                 }
             },
+            'ros_topics': {
+                '/sense_cone_bbox': self._ui.SenseConeBBoxCheckBox.isChecked(),
+                '/INSOutput': self._ui.INSOutputCheckBox.isChecked(),
+                '/current_pose': self._ui.CurrentPoseCheckBox.isChecked(),
+            }
         }
         
 
@@ -294,6 +309,22 @@ class HpsRqtLaunchPlugin(Plugin):
         """处理 Foxglove Bridge 复选框切换事件的回调函数"""
         self.current_config['foxglove_bridge'] = checked
         self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_SenseConeBBoxCheckBox_toggled(self, checked):
+        """处理 /sense_cone_bbox 话题开关切换事件的回调函数"""
+        self.current_config['ros_topics']['/sense_cone_bbox'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_INSOutputCheckBox_toggled(self, checked):
+        """处理 /INSOutput 话题开关切换事件的回调函数"""
+        self.current_config['ros_topics']['/INSOutput'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_CurrentPoseCheckBox_toggled(self, checked):
+        """处理 /current_pose 话题开关切换事件的回调函数"""
+        self.current_config['ros_topics']['/current_pose'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
     # ==========================================================
 
     def shutdown_plugin(self):
