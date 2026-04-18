@@ -6,97 +6,218 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>591</width>
-    <height>462</height>
+    <width>672</width>
+    <height>604</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>HPS Launch</string>
   </property>
-  <layout class="QGridLayout" name="gridLayout">
-   <item row="8" column="2">
-    <widget class="QPushButton" name="StartSimButton">
-     <property name="text">
-      <string>启动仿真</string>
+  <layout class="QGridLayout" name="gridLayout" rowstretch="0,0,0,0,0,0,0,0,0,0" columnstretch="0,0">
+   <item row="3" column="1">
+    <widget class="QFrame" name="">
+     <property name="frameShape">
+      <enum>QFrame::StyledPanel</enum>
      </property>
+     <property name="frameShadow">
+      <enum>QFrame::Raised</enum>
+     </property>
+     <layout class="QVBoxLayout" name="OtherVerticalLayout">
+      <item>
+       <widget class="QCheckBox" name="FoxgloveBridgeCheckBox">
+        <property name="text">
+         <string>启动 foxglove_bridge</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="StartSimButton">
+        <property name="text">
+         <string>启动仿真</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
-   <item row="1" column="2">
-    <layout class="QVBoxLayout" name="LogVerticalLayout">
-     <item>
-      <widget class="QLabel" name="LogLabel">
-       <property name="text">
-        <string>日志输出</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="ControlSnapshotCheckBox">
-       <property name="text">
-        <string>ControlSnapshot</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="TerminalLogOutputCheckBox">
-       <property name="text">
-        <string>终端日志输出</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="GazeboLogCheckBox">
-       <property name="text">
-        <string>Gazebo 日志</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <spacer name="verticalSpacer">
-       <property name="orientation">
-        <enum>Qt::Vertical</enum>
-       </property>
-       <property name="sizeHint" stdset="0">
-        <size>
-         <width>20</width>
-         <height>40</height>
-        </size>
-       </property>
-      </spacer>
-     </item>
-    </layout>
-   </item>
-   <item row="2" column="0">
-    <layout class="QVBoxLayout" name="TopicsVerticalLayout">
-     <item>
-      <widget class="QLabel" name="ROS2TopicsLabel">
-       <property name="text">
-        <string>ROS2 Topics</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="INSOutputCheckBox">
-       <property name="text">
-        <string>/INSOutput</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="SenseConeBBoxCheckBox">
-       <property name="text">
-        <string>/sense_cone_bbox</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="CurrentPoseCheckBox">
-       <property name="text">
-        <string>/current_pose</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
+   <item row="2" column="0" rowspan="2">
+    <widget class="QFrame" name="ROS2TopicFrame">
+     <property name="frameShape">
+      <enum>QFrame::StyledPanel</enum>
+     </property>
+     <property name="frameShadow">
+      <enum>QFrame::Raised</enum>
+     </property>
+     <layout class="QGridLayout" name="gridLayout_4" rowstretch="0,0,0">
+      <item row="1" column="0">
+       <layout class="QGridLayout" name="gridLayout_3">
+        <item row="0" column="0">
+         <widget class="QLabel" name="ROS2TopicNameLabel">
+          <property name="text">
+           <string>名称</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="2">
+         <widget class="QLabel" name="ROS2TopicPubRateLabel">
+          <property name="text">
+           <string>频率</string>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="2">
+         <widget class="QSpinBox" name="CurrentPosePubRateSpinBox">
+          <property name="maximumSize">
+           <size>
+            <width>16777215</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="minimum">
+           <number>1</number>
+          </property>
+          <property name="maximum">
+           <number>200</number>
+          </property>
+          <property name="value">
+           <number>10</number>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="4">
+         <widget class="QComboBox" name="SenseConeBBoxPubModeComboBox"/>
+        </item>
+        <item row="1" column="2">
+         <widget class="QSpinBox" name="INSOutputPubRateSpinBox">
+          <property name="maximumSize">
+           <size>
+            <width>16777215</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="minimum">
+           <number>1</number>
+          </property>
+          <property name="maximum">
+           <number>200</number>
+          </property>
+          <property name="value">
+           <number>10</number>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="4">
+         <widget class="QComboBox" name="CurrentPosePubModeComboBox"/>
+        </item>
+        <item row="1" column="0">
+         <widget class="QCheckBox" name="INSOutputCheckBox">
+          <property name="text">
+           <string>/INSOutput</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="4">
+         <widget class="QLabel" name="ROS2TopicPubModeLabel">
+          <property name="text">
+           <string>模式</string>
+          </property>
+         </widget>
+        </item>
+        <item row="2" column="2">
+         <widget class="QSpinBox" name="SenseConeBBoxPubRateSpinBox">
+          <property name="maximumSize">
+           <size>
+            <width>16777215</width>
+            <height>16777215</height>
+           </size>
+          </property>
+          <property name="minimum">
+           <number>1</number>
+          </property>
+          <property name="maximum">
+           <number>200</number>
+          </property>
+          <property name="value">
+           <number>10</number>
+          </property>
+         </widget>
+        </item>
+        <item row="3" column="0">
+         <widget class="QCheckBox" name="CurrentPoseCheckBox">
+          <property name="text">
+           <string>/current_pose</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="4">
+         <widget class="QComboBox" name="INSOutputPubModeComboBox"/>
+        </item>
+        <item row="0" column="3">
+         <spacer name="horizontalSpacer_2">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item row="2" column="0">
+         <widget class="QCheckBox" name="SenseConeBBoxCheckBox">
+          <property name="text">
+           <string>/sense_cone_bbox</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <spacer name="horizontalSpacer_3">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="0" column="0">
+       <widget class="QLabel" name="ROS2TopicsLabel">
+        <property name="maximumSize">
+         <size>
+          <width>16777215</width>
+          <height>16777215</height>
+         </size>
+        </property>
+        <property name="text">
+         <string>### ROS2 Topics</string>
+        </property>
+        <property name="textFormat">
+         <enum>Qt::MarkdownText</enum>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <spacer name="verticalSpacer_3">
+        <property name="orientation">
+         <enum>Qt::Vertical</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>20</width>
+          <height>40</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+     </layout>
+    </widget>
    </item>
    <item row="1" column="0">
     <widget class="QFrame" name="TrackFrame">
@@ -107,8 +228,22 @@
       <enum>QFrame::Raised</enum>
      </property>
      <layout class="QGridLayout" name="gridLayout_2">
-      <item row="1" column="0">
-       <widget class="QComboBox" name="TrackSelector"/>
+      <item row="2" column="0">
+       <widget class="QLabel" name="TrackViewLabel">
+        <property name="text">
+         <string>预览</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="0">
+       <widget class="QLabel" name="TrackSelectorLabel">
+        <property name="text">
+         <string>### 赛道</string>
+        </property>
+        <property name="textFormat">
+         <enum>Qt::MarkdownText</enum>
+        </property>
+       </widget>
       </item>
       <item row="1" column="2">
        <widget class="QPushButton" name="TrackSelectorRefreshButton">
@@ -117,49 +252,70 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="0">
-       <widget class="QLabel" name="TrackSelectorLabel">
-        <property name="text">
-         <string>赛道</string>
-        </property>
-       </widget>
+      <item row="1" column="0">
+       <widget class="QComboBox" name="TrackSelector"/>
       </item>
       <item row="3" column="0">
        <widget class="QGraphicsView" name="TrackGraphicsView"/>
       </item>
-      <item row="2" column="0">
-       <widget class="QLabel" name="TrackViewLabel">
-        <property name="text">
-         <string>预览</string>
-        </property>
-       </widget>
-      </item>
      </layout>
     </widget>
    </item>
-   <item row="8" column="0" colspan="2">
-    <spacer name="horizontalSpacer">
-     <property name="orientation">
-      <enum>Qt::Horizontal</enum>
+   <item row="1" column="1">
+    <widget class="QFrame" name="LogFrame">
+     <property name="frameShape">
+      <enum>QFrame::StyledPanel</enum>
      </property>
-     <property name="sizeHint" stdset="0">
-      <size>
-       <width>40</width>
-       <height>20</height>
-      </size>
+     <property name="frameShadow">
+      <enum>QFrame::Raised</enum>
      </property>
-    </spacer>
-   </item>
-   <item row="2" column="2">
-    <layout class="QVBoxLayout" name="OtherVerticalLayout">
-     <item>
-      <widget class="QCheckBox" name="FoxgloveBridgeCheckBox">
-       <property name="text">
-        <string>启动 foxglove_bridge</string>
-       </property>
-      </widget>
-     </item>
-    </layout>
+     <layout class="QGridLayout" name="gridLayout_5">
+      <item row="0" column="0">
+       <widget class="QLabel" name="LogLabel">
+        <property name="text">
+         <string>### 日志输出</string>
+        </property>
+        <property name="textFormat">
+         <enum>Qt::MarkdownText</enum>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="QCheckBox" name="GazeboLogCheckBox">
+        <property name="text">
+         <string>Gazebo 日志</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QCheckBox" name="TerminalLogOutputCheckBox">
+        <property name="text">
+         <string>终端日志输出</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QCheckBox" name="ControlSnapshotCheckBox">
+        <property name="text">
+         <string>ControlSnapshot</string>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="0">
+       <spacer name="verticalSpacer">
+        <property name="orientation">
+         <enum>Qt::Vertical</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>20</width>
+          <height>40</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+     </layout>
+    </widget>
    </item>
   </layout>
  </widget>

@@ -98,6 +98,10 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='sense_cone_bbox_pub_node',
                 name='sense_cone_bbox_pub_node',
+                parameters=[{
+                    'publish_rate': get_config_value('ros_topics./sense_cone_bbox.pub_rate', 10),
+                    'publish_mode': get_config_value('ros_topics./sense_cone_bbox.pub_mode', 'Timer'),
+                }],
                 output='screen'
             )
         )
@@ -117,6 +121,10 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='ins_output_pub_node',
                 name='ins_output_pub_node',
+                parameters=[{
+                    'publish_rate': get_config_value('ros_topics./INSOutput.pub_rate', 10),
+                    'publish_mode': get_config_value('ros_topics./INSOutput.pub_mode', 'Timer'),
+                }],
                 output='screen'
             )
         )
@@ -128,6 +136,10 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='current_pose_pub_node',
                 name='current_pose_pub_node',
+                parameters=[{
+                    'publish_rate': get_config_value('ros_topics./current_pose.pub_rate', 10),
+                    'publish_mode': get_config_value('ros_topics./current_pose.pub_mode', 'Timer'),
+                }],
                 output='screen'
             )
         )

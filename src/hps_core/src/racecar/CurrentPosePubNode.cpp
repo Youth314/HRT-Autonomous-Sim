@@ -1,5 +1,7 @@
 #include "hps_core/racecar/CurrentPosePubNode.h"
 
+#include <chrono>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <tf2/LinearMath/Matrix3x3.h>
@@ -9,20 +11,97 @@
 
 namespace hps
 {
-
-AlgoSimBridgeNode::AlgoSimBridgeNode() : Node("algo_sim_bridge_node")
+namespace
 {
-    RCLCPP_INFO(this->get_logger(), "AlgoSimBridgeNode has been started.");
+
+std::string NormalizePublishMode(const std::string& publish_mode_raw)
+{
+    std::string mode = publish_mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    if (mode == "trigger")
+    {
+        return "Trigger";
+    }
+    if (mode == "timer")
+    {
+        return "Timer";
+    }
+    return "";
+}
+
+} // namespace
+
+CurrentPosePubNode::CurrentPosePubNode() : Node("current_pose_pub_node")
+{
+    RCLCPP_INFO(this->get_logger(), "CurrentPosePubNode has been started.");
+
+    // 支持 Trigger / Timer 两种发布模式
+    this->declare_parameter<int>("publish_rate", 10);
+    this->declare_parameter<std::string>("publish_mode", "Timer");
+    publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
+    publish_mode_ = NormalizePublishMode(this->get_parameter("publish_mode").as_string());
+
+    if (publish_rate_hz_ <= 0)
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
+        publish_rate_hz_ = 10;
+    }
+    if (publish_mode_.empty())
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_mode, fallback to Timer.");
+        publish_mode_ = "Timer";
+    }
     
     SimToMapTransform(); // 从配置文件读取仿真坐标系到地图坐标系的变换
 
     current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>("/current_pose", 10);
-    current_pose_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
+    odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
         "/sim/odom", 10,
-        std::bind(&AlgoSimBridgeNode::OnCurrentPose, this, std::placeholders::_1));
+        std::bind(&CurrentPosePubNode::OnOdom, this, std::placeholders::_1));
+
+    if (publish_mode_ == "Timer")
+    {
+        const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::duration<double>(1.0 / static_cast<double>(publish_rate_hz_)));
+        publish_timer_ = this->create_wall_timer(period, std::bind(&CurrentPosePubNode::OnPublishTimer, this));
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Using publish_mode=%s, publish_rate=%d Hz.",
+        publish_mode_.c_str(), publish_rate_hz_);
 }
 
-void AlgoSimBridgeNode::OnCurrentPose(const nav_msgs::msg::Odometry::SharedPtr msg)
+void CurrentPosePubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
+{
+    if (publish_mode_ == "Trigger")
+    {
+        PublishFromOdom(msg);
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(odom_mutex_);
+    latest_odom_msg_ = msg;
+    has_latest_odom_ = true;
+}
+
+void CurrentPosePubNode::OnPublishTimer()
+{
+    nav_msgs::msg::Odometry::SharedPtr odom_msg;
+    {
+        std::lock_guard<std::mutex> lock(odom_mutex_);
+        if (!has_latest_odom_)
+        {
+            return;
+        }
+        odom_msg = latest_odom_msg_;
+    }
+
+    PublishFromOdom(odom_msg);
+}
+
+void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
 {
     geometry_msgs::msg::PoseStamped poseStamped;
     poseStamped.header.stamp = msg->header.stamp;
@@ -72,7 +151,7 @@ void AlgoSimBridgeNode::OnCurrentPose(const nav_msgs::msg::Odometry::SharedPtr m
     current_pose_publisher_->publish(poseStamped);
 }
 
-void AlgoSimBridgeNode::SimToMapTransform()
+void CurrentPosePubNode::SimToMapTransform()
 {
     const char* configDirEnv = std::getenv("HPS_CONFIG_DIR");
     if (configDirEnv == nullptr)

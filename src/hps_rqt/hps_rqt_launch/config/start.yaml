@@ -5,6 +5,15 @@ control_snapshot: false
 track:
   name: figure8
 ros_topics:
-  /sense_cone_bbox: true
-  /INSOutput: true
-  /current_pose: true
+  /sense_cone_bbox:
+    enabled: false
+    pub_mode: "Timer"
+    pub_rate: 10
+  /INSOutput:
+    enabled: false
+    pub_mode: "Timer"
+    pub_rate: 10
+  /current_pose:
+    enabled: false
+    pub_mode: "Timer"
+    pub_rate: 10

@@ -22,7 +22,7 @@ class HpsRqtLaunchPlugin(Plugin):
         
         self.current_config = {}  # 当前 GUI 配置字典
 
-        self.track_config = {}  # 当前选择的赛道配置字典
+        self.track_config = {}  # 当前选择赛道的配置字典（从对应的 track_name.yaml 文件中读取）
 
         # 初始化 rqt 插件
         self.init_plugin()
@@ -43,17 +43,30 @@ class HpsRqtLaunchPlugin(Plugin):
     
     def connect_signals(self):
         """连接信号和槽的函数"""
+        # Log 设置
         self._ui.GazeboLogCheckBox.toggled.connect(self.on_GazeboLogCheckBox_toggled)
         self._ui.TerminalLogOutputCheckBox.toggled.connect(self.on_TerminalLogOutputCheckBox_toggled)
         self._ui.ControlSnapshotCheckBox.toggled.connect(self.on_ControlSnapshotCheckBox_toggled)
+        # 其他设置
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
+        self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
+        # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
-        self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
-        
+        # ROS2 话题
+        # /sense_cone_bbox
         self._ui.SenseConeBBoxCheckBox.toggled.connect(self.on_SenseConeBBoxCheckBox_toggled)
+        self._ui.SenseConeBBoxPubRateSpinBox.valueChanged.connect(self.on_SenseConeBBoxPubRateSpinBox_valueChanged)
+        self._ui.SenseConeBBoxPubModeComboBox.currentIndexChanged.connect(self.on_SenseConeBBoxPubModeComboBox_currentIndexChanged)
+        # /INSOutput
         self._ui.INSOutputCheckBox.toggled.connect(self.on_INSOutputCheckBox_toggled)
+        self._ui.INSOutputPubRateSpinBox.valueChanged.connect(self.on_INSOutputPubRateSpinBox_valueChanged)
+        self._ui.INSOutputPubModeComboBox.currentIndexChanged.connect(self.on_INSOutputPubModeComboBox_currentIndexChanged)
+        # /current_pose
         self._ui.CurrentPoseCheckBox.toggled.connect(self.on_CurrentPoseCheckBox_toggled)
+        self._ui.CurrentPosePubRateSpinBox.valueChanged.connect(self.on_CurrentPosePubRateSpinBox_valueChanged)
+        self._ui.CurrentPosePubModeComboBox.currentIndexChanged.connect(self.on_CurrentPosePubModeComboBox_currentIndexChanged)
+
 
     # ========================= 初始化 =========================
 
@@ -109,11 +122,17 @@ class HpsRqtLaunchPlugin(Plugin):
         foxglove_bridge = start_config.get('foxglove_bridge', False)
         self._ui.FoxgloveBridgeCheckBox.setChecked(foxglove_bridge)
 
-        # ============= 加载话题开关设置 =============
+        # ============= 加载话题设置 =============
         ros_topics = start_config.get('ros_topics', {})
-        self._ui.SenseConeBBoxCheckBox.setChecked(ros_topics.get('/sense_cone_bbox', False))
-        self._ui.INSOutputCheckBox.setChecked(ros_topics.get('/INSOutput', False))
-        self._ui.CurrentPoseCheckBox.setChecked(ros_topics.get('/current_pose', False))
+        self._ui.SenseConeBBoxCheckBox.setChecked(ros_topics.get('/sense_cone_bbox', False).get('enabled', False))
+        self._ui.SenseConeBBoxPubModeComboBox.setCurrentText(ros_topics.get('/sense_cone_bbox', {}).get('pub_mode', 'Timer'))
+        self._ui.SenseConeBBoxPubRateSpinBox.setValue(ros_topics.get('/sense_cone_bbox', {}).get('pub_rate', 10))
+        self._ui.INSOutputCheckBox.setChecked(ros_topics.get('/INSOutput', False).get('enabled', False))
+        self._ui.INSOutputPubModeComboBox.setCurrentText(ros_topics.get('/INSOutput', {}).get('pub_mode', 'Timer'))
+        self._ui.INSOutputPubRateSpinBox.setValue(ros_topics.get('/INSOutput', {}).get('pub_rate', 10))
+        self._ui.CurrentPoseCheckBox.setChecked(ros_topics.get('/current_pose', False).get('enabled', False))
+        self._ui.CurrentPosePubModeComboBox.setCurrentText(ros_topics.get('/current_pose', {}).get('pub_mode', 'Timer'))
+        self._ui.CurrentPosePubRateSpinBox.setValue(ros_topics.get('/current_pose', {}).get('pub_rate', 10))
 
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
@@ -138,9 +157,21 @@ class HpsRqtLaunchPlugin(Plugin):
                 }
             },
             'ros_topics': {
-                '/sense_cone_bbox': self._ui.SenseConeBBoxCheckBox.isChecked(),
-                '/INSOutput': self._ui.INSOutputCheckBox.isChecked(),
-                '/current_pose': self._ui.CurrentPoseCheckBox.isChecked(),
+                '/sense_cone_bbox': {
+                    'enabled': self._ui.SenseConeBBoxCheckBox.isChecked(),
+                    'pub_mode': self._ui.SenseConeBBoxPubModeComboBox.currentText(),
+                    'pub_rate': self._ui.SenseConeBBoxPubRateSpinBox.value()
+                },
+                '/INSOutput': {
+                    'enabled': self._ui.INSOutputCheckBox.isChecked(),
+                    'pub_mode': self._ui.INSOutputPubModeComboBox.currentText(),
+                    'pub_rate': self._ui.INSOutputPubRateSpinBox.value()
+                },
+                '/current_pose': {
+                    'enabled': self._ui.CurrentPoseCheckBox.isChecked(),
+                    'pub_mode': self._ui.CurrentPosePubModeComboBox.currentText(),
+                    'pub_rate': self._ui.CurrentPosePubRateSpinBox.value()
+                }
             }
         }
         
@@ -239,6 +270,11 @@ class HpsRqtLaunchPlugin(Plugin):
     def load_qcombo(self):
         """加载所有下拉列表"""
         self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
+        # ROS2 话题发布模式下拉列表
+        pub_mode_options = ["Trigger", "Timer"]
+        self._ui.SenseConeBBoxPubModeComboBox.addItems(pub_mode_options)
+        self._ui.INSOutputPubModeComboBox.addItems(pub_mode_options)
+        self._ui.CurrentPosePubModeComboBox.addItems(pub_mode_options)
 
     # ======================== GUI 回调 =========================
     # 回调函数命名规范：on_<组件名>_<事件名>
@@ -312,20 +348,50 @@ class HpsRqtLaunchPlugin(Plugin):
 
     def on_SenseConeBBoxCheckBox_toggled(self, checked):
         """处理 /sense_cone_bbox 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/sense_cone_bbox'] = checked
+        self.current_config['ros_topics']['/sense_cone_bbox']['enabled'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_SenseConeBBoxPubRateSpinBox_valueChanged(self, value):
+        """处理 /sense_cone_bbox 发布频率数值变化事件的回调函数"""
+        self.current_config['ros_topics']['/sense_cone_bbox']['pub_rate'] = value
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_SenseConeBBoxPubModeComboBox_currentIndexChanged(self, index):
+        """处理 /sense_cone_bbox 发布模式变化事件的回调函数"""
+        mode = self._ui.SenseConeBBoxPubModeComboBox.currentText()
+        self.current_config['ros_topics']['/sense_cone_bbox']['pub_mode'] = mode
         self.save_config_to_yaml(self.hps_core_config_path)
 
     def on_INSOutputCheckBox_toggled(self, checked):
         """处理 /INSOutput 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/INSOutput'] = checked
+        self.current_config['ros_topics']['/INSOutput']['enabled'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_INSOutputPubRateSpinBox_valueChanged(self, value):
+        """处理 /INSOutput 发布频率数值变化事件的回调函数"""
+        self.current_config['ros_topics']['/INSOutput']['pub_rate'] = value
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_INSOutputPubModeComboBox_currentIndexChanged(self, index):
+        """处理 /INSOutput 发布模式变化事件的回调函数"""
+        mode = self._ui.INSOutputPubModeComboBox.currentText()
+        self.current_config['ros_topics']['/INSOutput']['pub_mode'] = mode
         self.save_config_to_yaml(self.hps_core_config_path)
 
     def on_CurrentPoseCheckBox_toggled(self, checked):
         """处理 /current_pose 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/current_pose'] = checked
+        self.current_config['ros_topics']['/current_pose']['enabled'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_CurrentPosePubRateSpinBox_valueChanged(self, value):
+        """处理 /current_pose 发布频率数值变化事件的回调函数"""
+        self.current_config['ros_topics']['/current_pose']['pub_rate'] = value
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_CurrentPosePubModeComboBox_currentIndexChanged(self, index):
+        """处理 /current_pose 发布模式变化事件的回调函数"""
+        mode = self._ui.CurrentPosePubModeComboBox.currentText()
+        self.current_config['ros_topics']['/current_pose']['pub_mode'] = mode
         self.save_config_to_yaml(self.hps_core_config_path)
 
     # ==========================================================
-
-    def shutdown_plugin(self):
-        """插件关闭时的清理工作"""

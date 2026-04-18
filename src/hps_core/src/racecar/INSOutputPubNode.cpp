@@ -1,5 +1,7 @@
 #include "hps_core/racecar/INSOutputPubNode.h"
 
+#include <chrono>
+#include <cctype>
 #include <cmath>
 
 #include <tf2/LinearMath/Matrix3x3.h>
@@ -15,7 +17,25 @@ constexpr double kReferenceLongitudeDeg = 122.0;
 constexpr double kReferenceAltitudeM = 0.0;
 constexpr double kMetersPerDeg = 111319.5;
 constexpr double kRadToDeg = 180.0 / M_PI;
- 
+
+std::string NormalizePublishMode(const std::string& publish_mode_raw)
+{
+    std::string mode = publish_mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    if (mode == "trigger")
+    {
+        return "Trigger";
+    }
+    if (mode == "timer")
+    {
+        return "Timer";
+    }
+    return "";
+}
+
 double WrapTo180(double angle_deg)
 {
     while (angle_deg > 180.0) {
@@ -33,6 +53,23 @@ INSOutputPubNode::INSOutputPubNode() : Node("ins_output_pub_node")
 {
     RCLCPP_INFO(this->get_logger(), "INSOutputPubNode has been started.");
 
+    // 支持 Trigger / Timer 两种发布模式
+    this->declare_parameter<int>("publish_rate", 10);
+    this->declare_parameter<std::string>("publish_mode", "Timer");
+    publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
+    publish_mode_ = NormalizePublishMode(this->get_parameter("publish_mode").as_string());
+
+    if (publish_rate_hz_ <= 0)
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
+        publish_rate_hz_ = 10;
+    }
+    if (publish_mode_.empty())
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_mode, fallback to Timer.");
+        publish_mode_ = "Timer";
+    }
+
     // 创建 Odom 订阅者
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
         "/sim/odom", 10,
@@ -40,9 +77,47 @@ INSOutputPubNode::INSOutputPubNode() : Node("ins_output_pub_node")
     
     // 创建 INSOutput 发布者
     ins_output_publisher_ = this->create_publisher<ins_msgs::msg::INSOutput>("/INSOutput", 10);
+
+    if (publish_mode_ == "Timer")
+    {
+        const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::duration<double>(1.0 / static_cast<double>(publish_rate_hz_)));
+        publish_timer_ = this->create_wall_timer(period, std::bind(&INSOutputPubNode::OnPublishTimer, this));
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Using publish_mode=%s, publish_rate=%d Hz.",
+        publish_mode_.c_str(), publish_rate_hz_);
 }
 
 void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
+{
+    if (publish_mode_ == "Trigger")
+    {
+        PublishFromOdom(msg);
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(odom_mutex_);
+    latest_odom_msg_ = msg;
+    has_latest_odom_ = true;
+}
+
+void INSOutputPubNode::OnPublishTimer()
+{
+    nav_msgs::msg::Odometry::SharedPtr odom_msg;
+    {
+        std::lock_guard<std::mutex> lock(odom_mutex_);
+        if (!has_latest_odom_)
+        {
+            return;
+        }
+        odom_msg = latest_odom_msg_;
+    }
+
+    PublishFromOdom(odom_msg);
+}
+
+void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
 {
     ins_msgs::msg::INSOutput ins_msg;
 
@@ -104,7 +179,6 @@ void INSOutputPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
     ins_msg.satellite_orientation_status = ins_msgs::msg::INSOutput::STATUS_NARROW_INT; // 50
 
     ins_output_publisher_->publish(ins_msg);
-
 }
 
 } // namespace hps

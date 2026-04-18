@@ -56,7 +56,8 @@ private:
     bool IsConeVisibleInRadar(const tf2::Vector3& cone_in_map, const tf2::Transform& t_map_radar) const;
     std::string ResolveClassIdFromColor(const std::string& cone_color) const;
 
-    int rate_hz_ = 10; // 发布 /sense_cone_bbox 的频率
+    int publish_rate_hz_ = 10; // 发布 /sense_cone_bbox 的频率
+    std::string publish_mode_ = "Timer"; // 发布模式（当前仅支持 Timer）
 
     void PublishSenseConeBBox();
 

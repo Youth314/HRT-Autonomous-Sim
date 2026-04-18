@@ -14,6 +14,28 @@
 
 namespace hps
 {
+namespace
+{
+
+std::string NormalizePublishMode(const std::string& publish_mode_raw)
+{
+    std::string mode = publish_mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    if (mode == "trigger")
+    {
+        return "Trigger";
+    }
+    if (mode == "timer")
+    {
+        return "Timer";
+    }
+    return "";
+}
+
+} // namespace
 
 SenseConeBBoxPubNode::SenseConeBBoxPubNode()
 : Node("sense_cone_bbox_pub_node")
@@ -52,9 +74,36 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         RCLCPP_ERROR(this->get_logger(), "Failed to load track cones, node will publish empty detections.");
     }
 
+    // launch 参数优先于配置文件，且当前节点仅支持 Timer 模式
+    this->declare_parameter<int>("publish_rate", publish_rate_hz_);
+    this->declare_parameter<std::string>("publish_mode", "Timer");
+    publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
+    publish_mode_ = NormalizePublishMode(this->get_parameter("publish_mode").as_string());
+
+    if (publish_rate_hz_ <= 0)
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
+        publish_rate_hz_ = 10;
+    }
+
+    if (publish_mode_.empty())
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_mode, fallback to Timer.");
+        publish_mode_ = "Timer";
+    }
+    else if (publish_mode_ == "Trigger")
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "publish_mode=Trigger is not supported for /sense_cone_bbox, fallback to Timer.");
+        publish_mode_ = "Timer";
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Using publish_mode=%s, publish_rate=%d Hz.",
+        publish_mode_.c_str(), publish_rate_hz_);
+
     // 定时器初始化
     publish_timer_ = this->create_wall_timer(
-        std::chrono::milliseconds(1000 / rate_hz_),
+        std::chrono::milliseconds(1000 / publish_rate_hz_),
         std::bind(&SenseConeBBoxPubNode::PublishSenseConeBBox, this)
     );
 }
@@ -101,7 +150,7 @@ bool SenseConeBBoxPubNode::LoadRadarConfig()
 
     if (config["publish_rate_hz"])
     {
-        rate_hz_ = config["publish_rate_hz"].as<int>();
+        publish_rate_hz_ = config["publish_rate_hz"].as<int>();
     }
 
     return true;
