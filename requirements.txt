@@ -1,4 +1,0 @@
-消息包：
-autoware_msgs
-ins_msgs
-jsk_recognition

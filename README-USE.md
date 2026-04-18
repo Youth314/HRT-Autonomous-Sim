@@ -17,9 +17,10 @@
 
 ### 🐢 ROS2 软件包：
 
-这些包直接从 Git 拉取即可
-
-* autoware_msgs
+使用 vcs 导入 ROS 2 软件包，如果没有，请先安装 vcs 工具：
+```bash
+sudo apt install python3-vcstool
+```
 
 ### 📚 其他第三方库：
 
@@ -63,9 +64,9 @@ colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 ## 🚀 运行
 
-首先需要 source setup_envs 文件来设置环境（需要先给予脚本执行权限，下同）：
+首先需要 source setup 文件来设置环境（需要先给予脚本执行权限，下同）：
 ```bash
-source scripts/setup_envs.sh
+source scripts/setup.sh
 ```
 
 然后使用脚本运行：

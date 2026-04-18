@@ -27,7 +27,7 @@ HPS_ws/
 ├── scripts/
 |   ├── build.sh
 |   ├── start.sh
-│   └── setup_envs.sh
+│   └── setup.sh
 |
 ├── README-DEV.md
 |
@@ -78,7 +78,7 @@ HPS_ws/
 * `scripts/`：
   * `build.sh`：用于构建整个项目。
   * `start.sh`：用于启动仿真系统。
-  * `setup_envs.sh`：用于设置开发环境变量。
+  * `setup.sh`：用于设置开发环境变量。
 
 
 ## 开发规范

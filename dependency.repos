@@ -1,0 +1,10 @@
+repositories:
+  autoware_msgs:
+    type: git
+    url: git@hrt-perception.icu:hrt26d/autonomous/autoware_msgs.git
+    version: main
+
+  ins_msgs:
+    type: git
+    url: git@hrt-perception.icu:hrt26d/autonomous/ins_msgs.git
+    version: main

@@ -29,3 +29,6 @@ echo "[HPS] Workspace path: $HPS_WS_PATH"
 echo "[HPS] Config directory: $HPS_CONFIG_DIR"
 echo "[HPS] XDG_CONFIG_HOME: $XDG_CONFIG_HOME"
 echo "[HPS] Log directory: $HPS_LOG_DIR"
+
+# 导入依赖项 
+vcs import src < dependency.repos
