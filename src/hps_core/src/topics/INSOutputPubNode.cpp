@@ -1,4 +1,4 @@
-#include "hps_core/racecar/INSOutputPubNode.h"
+#include "hps_core/topics/INSOutputPubNode.h"
 
 #include <chrono>
 #include <cctype>

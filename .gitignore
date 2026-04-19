@@ -6,6 +6,7 @@
 /src/jsk_recognition
 /src/ins_msgs
 /src/autoware_msgs
+/src/lidar_msgs
 
 .vscode
 .codex

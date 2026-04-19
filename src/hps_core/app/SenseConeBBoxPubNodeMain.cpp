@@ -1,4 +1,4 @@
-#include "hps_core/track/SenseConeBBoxPubNode.h"
+#include "hps_core/topics/SenseConeBBoxPubNode.h"
 
 int main(int argc, char *argv[])
 {

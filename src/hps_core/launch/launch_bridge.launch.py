@@ -6,16 +6,6 @@ import os
 
 def generate_launch_description():
     ld = LaunchDescription()
-    
-    # 算法仿真桥接节点
-    algo_sim_bridge_node = Node(
-        package='hps_core',
-        executable='algo_sim_bridge_node',
-        name='algo_sim_bridge_node',
-        output='screen',
-    )
-    ld.add_action(algo_sim_bridge_node)
-
     # TF 发布节点
     tf_pub_node = Node(
         package='hps_core',

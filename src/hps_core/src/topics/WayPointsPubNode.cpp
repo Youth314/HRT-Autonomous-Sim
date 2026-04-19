@@ -1,4 +1,4 @@
-#include "hps_core/track/WayPointsPubNode.h"
+#include "hps_core/topics/WayPointsPubNode.h"
 
 #include <yaml-cpp/yaml.h>
 

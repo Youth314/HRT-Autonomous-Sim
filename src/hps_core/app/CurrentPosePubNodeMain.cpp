@@ -1,4 +1,4 @@
-#include "hps_core/racecar/CurrentPosePubNode.h"
+#include "hps_core/topics/CurrentPosePubNode.h"
 
 int main(int argc, char *argv[])
 {

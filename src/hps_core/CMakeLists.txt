@@ -25,10 +25,12 @@ find_package(tf2_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(vision_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
-find_package(ins_msgs REQUIRED)
-find_package(autoware_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(autoware_msgs REQUIRED)
+find_package(jsk_recognition_msgs REQUIRED)
+find_package(ins_msgs REQUIRED)
+find_package(lidar_msgs REQUIRED)
 # ros_gz 相关包
 find_package(ros_gz REQUIRED)
 find_package(ros_gz_bridge REQUIRED)
@@ -37,32 +39,31 @@ find_package(ros_gz_interfaces REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
-# algo_sim_bridge_node
-add_executable(algo_sim_bridge_node
-  app/AlgoSimBridgeNodeMain.cpp
-  src/algo_sim_bridge/AlgoSimBridgeNode.cpp
+# command_sub_node
+add_executable(command_sub_node
+  app/CommandSubNodeMain.cpp
+  src/topics/CommandSubNode.cpp
 )
 
-target_include_directories(algo_sim_bridge_node PUBLIC
+target_include_directories(command_sub_node PUBLIC
   include
 )
 
-ament_target_dependencies(algo_sim_bridge_node
+ament_target_dependencies(command_sub_node
   rclcpp
   autoware_msgs
   geometry_msgs
-  nav_msgs
 )
 
 install(TARGETS
-  algo_sim_bridge_node
+  command_sub_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
 # tf_pub_node
 add_executable(tf_pub_node
   app/TFPubNodeMain.cpp
-  src/algo_sim_bridge/TFPubNode.cpp
+  src/topics/TFPubNode.cpp
 )
 
 target_include_directories(tf_pub_node PUBLIC
@@ -89,7 +90,7 @@ install(TARGETS
 # waypoints_pub_node
 add_executable(waypoints_pub_node
   app/WayPointsPubNodeMain.cpp
-  src/track/WayPointsPubNode.cpp
+  src/topics/WayPointsPubNode.cpp
 )
 
 target_include_directories(waypoints_pub_node PUBLIC
@@ -111,7 +112,7 @@ install(TARGETS
 # sense_cone_bbox_pub_node
 add_executable(sense_cone_bbox_pub_node
   app/SenseConeBBoxPubNodeMain.cpp
-  src/track/SenseConeBBoxPubNode.cpp
+  src/topics/SenseConeBBoxPubNode.cpp
 )
 
 target_include_directories(sense_cone_bbox_pub_node PUBLIC
@@ -142,7 +143,7 @@ install(TARGETS
 # sense_cone_bbox_marker_node
 add_executable(sense_cone_bbox_marker_node
   app/SenseConeBBoxMarkerNodeMain.cpp
-  src/track/SenseConeBBoxMarkerNode.cpp
+  src/topics/SenseConeBBoxMarkerNode.cpp
 )
 
 target_include_directories(sense_cone_bbox_marker_node PUBLIC
@@ -164,7 +165,7 @@ install(TARGETS
 # ins_output_pub_node
 add_executable(ins_output_pub_node
   app/INSOutputPubNodeMain.cpp
-  src/racecar/INSOutputPubNode.cpp
+  src/topics/INSOutputPubNode.cpp
 )
 
 target_include_directories(ins_output_pub_node PUBLIC
@@ -183,10 +184,64 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# lidar_output_pub_node
+add_executable(lidar_output_pub_node
+  app/LidarOutputPubNodeMain.cpp
+  src/topics/LidarOutputPubNode.cpp
+)
+
+target_include_directories(lidar_output_pub_node PUBLIC
+  include
+)
+
+ament_target_dependencies(lidar_output_pub_node
+  rclcpp
+  lidar_msgs
+  nav_msgs
+  tf2_msgs
+  tf2
+  jsk_recognition_msgs
+  ament_index_cpp
+  nlohmann_json
+  yaml-cpp
+)
+
+target_link_libraries(lidar_output_pub_node
+  yaml-cpp
+)
+
+install(TARGETS
+  lidar_output_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# lidar_output_marker_node
+add_executable(lidar_output_marker_node
+  app/LidarOutputMarkerNodeMain.cpp
+  src/topics/LidarOutputMarkerNode.cpp
+)
+
+target_include_directories(lidar_output_marker_node PUBLIC
+  include
+)
+
+ament_target_dependencies(lidar_output_marker_node
+  rclcpp
+  std_msgs
+  lidar_msgs
+  jsk_recognition_msgs
+  visualization_msgs
+)
+
+install(TARGETS
+  lidar_output_marker_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # current_pose_pub_node
 add_executable(current_pose_pub_node
   app/CurrentPosePubNodeMain.cpp
-  src/racecar/CurrentPosePubNode.cpp
+  src/topics/CurrentPosePubNode.cpp
 )
 
 target_include_directories(current_pose_pub_node PUBLIC

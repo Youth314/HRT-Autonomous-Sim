@@ -92,7 +92,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
     actions = []
 
     # sense_cone_bbox_pub_node / sense_cone_bbox_marker_node
-    if bool(get_config_value('ros_topics./sense_cone_bbox', False)):
+    if bool(get_config_value('ros_topics./sense_cone_bbox.enabled', False)):
         actions.append(
             Node(
                 package='hps_core',
@@ -115,7 +115,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
         )
 
     # ins_output_pub_node
-    if bool(get_config_value('ros_topics./INSOutput', False)):
+    if bool(get_config_value('ros_topics./INSOutput.enabled', False)):
         actions.append(
             Node(
                 package='hps_core',
@@ -130,7 +130,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
         )
 
     # current_pose_pub_node
-    if bool(get_config_value('ros_topics./current_pose', False)):
+    if bool(get_config_value('ros_topics./current_pose.enabled', False)):
         actions.append(
             Node(
                 package='hps_core',
@@ -140,6 +140,29 @@ def build_config_dependent_actions(context, *args, **kwargs):
                     'publish_rate': get_config_value('ros_topics./current_pose.pub_rate', 10),
                     'publish_mode': get_config_value('ros_topics./current_pose.pub_mode', 'Timer'),
                 }],
+                output='screen'
+            )
+        )
+
+    # lidar_output_pub_node / lidar_output_marker_node
+    if bool(get_config_value('ros_topics./lidar_output.enabled', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='lidar_output_pub_node',
+                name='lidar_output_pub_node',
+                parameters=[{
+                    'publish_rate': get_config_value('ros_topics./lidar_output.pub_rate', 10),
+                    'publish_mode': get_config_value('ros_topics./lidar_output.pub_mode', 'Timer'),
+                }],
+                output='screen'
+            )
+        )
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='lidar_output_marker_node',
+                name='lidar_output_marker_node',
                 output='screen'
             )
         )
@@ -179,6 +202,15 @@ def generate_launch_description():
         output='screen'
     )
     ld.add_action(racecar_state_node)
+
+    # command_sub_node
+    command_sub_node = Node(
+        package='hps_core',
+        executable='command_sub_node',
+        name='command_sub_node',
+        output='screen'
+    )
+    ld.add_action(command_sub_node)
 
     # 启动控制 GUI
     control_gui = ExecuteProcess(

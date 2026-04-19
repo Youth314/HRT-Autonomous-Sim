@@ -17,3 +17,7 @@ ros_topics:
     enabled: false
     pub_mode: "Timer"
     pub_rate: 10
+  /lidar_output:
+    enabled: false
+    pub_mode: "Timer"
+    pub_rate: 10

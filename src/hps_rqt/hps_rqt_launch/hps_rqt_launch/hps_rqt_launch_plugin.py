@@ -66,7 +66,10 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.CurrentPoseCheckBox.toggled.connect(self.on_CurrentPoseCheckBox_toggled)
         self._ui.CurrentPosePubRateSpinBox.valueChanged.connect(self.on_CurrentPosePubRateSpinBox_valueChanged)
         self._ui.CurrentPosePubModeComboBox.currentIndexChanged.connect(self.on_CurrentPosePubModeComboBox_currentIndexChanged)
-
+        # /lidar_output
+        self._ui.LidarOutputCheckBox.toggled.connect(self.on_LidarOutputCheckBox_toggled)
+        self._ui.LidarOutputPubRateSpinBox.valueChanged.connect(self.on_LidarOutputPubRateSpinBox_valueChanged)
+        self._ui.LidarOutputPubModeComboBox.currentIndexChanged.connect(self.on_LidarOutputPubModeComboBox_currentIndexChanged)
 
     # ========================= 初始化 =========================
 
@@ -133,6 +136,9 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.CurrentPoseCheckBox.setChecked(ros_topics.get('/current_pose', False).get('enabled', False))
         self._ui.CurrentPosePubModeComboBox.setCurrentText(ros_topics.get('/current_pose', {}).get('pub_mode', 'Timer'))
         self._ui.CurrentPosePubRateSpinBox.setValue(ros_topics.get('/current_pose', {}).get('pub_rate', 10))
+        self._ui.LidarOutputCheckBox.setChecked(ros_topics.get('/lidar_output', False).get('enabled', False))
+        self._ui.LidarOutputPubModeComboBox.setCurrentText(ros_topics.get('/lidar_output', {}).get('pub_mode', 'Timer'))
+        self._ui.LidarOutputPubRateSpinBox.setValue(ros_topics.get('/lidar_output', {}).get('pub_rate', 10))
 
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
@@ -171,7 +177,12 @@ class HpsRqtLaunchPlugin(Plugin):
                     'enabled': self._ui.CurrentPoseCheckBox.isChecked(),
                     'pub_mode': self._ui.CurrentPosePubModeComboBox.currentText(),
                     'pub_rate': self._ui.CurrentPosePubRateSpinBox.value()
-                }
+                },
+                '/lidar_output': {
+                    'enabled': self._ui.LidarOutputCheckBox.isChecked(),
+                    'pub_mode': self._ui.LidarOutputPubModeComboBox.currentText(),
+                    'pub_rate': self._ui.LidarOutputPubRateSpinBox.value()
+                },
             }
         }
         
@@ -272,9 +283,10 @@ class HpsRqtLaunchPlugin(Plugin):
         self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
         # ROS2 话题发布模式下拉列表
         pub_mode_options = ["Trigger", "Timer"]
-        self._ui.SenseConeBBoxPubModeComboBox.addItems(pub_mode_options)
+        self._ui.SenseConeBBoxPubModeComboBox.addItems(["Timer"])
         self._ui.INSOutputPubModeComboBox.addItems(pub_mode_options)
         self._ui.CurrentPosePubModeComboBox.addItems(pub_mode_options)
+        self._ui.LidarOutputPubModeComboBox.addItems(["Timer"])
 
     # ======================== GUI 回调 =========================
     # 回调函数命名规范：on_<组件名>_<事件名>
@@ -392,6 +404,22 @@ class HpsRqtLaunchPlugin(Plugin):
         """处理 /current_pose 发布模式变化事件的回调函数"""
         mode = self._ui.CurrentPosePubModeComboBox.currentText()
         self.current_config['ros_topics']['/current_pose']['pub_mode'] = mode
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_LidarOutputCheckBox_toggled(self, checked):
+        """处理 /lidar_output 话题开关切换事件的回调函数"""
+        self.current_config['ros_topics']['/lidar_output']['enabled'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_LidarOutputPubRateSpinBox_valueChanged(self, value):
+        """处理 /lidar_output 发布频率数值变化事件的回调函数"""
+        self.current_config['ros_topics']['/lidar_output']['pub_rate'] = value
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_LidarOutputPubModeComboBox_currentIndexChanged(self, index):
+        """处理 /lidar_output 发布模式变化事件的回调函数"""
+        mode = self._ui.LidarOutputPubModeComboBox.currentText()
+        self.current_config['ros_topics']['/lidar_output']['pub_mode'] = mode
         self.save_config_to_yaml(self.hps_core_config_path)
 
     # ==========================================================

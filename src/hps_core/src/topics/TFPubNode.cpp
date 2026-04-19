@@ -1,4 +1,4 @@
-#include "hps_core/algo_sim_bridge/TFPubNode.h"
+#include "hps_core/topics/TFPubNode.h"
 #include <chrono>
 #include <cstdlib>
 #include <memory>

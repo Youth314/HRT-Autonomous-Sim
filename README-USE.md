@@ -91,7 +91,7 @@ ros2 launch hps_bringup launch_hps.launch.py
 | --------- | -------------- |
 | `HPS_WS_PATH` | HPS 工作空间路径，默认为当前工作空间绝对路径 |
 | `HPS_CONFIG_DIR` | HPS 配置文件路径，默认为 `${HPS_WS_PATH}/.config` |
-| `XDG_CONFIG_HOME` | XDG 配置目录，默认为 `${HPS_CONFIG_DIR}/xdg_config_home`，用于隔离 rqt 配置 |
+| `XDG_CONFIG_HOME` | XDG 配置目录，默认为 `${HPS_CONFIG_DIR}/xdg_config_home`，用于隔离 rqt 等配置 |
 | `HPS_LOG_DIR` | HPS 日志文件目录，默认为 `${HPS_WS_PATH}/.sim_log` |
 
 rm ~/.config/ros.org/rqt_gui.ini

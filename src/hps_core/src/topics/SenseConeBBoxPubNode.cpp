@@ -1,4 +1,4 @@
-#include "hps_core/track/SenseConeBBoxPubNode.h"
+#include "hps_core/topics/SenseConeBBoxPubNode.h"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <nlohmann/json.hpp>
@@ -24,10 +24,6 @@ std::string NormalizePublishMode(const std::string& publish_mode_raw)
     {
         ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
-    if (mode == "trigger")
-    {
-        return "Trigger";
-    }
     if (mode == "timer")
     {
         return "Timer";
@@ -48,7 +44,7 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     // 发布器初始化
     sense_cone_bbox_pub_ = this->create_publisher<vision_msgs::msg::Detection3DArray>("/sense_cone_bbox", 10);
 
-    // 订阅仿真雷达点云，仅用于对齐 /sense_cone_bbox 时间戳语义
+    // 订阅仿真激光雷达点云，仅用于对齐 /sense_cone_bbox 时间戳语义
     lidar_points_sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
         "/sim/lidar/points", 10,
         std::bind(&SenseConeBBoxPubNode::OnLidarPoints, this, std::placeholders::_1));
@@ -64,9 +60,9 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         "/sim/odom", 10,
         std::bind(&SenseConeBBoxPubNode::OnSimOdom, this, std::placeholders::_1));
 
-    if (!LoadRadarConfig())
+    if (!LoadLidarConfig())
     {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load radar config.");
+        RCLCPP_ERROR(this->get_logger(), "Failed to load lidar config.");
     }
 
     if (!LoadTrackCones())
@@ -74,8 +70,8 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         RCLCPP_ERROR(this->get_logger(), "Failed to load track cones, node will publish empty detections.");
     }
 
-    // launch 参数优先于配置文件，且当前节点仅支持 Timer 模式
-    this->declare_parameter<int>("publish_rate", publish_rate_hz_);
+    // 发布频率仅由节点参数决定，且当前节点仅支持 Timer 模式
+    this->declare_parameter<int>("publish_rate", 10);
     this->declare_parameter<std::string>("publish_mode", "Timer");
     publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
     publish_mode_ = NormalizePublishMode(this->get_parameter("publish_mode").as_string());
@@ -88,13 +84,8 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
 
     if (publish_mode_.empty())
     {
-        RCLCPP_WARN(this->get_logger(), "Invalid publish_mode, fallback to Timer.");
-        publish_mode_ = "Timer";
-    }
-    else if (publish_mode_ == "Trigger")
-    {
         RCLCPP_WARN(this->get_logger(),
-            "publish_mode=Trigger is not supported for /sense_cone_bbox, fallback to Timer.");
+            "publish_mode is not Timer for /sense_cone_bbox, fallback to Timer.");
         publish_mode_ = "Timer";
     }
 
@@ -108,50 +99,45 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     );
 }
 
-bool SenseConeBBoxPubNode::LoadRadarConfig()
+bool SenseConeBBoxPubNode::LoadLidarConfig()
 {
     const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string radar_config_path = package_share + "/config/sense_cone_bbox.yaml";
+    const std::string lidar_config_path = package_share + "/config/sense_cone_bbox.yaml";
 
     YAML::Node config;
     try
     {
-        config = YAML::LoadFile(radar_config_path);
+        config = YAML::LoadFile(lidar_config_path);
     }
     catch (const std::exception& e)
     {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load radar config: %s, err: %s",
-            radar_config_path.c_str(), e.what());
+        RCLCPP_ERROR(this->get_logger(), "Failed to load lidar config: %s, err: %s",
+            lidar_config_path.c_str(), e.what());
         return false;
     }
 
-    if (!config["radar"])
+    if (!config["lidar"])
     {
-        RCLCPP_ERROR(this->get_logger(), "radar config missing key: radar");
+        RCLCPP_ERROR(this->get_logger(), "lidar config missing key: lidar");
         return false;
     }
 
-    const YAML::Node radar = config["radar"];
-    const YAML::Node mount = radar["mount"];
+    const YAML::Node lidar = config["lidar"];
+    const YAML::Node mount = lidar["mount"];
 
     if (!mount)
     {
-        RCLCPP_ERROR(this->get_logger(), "radar config missing key: radar.mount");
+        RCLCPP_ERROR(this->get_logger(), "lidar config missing key: lidar.mount");
         return false;
     }
 
-    radar_config_.mount_x = mount["x"].as<double>();
-    radar_config_.mount_y = mount["y"].as<double>();
-    radar_config_.mount_z = mount["z"].as<double>();
-    radar_config_.mount_yaw = mount["yaw"].as<double>();
-    radar_config_.range_min = radar["range_min"].as<double>();
-    radar_config_.range_max = radar["range_max"].as<double>();
-    radar_config_.fov_deg = radar["fov_deg"].as<double>();
-
-    if (config["publish_rate_hz"])
-    {
-        publish_rate_hz_ = config["publish_rate_hz"].as<int>();
-    }
+    lidar_config_.mount_x = mount["x"].as<double>();
+    lidar_config_.mount_y = mount["y"].as<double>();
+    lidar_config_.mount_z = mount["z"].as<double>();
+    lidar_config_.mount_yaw = mount["yaw"].as<double>();
+    lidar_config_.range_min = lidar["range_min"].as<double>();
+    lidar_config_.range_max = lidar["range_max"].as<double>();
+    lidar_config_.fov_deg = lidar["fov_deg"].as<double>();
 
     return true;
 }
@@ -277,27 +263,27 @@ void SenseConeBBoxPubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr ms
     has_world_to_vehicle_pose_ = true;
 }
 
-bool SenseConeBBoxPubNode::IsConeVisibleInRadar(const tf2::Vector3& cone_in_map, const tf2::Transform& t_map_radar) const
+bool SenseConeBBoxPubNode::IsConeVisibleInLidar(const tf2::Vector3& cone_in_map, const tf2::Transform& t_map_lidar) const
 {
-    const tf2::Vector3 cone_in_radar = t_map_radar.inverse() * cone_in_map;
+    const tf2::Vector3 cone_in_lidar = t_map_lidar.inverse() * cone_in_map;
 
     const double range = std::sqrt(
-        cone_in_radar.x() * cone_in_radar.x() +
-        cone_in_radar.y() * cone_in_radar.y() +
-        cone_in_radar.z() * cone_in_radar.z());
+        cone_in_lidar.x() * cone_in_lidar.x() +
+        cone_in_lidar.y() * cone_in_lidar.y() +
+        cone_in_lidar.z() * cone_in_lidar.z());
 
-    if (range < radar_config_.range_min || range > radar_config_.range_max)
+    if (range < lidar_config_.range_min || range > lidar_config_.range_max)
     {
         return false;
     }
 
-    if (cone_in_radar.x() <= 0.0)
+    if (cone_in_lidar.x() <= 0.0)
     {
         return false;
     }
 
-    const double azimuth_deg = std::abs(std::atan2(cone_in_radar.y(), cone_in_radar.x()) * 180.0 / M_PI);
-    return azimuth_deg <= radar_config_.fov_deg * 0.5;
+    const double azimuth_deg = std::abs(std::atan2(cone_in_lidar.y(), cone_in_lidar.x()) * 180.0 / M_PI);
+    return azimuth_deg <= lidar_config_.fov_deg * 0.5;
 }
 
 std::string SenseConeBBoxPubNode::ResolveClassIdFromColor(const std::string& cone_color) const
@@ -334,17 +320,15 @@ void SenseConeBBoxPubNode::PublishSenseConeBBox()
     const tf2::Transform t_map_world = t_world_map_.inverse();
     const tf2::Transform t_map_vehicle = t_map_world * t_world_vehicle_;
 
-    tf2::Quaternion q_vehicle_radar;
-    q_vehicle_radar.setRPY(0.0, 0.0, radar_config_.mount_yaw);
-    const tf2::Transform t_vehicle_radar(q_vehicle_radar,
-        tf2::Vector3(radar_config_.mount_x, radar_config_.mount_y, radar_config_.mount_z));
-    const tf2::Transform t_map_radar = t_map_vehicle * t_vehicle_radar;
+    tf2::Quaternion q_vehicle_lidar;
+    q_vehicle_lidar.setRPY(0.0, 0.0, lidar_config_.mount_yaw);
+    const tf2::Transform t_vehicle_lidar(q_vehicle_lidar,
+        tf2::Vector3(lidar_config_.mount_x, lidar_config_.mount_y, lidar_config_.mount_z));
+    const tf2::Transform t_map_lidar = t_map_vehicle * t_vehicle_lidar;
 
     vision_msgs::msg::Detection3DArray cone_detection_arr;
     cone_detection_arr.header.stamp = latest_lidar_stamp_;
-    // 兼容当前上游/联调约定，这里先使用 lidar 坐标系输出；
-    // 按真实感知语义，该话题更推荐使用 map 坐标系。
-    cone_detection_arr.header.frame_id = "lidar";
+    cone_detection_arr.header.frame_id = "map";
 
     int detection_id = 0;
     for (const auto& cone : cones_)
@@ -352,28 +336,28 @@ void SenseConeBBoxPubNode::PublishSenseConeBBox()
         const tf2::Vector3 p_world(cone.x, cone.y, cone.z);
         const tf2::Vector3 p_map = t_map_world * p_world;
 
-        if (!IsConeVisibleInRadar(p_map, t_map_radar))
+        if (!IsConeVisibleInLidar(p_map, t_map_lidar))
         {
             continue;
         }
-        const tf2::Vector3 p_radar = t_map_radar.inverse() * p_map;
+        const tf2::Vector3 p_lidar = t_map_lidar.inverse() * p_map;
 
         vision_msgs::msg::Detection3D cone_detection;
         cone_detection.header = cone_detection_arr.header;
         cone_detection.id = std::to_string(detection_id++);
 
-        cone_detection.bbox.center.position.x = p_radar.x();
-        cone_detection.bbox.center.position.y = p_radar.y();
-        cone_detection.bbox.center.position.z = p_radar.z();
+        cone_detection.bbox.center.position.x = p_lidar.x();
+        cone_detection.bbox.center.position.y = p_lidar.y();
+        cone_detection.bbox.center.position.z = p_lidar.z();
 
         tf2::Quaternion q_world_cone;
         q_world_cone.setRPY(0.0, 0.0, cone.yaw);
         const tf2::Quaternion q_map_cone = t_map_world.getRotation() * q_world_cone;
-        const tf2::Quaternion q_radar_cone = t_map_radar.inverse().getRotation() * q_map_cone;
-        cone_detection.bbox.center.orientation.x = q_radar_cone.x();
-        cone_detection.bbox.center.orientation.y = q_radar_cone.y();
-        cone_detection.bbox.center.orientation.z = q_radar_cone.z();
-        cone_detection.bbox.center.orientation.w = q_radar_cone.w();
+        const tf2::Quaternion q_lidar_cone = t_map_lidar.inverse().getRotation() * q_map_cone;
+        cone_detection.bbox.center.orientation.x = q_lidar_cone.x();
+        cone_detection.bbox.center.orientation.y = q_lidar_cone.y();
+        cone_detection.bbox.center.orientation.z = q_lidar_cone.z();
+        cone_detection.bbox.center.orientation.w = q_lidar_cone.w();
 
         cone_detection.bbox.size.x = 0.2;
         cone_detection.bbox.size.y = 0.2;

@@ -1,6 +1,5 @@
-#include "hps_core/track/SenseConeBBoxMarkerNode.h"
+#include "hps_core/topics/SenseConeBBoxMarkerNode.h"
 
-#include <algorithm>
 #include <string>
 
 namespace hps
