@@ -8,11 +8,11 @@
 namespace hps
 {
 
-class WayPointsPubNode : public rclcpp::Node
+class FinalWaypointsPubNode : public rclcpp::Node
 {
 public:
-    WayPointsPubNode();
-    ~WayPointsPubNode() override = default;
+    FinalWaypointsPubNode();
+    ~FinalWaypointsPubNode() override = default;
 
 private:
     // 从 JSON 文件中解析路径点，并填充到 final_waypoints_msg_ 中

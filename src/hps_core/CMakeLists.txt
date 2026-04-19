@@ -87,17 +87,17 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-# waypoints_pub_node
-add_executable(waypoints_pub_node
-  app/WayPointsPubNodeMain.cpp
-  src/topics/WayPointsPubNode.cpp
+# final_waypoints_pub_node
+add_executable(final_waypoints_pub_node
+  app/FinalWaypointsPubNodeMain.cpp
+  src/topics/FinalWaypointsPubNode.cpp
 )
 
-target_include_directories(waypoints_pub_node PUBLIC
+target_include_directories(final_waypoints_pub_node PUBLIC
   include
 )
 
-ament_target_dependencies(waypoints_pub_node
+ament_target_dependencies(final_waypoints_pub_node
   rclcpp
   autoware_msgs
   nlohmann_json
@@ -105,7 +105,26 @@ ament_target_dependencies(waypoints_pub_node
 )
 
 install(TARGETS
-  waypoints_pub_node
+  final_waypoints_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# final_waypoints_sub_node
+add_executable(final_waypoints_sub_node
+  app/FinalWaypointsSubNodeMain.cpp
+  src/topics/FinalWaypointsSubNode.cpp
+)
+
+target_include_directories(final_waypoints_sub_node PUBLIC
+  include
+)
+
+ament_target_dependencies(final_waypoints_sub_node
+  rclcpp
+)
+
+install(TARGETS
+  final_waypoints_sub_node
   DESTINATION lib/${PROJECT_NAME}
 )
 

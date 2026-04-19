@@ -9,6 +9,7 @@
 /src/lidar_msgs
 
 .vscode
+.ccache
 .codex
 .config
 .sim_log
