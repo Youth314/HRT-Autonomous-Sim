@@ -8,6 +8,7 @@
 #include <gz/sim/components/AngularVelocity.hh>
 #include <gz/sim/components/PoseCmd.hh>
 #include <ignition/msgs/empty.pb.h>
+#include <ignition/msgs/pose.pb.h>
 #include <ignition/msgs/twist.pb.h>
 
 #include <memory>
@@ -33,6 +34,8 @@ void RacecarCorePlugin::InitializeNode()
     // 订阅控制命令
     this->node_->Subscribe("/algo/cmd", &RacecarCorePlugin::OnCmdMsg, this);
 
+    // 订阅位姿命令
+    this->node_->Subscribe("/core/set_pose", &RacecarCorePlugin::OnSetPoseMsg, this);
 }
 
 void RacecarCorePlugin::LoadInitialDynamics()
@@ -345,6 +348,9 @@ void RacecarCorePlugin::OnReady()
 void RacecarCorePlugin::OnDriving(const gz::sim::UpdateInfo &info,
                                 gz::sim::EntityComponentManager &ecm)
 {
+    // 仅在 DRIVING 状态消费外部位姿设置请求。
+    ApplyPendingSetPose(ecm);
+
     // ============ 计算增量时间 dt ============
     if(this->lastSimTime.count() < 0)
     {
@@ -469,6 +475,74 @@ void RacecarCorePlugin::OnCmdMsg(const gz::msgs::Twist &msg)
         return;
     // 转换量纲（角度制 -> 弧度制）并设置控制命令
     controller->SetControlCmd(ControlCommand(msg.linear().x(), msg.angular().z() * M_PI / 180.0));
+}
+
+void RacecarCorePlugin::OnSetPoseMsg(const gz::msgs::Pose &msg)
+{
+    // 回调线程仅缓存命令，由仿真主线程统一执行副作用（Reset/SetPose）。
+    const double qx = msg.orientation().x();
+    const double qy = msg.orientation().y();
+    const double qz = msg.orientation().z();
+    const double qw = msg.orientation().w();
+
+    // 四元数转欧拉角（roll/pitch/yaw）。
+    const double sinr_cosp = 2.0 * (qw * qx + qy * qz);
+    const double cosr_cosp = 1.0 - 2.0 * (qx * qx + qy * qy);
+    const double roll = std::atan2(sinr_cosp, cosr_cosp);
+
+    const double sinp = 2.0 * (qw * qy - qz * qx);
+    const double pitch = (std::abs(sinp) >= 1.0) ? std::copysign(M_PI / 2.0, sinp) : std::asin(sinp);
+
+    const double siny_cosp = 2.0 * (qw * qz + qx * qy);
+    const double cosy_cosp = 1.0 - 2.0 * (qy * qy + qz * qz);
+    const double yaw = std::atan2(siny_cosp, cosy_cosp);
+
+    RacecarDynamics target;
+    target.x = msg.position().x();
+    target.y = msg.position().y();
+    target.z = msg.position().z();
+    target.roll = roll;
+    target.pitch = pitch;
+    target.yaw = yaw;
+    // 外部设置位姿时，速度/角速度清零，避免沿用旧动力学状态。
+    target.x_vel = 0.0;
+    target.y_vel = 0.0;
+    target.z_vel = 0.0;
+    target.roll_rate = 0.0;
+    target.pitch_rate = 0.0;
+    target.yaw_rate = 0.0;
+
+    {
+        std::lock_guard<std::mutex> lock(this->setPoseMutex_);
+        this->pendingSetPoseDynamics_ = target;
+        this->hasPendingSetPose_ = true;
+    }
+}
+
+void RacecarCorePlugin::ApplyPendingSetPose(gz::sim::EntityComponentManager &ecm)
+{
+    RacecarDynamics target;
+    bool hasPending = false;
+    {
+        std::lock_guard<std::mutex> lock(this->setPoseMutex_);
+        if(this->hasPendingSetPose_)
+        {
+            target = this->pendingSetPoseDynamics_;
+            this->hasPendingSetPose_ = false;
+            hasPending = true;
+        }
+    }
+    if(!hasPending)
+        return;
+
+    std::lock_guard<std::mutex> lock(this->controllerMutex_);
+    if(!this->controller)
+        return;
+
+    this->controller->Reset(target);
+    this->controller->SetControlCmd({}); // 回位后清空控制命令，避免残留输入立即扰动
+    SetPose(ecm, this->model_.Entity(), target);
+    this->lastSimTime = std::chrono::steady_clock::duration{-1}; // 避免下个 tick 出现异常 dt
 }
 
 void RacecarCorePlugin::SetPose(gz::sim::EntityComponentManager &ecm,

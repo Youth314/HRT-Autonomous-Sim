@@ -174,9 +174,10 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.gnss_heading = heading_deg;
     ins_msg.gnss_pitch = pitch_deg;
 
-    // 按固定值填充状态位，其他未赋值字段保持默认 0。
-    ins_msg.satellite_position_status = ins_msgs::msg::INSOutput::STATUS_WIDE_INT;   // 49
+    ins_msg.satellite_position_status = 50;
     ins_msg.satellite_orientation_status = ins_msgs::msg::INSOutput::STATUS_NARROW_INT; // 50
+
+    ins_msg.ins_status = 2;
 
     ins_output_publisher_->publish(ins_msg);
 }

@@ -46,7 +46,7 @@ private:
     std::string config_dir; // 配置文件目录
     YAML::Node yamlConfig; // YAML 配置节点
     std::string log_dir; // 日志根目录，来自环境变量 HPS_LOG_DIR
-    
+
     // ========== 车辆状态控制 =========
     RacecarState currentRacecarState{RacecarState::UNLOADED}; // 当前车辆状态，初始为 UNLOADED
     mutable std::mutex stateMutex_; // 保护 currentRacecarState 的并发读写
@@ -81,7 +81,12 @@ private:
     bool GetDebugSnapshotEnabledFromLaunch() const; // 从 launch.yaml 读取 debug snapshot 启用开关
     void InitializeController(gz::sim::EntityComponentManager &ecm);
     void OnCmdMsg(const gz::msgs::Twist &msg); // 处理控制命令的回调函数
+    void OnSetPoseMsg(const gz::msgs::Pose &msg); // 处理设置位姿的回调函数
+    void ApplyPendingSetPose(gz::sim::EntityComponentManager &ecm); // 在仿真主线程执行待处理位姿设置
     std::chrono::steady_clock::duration lastSimTime{-1}; // 上一次更新的仿真时间，用于计算增量时间 dt
+    mutable std::mutex setPoseMutex_; // 保护待处理位姿命令
+    bool hasPendingSetPose_{false}; // 是否有待处理位姿命令
+    RacecarDynamics pendingSetPoseDynamics_; // 待处理位姿（速度/角速度字段会被清零）
 
     // ========== Debug Snapshot =========
     DebugSnapshotWriter debugSnapshotWriter_;
