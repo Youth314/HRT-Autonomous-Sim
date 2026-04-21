@@ -1,18 +1,14 @@
-/build
-/log
-/install
+*
 
-/others
-/src/jsk_recognition
-/src/ins_msgs
-/src/autoware_msgs
-/src/lidar_msgs
-/src/pathplanninga
-/src/hpl
+!scripts/**
+!src/hps_bringup/**
+!src/hps_core/**
+!src/hps_description/**
+!src/hps_gazebo/**
+!src/hps_msgs/**
+!src/hps_rqt/**
+!src/hps_testing/**
+!src/tools/**
 
-.vscode
-.ccache
-.codex
-.config
-.sim_log
-dependency.repos
+!README-DEV.md
+!README-USE.md
