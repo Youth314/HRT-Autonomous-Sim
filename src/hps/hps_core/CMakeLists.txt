@@ -14,6 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # find dependencies
 find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(tf2 REQUIRED)
@@ -119,8 +120,17 @@ target_include_directories(final_waypoints_sub_node PUBLIC
   include
 )
 
+target_link_libraries(final_waypoints_sub_node
+  yaml-cpp
+)
+
 ament_target_dependencies(final_waypoints_sub_node
+  ament_index_cpp
   rclcpp
+  autoware_msgs
+  geometry_msgs
+  nav_msgs
+  tf2
 )
 
 install(TARGETS

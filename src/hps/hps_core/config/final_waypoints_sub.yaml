@@ -1,0 +1,15 @@
+motion:
+  # 发布 /core/set_pose 的频率，频率越高，车辆沿 waypoint 插值越平滑。
+  publish_rate_hz: 20.0
+
+  # 车辆沿 /final_waypoints 逐点前进时的线速度上限，单位 m/s。
+  linear_speed_mps: 1.0
+
+  # 车辆朝向插值时的角速度上限，单位 rad/s。
+  angular_speed_radps: 1.5
+
+  # 判定当前 waypoint 已到达的位置容差，单位 m。
+  waypoint_position_tolerance_m: 0.05
+
+  # 判定当前 waypoint 已到达的航向容差，单位 rad。
+  waypoint_yaw_tolerance_rad: 0.03
