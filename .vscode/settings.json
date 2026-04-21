@@ -1,9 +1,0 @@
-{
-    "clangd.arguments": [
-        "--query-driver=/usr/bin/g++,/usr/bin/c++",
-        "--compile-commands-dir=${workspaceFolder}/build",
-        "--background-index",
-        "--all-scopes-completion"
-    ],
-    "clangd.detectExtensionConflicts": true
-}
