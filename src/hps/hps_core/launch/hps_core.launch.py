@@ -212,6 +212,24 @@ def generate_launch_description():
     )
     ld.add_action(command_sub_node)
 
+    # final_waypoints_sub_node
+    final_waypoints_sub_node = Node(
+        package='hps_core',
+        executable='final_waypoints_sub_node',
+        name='final_waypoints_sub_node',
+        output='screen'
+    )
+    ld.add_action(final_waypoints_sub_node)
+
+    # final_waypoints_pub_node
+    final_waypoints_pub_node = Node(
+        package='hps_core',
+        executable='final_waypoints_pub_node',
+        name='final_waypoints_pub_node',
+        output='screen'
+    )
+    ld.add_action(final_waypoints_pub_node)
+
     # 启动控制 GUI
     control_gui = ExecuteProcess(
         cmd=['rqt', '--standalone', 'hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin'],
