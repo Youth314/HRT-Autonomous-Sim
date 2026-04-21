@@ -1,13 +1,9 @@
 *
 
 !scripts/**
-!src/hps_bringup/**
-!src/hps_core/**
-!src/hps_description/**
-!src/hps_gazebo/**
-!src/hps_msgs/**
-!src/hps_rqt/**
-!src/hps_testing/**
+!src/
+!src/hps/
+!src/hps/**
 !src/tools/**
 
 !README-DEV.md

@@ -10,9 +10,9 @@ from python_qt_binding.QtWidgets import QWidget
 from qt_gui.plugin import Plugin
 
 # 导入pyuic生成的UI类
-from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
+from hps.hps_rqt.hps_rqt_launch.hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
 
-from hps_rqt_launch.track_viewer import TrackViewer
+from hps.hps_rqt.hps_rqt_launch.hps_rqt_launch.track_viewer import TrackViewer
 
 class HpsRqtLaunchPlugin(Plugin):
     def __init__(self, context):
