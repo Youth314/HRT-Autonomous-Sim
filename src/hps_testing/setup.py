@@ -33,6 +33,7 @@ setup(
             'command_replay_node = hps_testing.command_replay_node:main',
             'command_recorder_node = hps_testing.command_recorder_node:main',
             'keyboard_control_node = hps_testing.keyboard_control_node:main',
+            'random_teleport_node = hps_testing.random_teleport_node:main',
         ],
     },
 )

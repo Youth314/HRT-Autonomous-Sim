@@ -5,4 +5,4 @@ set -e  # 在脚本中遇到错误时立即退出
 mkdir -p .config/xdg_config_home .sim_log
 
 # 构建项目
-colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON --packages-select hps_bringup hps_core hps_description hps_gazebo hps_msgs hps_rqt hps_testing
