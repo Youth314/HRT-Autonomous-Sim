@@ -10,6 +10,7 @@
 #include <autoware_msgs/msg/lane.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <tf2/LinearMath/Transform.h>
 
 namespace hps
 {
@@ -23,22 +24,25 @@ public:
 private:
     struct MotionConfig
     {
-        double publish_rate_hz = 20.0;
-        double linear_speed_mps = 1.0;
-        double angular_speed_radps = 1.5;
-        double waypoint_position_tolerance_m = 0.05;
-        double waypoint_yaw_tolerance_rad = 0.03;
+        double move_interval_s = 0.5;
     };
 
     struct WaypointTarget
     {
         double x = 0.0;
         double y = 0.0;
-        double yaw = 0.0;
     };
 
     bool LoadMotionConfig();
+    bool LoadWorldToMapTransform();
     std::string GetMotionConfigPath() const;
+    std::string GetLaunchConfigPath() const;
+
+    void ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,
+        double& x_map, double& y_map, double& yaw_map) const;
+    geometry_msgs::msg::Pose ConvertMapPoseToWorldPose(double x_map, double y_map, double yaw_map) const;
+    double ResolveWaypointYawInMap(std::size_t waypoint_index, double fallback_yaw_map) const;
+    std::size_t FindNearestWaypointIndex(double x_map, double y_map) const;
 
     rclcpp::Subscription<autoware_msgs::msg::Lane>::SharedPtr final_waypoints_sub_;
     void OnFinalWaypoints(const autoware_msgs::msg::Lane::SharedPtr msg);
@@ -50,11 +54,13 @@ private:
     rclcpp::TimerBase::SharedPtr motion_timer_;
     void OnMotionTimer();
 
-    bool StartTrajectoryFromPose(const geometry_msgs::msg::Pose& start_pose);
+    bool StartTrajectoryFromPose(const geometry_msgs::msg::Pose& start_pose, geometry_msgs::msg::Pose& pose_to_publish);
     void StopTrajectory();
     void PublishPose(const geometry_msgs::msg::Pose &pose);
 
     MotionConfig motion_config_;
+    tf2::Transform t_world_map_;
+    bool has_world_to_map_transform_ = false;
 
     std::mutex state_mutex_;
     std::vector<WaypointTarget> target_waypoints_;
@@ -64,10 +70,8 @@ private:
     bool has_current_motion_pose_ = false;
     bool has_active_trajectory_ = false;
     bool waiting_for_start_pose_ = false;
-    std::size_t current_waypoint_index_ = 0;
-    double fixed_roll_ = 0.0;
-    double fixed_pitch_ = 0.0;
-    double fixed_z_ = 0.0;
+    std::size_t next_waypoint_index_ = 0;
+    double last_commanded_yaw_map_ = 0.0;
 };
 
 } // namespace hps

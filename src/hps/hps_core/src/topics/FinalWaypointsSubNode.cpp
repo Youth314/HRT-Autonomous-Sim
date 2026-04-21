@@ -3,74 +3,31 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <yaml-cpp/yaml.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
 
 namespace hps
 {
-namespace
-{
-
-constexpr double kPi = 3.14159265358979323846;
-
-double NormalizeAngle(double angle)
-{
-    while (angle > kPi)
-    {
-        angle -= 2.0 * kPi;
-    }
-    while (angle < -kPi)
-    {
-        angle += 2.0 * kPi;
-    }
-    return angle;
-}
-
-geometry_msgs::msg::Quaternion BuildQuaternion(double roll, double pitch, double yaw)
-{
-    tf2::Quaternion q;
-    q.setRPY(roll, pitch, yaw);
-    q.normalize();
-
-    geometry_msgs::msg::Quaternion quat_msg;
-    quat_msg.x = q.x();
-    quat_msg.y = q.y();
-    quat_msg.z = q.z();
-    quat_msg.w = q.w();
-    return quat_msg;
-}
-
-void ExtractRPY(const geometry_msgs::msg::Quaternion& quat_msg,
-    double& roll, double& pitch, double& yaw)
-{
-    tf2::Quaternion q(quat_msg.x, quat_msg.y, quat_msg.z, quat_msg.w);
-    tf2::Matrix3x3(q).getRPY(roll, pitch, yaw);
-}
-
-double ExtractYaw(const geometry_msgs::msg::Quaternion& quat_msg)
-{
-    double roll = 0.0;
-    double pitch = 0.0;
-    double yaw = 0.0;
-    ExtractRPY(quat_msg, roll, pitch, yaw);
-    return yaw;
-}
-
-} // namespace
 
 FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node")
 {
     RCLCPP_INFO(this->get_logger(), "FinalWaypointsSubNode has been started.");
+    t_world_map_.setIdentity();
 
     if (!LoadMotionConfig())
     {
         RCLCPP_WARN(this->get_logger(),
             "Failed to load final_waypoints_sub motion config, use built-in defaults.");
+    }
+    if (!LoadWorldToMapTransform())
+    {
+        RCLCPP_ERROR(this->get_logger(),
+            "Failed to load world<-map transform from launch.yaml, waypoint tracking will stay disabled.");
     }
 
     // 定义订阅器，订阅final_waypoints话题
@@ -87,19 +44,27 @@ FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node"
     pose_pub_ = this->create_publisher<geometry_msgs::msg::Pose>("/core/set_pose", 10);
 
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::duration<double>(1.0 / motion_config_.publish_rate_hz));
+        std::chrono::duration<double>(motion_config_.move_interval_s));
     motion_timer_ = this->create_wall_timer(period, std::bind(&FinalWaypointsSubNode::OnMotionTimer, this));
 
     RCLCPP_INFO(this->get_logger(),
-        "Using publish_rate=%.2f Hz, linear_speed=%.2f m/s, angular_speed=%.2f rad/s.",
-        motion_config_.publish_rate_hz,
-        motion_config_.linear_speed_mps,
-        motion_config_.angular_speed_radps);
+        "Using move_interval=%.2f s for sequential waypoint jumping.", motion_config_.move_interval_s);
 }
 
 std::string FinalWaypointsSubNode::GetMotionConfigPath() const
 {
     return ament_index_cpp::get_package_share_directory("hps_core") + "/config/final_waypoints_sub.yaml";
+}
+
+std::string FinalWaypointsSubNode::GetLaunchConfigPath() const
+{
+    const char* config_dir_env = std::getenv("HPS_CONFIG_DIR");
+    if (config_dir_env == nullptr)
+    {
+        return "";
+    }
+
+    return std::string(config_dir_env) + "/launch.yaml";
 }
 
 bool FinalWaypointsSubNode::LoadMotionConfig()
@@ -125,13 +90,7 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
     try
     {
         const YAML::Node motion = config["motion"];
-        motion_config_.publish_rate_hz = motion["publish_rate_hz"].as<double>();
-        motion_config_.linear_speed_mps = motion["linear_speed_mps"].as<double>();
-        motion_config_.angular_speed_radps = motion["angular_speed_radps"].as<double>();
-        motion_config_.waypoint_position_tolerance_m =
-            motion["waypoint_position_tolerance_m"].as<double>();
-        motion_config_.waypoint_yaw_tolerance_rad =
-            motion["waypoint_yaw_tolerance_rad"].as<double>();
+        motion_config_.move_interval_s = motion["move_interval_s"].as<double>();
     }
     catch (const std::exception& e)
     {
@@ -139,41 +98,161 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
         return false;
     }
 
-    if (motion_config_.publish_rate_hz <= 0.0)
+    if (motion_config_.move_interval_s <= 0.0)
     {
-        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate_hz=%.3f, fallback to 20.0 Hz.",
-            motion_config_.publish_rate_hz);
-        motion_config_.publish_rate_hz = 20.0;
-    }
-    if (motion_config_.linear_speed_mps <= 0.0)
-    {
-        RCLCPP_WARN(this->get_logger(), "Invalid linear_speed_mps=%.3f, fallback to 1.0 m/s.",
-            motion_config_.linear_speed_mps);
-        motion_config_.linear_speed_mps = 1.0;
-    }
-    if (motion_config_.angular_speed_radps <= 0.0)
-    {
-        RCLCPP_WARN(this->get_logger(), "Invalid angular_speed_radps=%.3f, fallback to 1.5 rad/s.",
-            motion_config_.angular_speed_radps);
-        motion_config_.angular_speed_radps = 1.5;
-    }
-    if (motion_config_.waypoint_position_tolerance_m < 0.0)
-    {
-        RCLCPP_WARN(this->get_logger(),
-            "Invalid waypoint_position_tolerance_m=%.3f, fallback to 0.05 m.",
-            motion_config_.waypoint_position_tolerance_m);
-        motion_config_.waypoint_position_tolerance_m = 0.05;
-    }
-    if (motion_config_.waypoint_yaw_tolerance_rad < 0.0)
-    {
-        RCLCPP_WARN(this->get_logger(),
-            "Invalid waypoint_yaw_tolerance_rad=%.3f, fallback to 0.03 rad.",
-            motion_config_.waypoint_yaw_tolerance_rad);
-        motion_config_.waypoint_yaw_tolerance_rad = 0.03;
+        RCLCPP_WARN(this->get_logger(), "Invalid move_interval_s=%.3f, fallback to 0.5 s.",
+            motion_config_.move_interval_s);
+        motion_config_.move_interval_s = 0.5;
     }
 
     RCLCPP_INFO(this->get_logger(), "Loaded motion config from %s", config_path.c_str());
     return true;
+}
+
+bool FinalWaypointsSubNode::LoadWorldToMapTransform()
+{
+    const std::string launch_config_path = GetLaunchConfigPath();
+    if (launch_config_path.empty())
+    {
+        RCLCPP_ERROR(this->get_logger(), "HPS_CONFIG_DIR is not set, cannot read launch.yaml.");
+        return false;
+    }
+
+    YAML::Node launch_config;
+    try
+    {
+        launch_config = YAML::LoadFile(launch_config_path);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(this->get_logger(), "Failed to load %s: %s", launch_config_path.c_str(), e.what());
+        return false;
+    }
+
+    if (!launch_config["track"] || !launch_config["track"]["start_pose"])
+    {
+        RCLCPP_ERROR(this->get_logger(), "%s missing key: track.start_pose", launch_config_path.c_str());
+        return false;
+    }
+
+    try
+    {
+        const YAML::Node start_pose = launch_config["track"]["start_pose"];
+        const double x = start_pose["x"].as<double>();
+        const double y = start_pose["y"].as<double>();
+        const double z = start_pose["z"].as<double>();
+        const double roll = start_pose["roll"].as<double>();
+        const double pitch = start_pose["pitch"].as<double>();
+        const double yaw = start_pose["yaw"].as<double>();
+
+        tf2::Quaternion q;
+        q.setRPY(roll, pitch, yaw);
+        t_world_map_ = tf2::Transform(q, tf2::Vector3(x, y, z));
+        has_world_to_map_transform_ = true;
+
+        RCLCPP_INFO(this->get_logger(),
+            "Loaded track.start_pose from %s: x=%.3f, y=%.3f, z=%.3f, roll=%.3f, pitch=%.3f, yaw=%.3f.",
+            launch_config_path.c_str(), x, y, z, roll, pitch, yaw);
+        return true;
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(this->get_logger(), "Failed to parse track.start_pose from %s: %s",
+            launch_config_path.c_str(), e.what());
+        return false;
+    }
+}
+
+void FinalWaypointsSubNode::ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,
+    double& x_map, double& y_map, double& yaw_map) const
+{
+    tf2::Quaternion q_world(
+        world_pose.orientation.x,
+        world_pose.orientation.y,
+        world_pose.orientation.z,
+        world_pose.orientation.w);
+    tf2::Transform t_world_vehicle(
+        q_world,
+        tf2::Vector3(world_pose.position.x, world_pose.position.y, world_pose.position.z));
+    const tf2::Transform t_map_vehicle = t_world_map_.inverse() * t_world_vehicle;
+
+    x_map = t_map_vehicle.getOrigin().x();
+    y_map = t_map_vehicle.getOrigin().y();
+
+    double roll_map = 0.0;
+    double pitch_map = 0.0;
+    tf2::Matrix3x3(t_map_vehicle.getRotation()).getRPY(roll_map, pitch_map, yaw_map);
+    (void)roll_map;
+    (void)pitch_map;
+}
+
+geometry_msgs::msg::Pose FinalWaypointsSubNode::ConvertMapPoseToWorldPose(
+    double x_map, double y_map, double yaw_map) const
+{
+    tf2::Quaternion q_map;
+    q_map.setRPY(0.0, 0.0, yaw_map);
+    const tf2::Transform t_map_target(q_map, tf2::Vector3(x_map, y_map, 0.0));
+    const tf2::Transform t_world_target = t_world_map_ * t_map_target;
+
+    geometry_msgs::msg::Pose world_pose;
+    world_pose.position.x = t_world_target.getOrigin().x();
+    world_pose.position.y = t_world_target.getOrigin().y();
+    world_pose.position.z = t_world_target.getOrigin().z();
+
+    const tf2::Quaternion& q_world = t_world_target.getRotation();
+    world_pose.orientation.x = q_world.x();
+    world_pose.orientation.y = q_world.y();
+    world_pose.orientation.z = q_world.z();
+    world_pose.orientation.w = q_world.w();
+    return world_pose;
+}
+
+double FinalWaypointsSubNode::ResolveWaypointYawInMap(std::size_t waypoint_index, double fallback_yaw_map) const
+{
+    if (target_waypoints_.size() <= 1 || waypoint_index >= target_waypoints_.size())
+    {
+        return fallback_yaw_map;
+    }
+
+    double dx = 0.0;
+    double dy = 0.0;
+    if (waypoint_index + 1 < target_waypoints_.size())
+    {
+        dx = target_waypoints_[waypoint_index + 1].x - target_waypoints_[waypoint_index].x;
+        dy = target_waypoints_[waypoint_index + 1].y - target_waypoints_[waypoint_index].y;
+    }
+    else
+    {
+        dx = target_waypoints_[waypoint_index].x - target_waypoints_[waypoint_index - 1].x;
+        dy = target_waypoints_[waypoint_index].y - target_waypoints_[waypoint_index - 1].y;
+    }
+
+    if (std::hypot(dx, dy) <= 1e-9)
+    {
+        return fallback_yaw_map;
+    }
+
+    return std::atan2(dy, dx);
+}
+
+std::size_t FinalWaypointsSubNode::FindNearestWaypointIndex(double x_map, double y_map) const
+{
+    std::size_t nearest_index = 0;
+    double min_distance_sq = std::numeric_limits<double>::max();
+
+    for (std::size_t i = 0; i < target_waypoints_.size(); ++i)
+    {
+        const double dx = target_waypoints_[i].x - x_map;
+        const double dy = target_waypoints_[i].y - y_map;
+        const double distance_sq = dx * dx + dy * dy;
+        if (distance_sq < min_distance_sq)
+        {
+            min_distance_sq = distance_sq;
+            nearest_index = i;
+        }
+    }
+
+    return nearest_index;
 }
 
 void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::SharedPtr msg)
@@ -181,42 +260,41 @@ void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
     if (msg->waypoints.empty())
     {
         StopTrajectory();
-        RCLCPP_WARN(this->get_logger(), "Received empty /final_waypoints, stop incremental motion.");
+        RCLCPP_WARN(this->get_logger(), "Received empty /final_waypoints, stop waypoint jumping.");
         return;
     }
 
     std::vector<WaypointTarget> new_targets;
     new_targets.reserve(msg->waypoints.size());
 
-    // /final_waypoints 为项目内约定格式：
-    // position.x/y 是平面坐标，orientation.z 记录航向角（rad），position.z 不是车辆高度。
+    // /final_waypoints 的点位定义在起始位姿建立的 map 坐标系下。
+    // 这里只取平面位置；朝向改为在跟踪时由相邻点方向动态计算。
     for (const auto& waypoint : msg->waypoints)
     {
         WaypointTarget target;
         target.x = waypoint.pose.pose.position.x;
         target.y = waypoint.pose.pose.position.y;
-        target.yaw = NormalizeAngle(waypoint.pose.pose.orientation.z);
         new_targets.push_back(target);
     }
 
-    geometry_msgs::msg::Pose start_pose;
-    bool has_start_pose = false;
+    geometry_msgs::msg::Pose reference_pose;
+    bool has_reference_pose = false;
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         target_waypoints_ = std::move(new_targets);
-        current_waypoint_index_ = 0;
+        next_waypoint_index_ = 0;
         has_active_trajectory_ = false;
         waiting_for_start_pose_ = false;
 
         if (has_latest_sim_pose_)
         {
-            start_pose = latest_sim_pose_;
-            has_start_pose = true;
+            reference_pose = latest_sim_pose_;
+            has_reference_pose = true;
         }
         else if (has_current_motion_pose_)
         {
-            start_pose = current_motion_pose_;
-            has_start_pose = true;
+            reference_pose = current_motion_pose_;
+            has_reference_pose = true;
         }
         else
         {
@@ -226,14 +304,24 @@ void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
 
     RCLCPP_INFO(this->get_logger(), "Received /final_waypoints with %zu points.", msg->waypoints.size());
 
-    if (!has_start_pose)
+    if (!has_world_to_map_transform_)
     {
-        RCLCPP_WARN(this->get_logger(),
-            "No /sim/odom pose available yet, wait for odom before starting incremental motion.");
+        RCLCPP_ERROR(this->get_logger(), "world<-map transform is unavailable, ignore /final_waypoints.");
         return;
     }
 
-    StartTrajectoryFromPose(start_pose);
+    if (!has_reference_pose)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "No current world pose is available yet, wait for /sim/odom before selecting the nearest waypoint.");
+        return;
+    }
+
+    geometry_msgs::msg::Pose pose_to_publish;
+    if (StartTrajectoryFromPose(reference_pose, pose_to_publish))
+    {
+        PublishPose(pose_to_publish);
+    }
 }
 
 void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
@@ -251,32 +339,51 @@ void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr m
         return;
     }
 
-    if (StartTrajectoryFromPose(msg->pose.pose))
+    geometry_msgs::msg::Pose pose_to_publish;
+    if (StartTrajectoryFromPose(msg->pose.pose, pose_to_publish))
     {
-        RCLCPP_INFO(this->get_logger(), "Start incremental motion after receiving the first /sim/odom pose.");
+        PublishPose(pose_to_publish);
+        RCLCPP_INFO(this->get_logger(), "Selected the nearest waypoint after receiving /sim/odom.");
     }
 }
 
-bool FinalWaypointsSubNode::StartTrajectoryFromPose(const geometry_msgs::msg::Pose& start_pose)
+bool FinalWaypointsSubNode::StartTrajectoryFromPose(
+    const geometry_msgs::msg::Pose& start_pose, geometry_msgs::msg::Pose& pose_to_publish)
 {
+    if (!has_world_to_map_transform_)
+    {
+        return false;
+    }
+
     std::lock_guard<std::mutex> lock(state_mutex_);
     if (target_waypoints_.empty())
     {
         return false;
     }
 
-    current_motion_pose_ = start_pose;
+    double x_map = 0.0;
+    double y_map = 0.0;
+    double yaw_map = 0.0;
+    ConvertWorldPoseToMapPose(start_pose, x_map, y_map, yaw_map);
+
+    const std::size_t nearest_waypoint_index = FindNearestWaypointIndex(x_map, y_map);
+    const double nearest_waypoint_yaw_map = ResolveWaypointYawInMap(nearest_waypoint_index, yaw_map);
+
+    pose_to_publish = ConvertMapPoseToWorldPose(
+        target_waypoints_[nearest_waypoint_index].x,
+        target_waypoints_[nearest_waypoint_index].y,
+        nearest_waypoint_yaw_map);
+
+    current_motion_pose_ = pose_to_publish;
     has_current_motion_pose_ = true;
-    current_waypoint_index_ = 0;
+    last_commanded_yaw_map_ = nearest_waypoint_yaw_map;
     waiting_for_start_pose_ = false;
-    has_active_trajectory_ = true;
+    next_waypoint_index_ = nearest_waypoint_index + 1;
+    has_active_trajectory_ = next_waypoint_index_ < target_waypoints_.size();
 
-    double start_yaw = 0.0;
-    ExtractRPY(start_pose.orientation, fixed_roll_, fixed_pitch_, start_yaw);
-    fixed_z_ = start_pose.position.z;
-
-    current_motion_pose_.position.z = fixed_z_;
-    current_motion_pose_.orientation = BuildQuaternion(fixed_roll_, fixed_pitch_, NormalizeAngle(start_yaw));
+    RCLCPP_INFO(this->get_logger(),
+        "Nearest waypoint index=%zu selected from current map pose (x=%.3f, y=%.3f).",
+        nearest_waypoint_index, x_map, y_map);
     return true;
 }
 
@@ -284,7 +391,7 @@ void FinalWaypointsSubNode::StopTrajectory()
 {
     std::lock_guard<std::mutex> lock(state_mutex_);
     target_waypoints_.clear();
-    current_waypoint_index_ = 0;
+    next_waypoint_index_ = 0;
     has_active_trajectory_ = false;
     waiting_for_start_pose_ = false;
 }
@@ -295,95 +402,27 @@ void FinalWaypointsSubNode::OnMotionTimer()
     bool should_publish = false;
     bool trajectory_completed = false;
 
-    const double dt = 1.0 / motion_config_.publish_rate_hz;
-    const double max_linear_step = motion_config_.linear_speed_mps * dt;
-    const double max_yaw_step = motion_config_.angular_speed_radps * dt;
-
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
-        if (!has_active_trajectory_ || current_waypoint_index_ >= target_waypoints_.size())
+        if (!has_active_trajectory_ || next_waypoint_index_ >= target_waypoints_.size())
         {
             return;
         }
 
-        while (current_waypoint_index_ < target_waypoints_.size())
-        {
-            const WaypointTarget& target = target_waypoints_[current_waypoint_index_];
+        const std::size_t waypoint_index = next_waypoint_index_;
+        const double waypoint_yaw_map = ResolveWaypointYawInMap(waypoint_index, last_commanded_yaw_map_);
 
-            const double dx = target.x - current_motion_pose_.position.x;
-            const double dy = target.y - current_motion_pose_.position.y;
-            const double distance = std::hypot(dx, dy);
-
-            const double current_yaw = ExtractYaw(current_motion_pose_.orientation);
-            const double yaw_error = NormalizeAngle(target.yaw - current_yaw);
-
-            const bool position_reached =
-                distance <= motion_config_.waypoint_position_tolerance_m;
-            const bool yaw_reached =
-                std::abs(yaw_error) <= motion_config_.waypoint_yaw_tolerance_rad;
-
-            if (position_reached && yaw_reached)
-            {
-                current_motion_pose_.position.x = target.x;
-                current_motion_pose_.position.y = target.y;
-                current_motion_pose_.position.z = fixed_z_;
-                current_motion_pose_.orientation = BuildQuaternion(fixed_roll_, fixed_pitch_, target.yaw);
-                pose_to_publish = current_motion_pose_;
-                should_publish = true;
-
-                ++current_waypoint_index_;
-                if (current_waypoint_index_ >= target_waypoints_.size())
-                {
-                    has_active_trajectory_ = false;
-                    trajectory_completed = true;
-                    break;
-                }
-                continue;
-            }
-
-            double next_x = current_motion_pose_.position.x;
-            double next_y = current_motion_pose_.position.y;
-            if (distance > 1e-9)
-            {
-                const double linear_step = std::min(max_linear_step, distance);
-                next_x += dx / distance * linear_step;
-                next_y += dy / distance * linear_step;
-                if (distance <= max_linear_step)
-                {
-                    next_x = target.x;
-                    next_y = target.y;
-                }
-            }
-            else
-            {
-                next_x = target.x;
-                next_y = target.y;
-            }
-
-            double next_yaw = current_yaw;
-            if (std::abs(yaw_error) > 1e-9)
-            {
-                const double yaw_step = std::min(max_yaw_step, std::abs(yaw_error));
-                next_yaw = NormalizeAngle(current_yaw + std::copysign(yaw_step, yaw_error));
-                if (std::abs(yaw_error) <= max_yaw_step)
-                {
-                    next_yaw = target.yaw;
-                }
-            }
-            else
-            {
-                next_yaw = target.yaw;
-            }
-
-            current_motion_pose_.position.x = next_x;
-            current_motion_pose_.position.y = next_y;
-            current_motion_pose_.position.z = fixed_z_;
-            current_motion_pose_.orientation = BuildQuaternion(fixed_roll_, fixed_pitch_, next_yaw);
-
-            pose_to_publish = current_motion_pose_;
-            should_publish = true;
-            break;
-        }
+        pose_to_publish = ConvertMapPoseToWorldPose(
+            target_waypoints_[waypoint_index].x,
+            target_waypoints_[waypoint_index].y,
+            waypoint_yaw_map);
+        current_motion_pose_ = pose_to_publish;
+        has_current_motion_pose_ = true;
+        last_commanded_yaw_map_ = waypoint_yaw_map;
+        ++next_waypoint_index_;
+        has_active_trajectory_ = next_waypoint_index_ < target_waypoints_.size();
+        trajectory_completed = !has_active_trajectory_;
+        should_publish = true;
     }
 
     if (should_publish)
@@ -393,7 +432,7 @@ void FinalWaypointsSubNode::OnMotionTimer()
 
     if (trajectory_completed)
     {
-        RCLCPP_INFO(this->get_logger(), "Completed incremental motion through all /final_waypoints.");
+        RCLCPP_INFO(this->get_logger(), "Completed sequential waypoint jumping through all /final_waypoints.");
     }
 }
 
