@@ -306,6 +306,8 @@ void LidarOutputPubNode::UpdateIncrementalMap(const std::string& cone_name, int 
     IncrementalCone cone;
     cone.cone_name = cone_name;
     cone.label = label;
+    cone.unique_value = next_unique_value_;
+    next_unique_value_ += 1.0;
     cone.position_map = position_map;
     cone.orientation_map = orientation_map;
     incremental_cones_.push_back(cone);
@@ -364,7 +366,7 @@ void LidarOutputPubNode::PublishLidarOutput()
         bbox.dimensions.y = 0.2;
         bbox.dimensions.z = 0.5;
         bbox.label = cone.label;
-        bbox.value = cone.score;
+        bbox.value = cone.unique_value;
         msg.global_bounding_box_array.boxes.push_back(bbox);
     }
 

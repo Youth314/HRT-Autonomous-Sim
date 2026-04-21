@@ -47,7 +47,8 @@ private:
         // 以赛道真值中的 name 作为“首次入图”去重键。
         std::string cone_name;
         int label = 100;
-        double score = 1.0;
+        // 该目标在 /lidar_output 中的唯一 value 编号（首次入图分配，后续保持不变）。
+        double unique_value = 0.0;
         // 保存在 map 坐标系下，发布时直接写入 global_bounding_box_array。
         tf2::Vector3 position_map = tf2::Vector3(0.0, 0.0, 0.0);
         tf2::Quaternion orientation_map = tf2::Quaternion(0.0, 0.0, 0.0, 1.0);
@@ -74,6 +75,7 @@ private:
     std::vector<ConeInfo> cones_;
     LidarConfig lidar_config_;
     std::vector<IncrementalCone> incremental_cones_;
+    double next_unique_value_ = 1.0;
     rclcpp::TimerBase::SharedPtr publish_timer_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sim_odom_sub_;
     rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr tf_static_sub_;
