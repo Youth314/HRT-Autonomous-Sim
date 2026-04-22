@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-# Form implementation generated from reading ui file '/home/youth/HRT/Simulation/HPS_ws/src/hps_rqt/hps_rqt_launch/resource/hps_launch.ui'
+# Form implementation generated from reading ui file '/home/youth/HRT/Simulation/HPS_ws/src/hps/hps_rqt/hps_rqt_launch/resource/hps_launch.ui'
 #
 # Created by: PyQt5 UI code generator 5.15.6
 #
@@ -23,6 +23,9 @@ class Ui_HRTPerceptionSimLaunch(object):
         self.frame.setObjectName("frame")
         self.OtherVerticalLayout = QtWidgets.QVBoxLayout(self.frame)
         self.OtherVerticalLayout.setObjectName("OtherVerticalLayout")
+        self.FinalWaypointsSubNodeCheckBox = QtWidgets.QCheckBox(self.frame)
+        self.FinalWaypointsSubNodeCheckBox.setObjectName("FinalWaypointsSubNodeCheckBox")
+        self.OtherVerticalLayout.addWidget(self.FinalWaypointsSubNodeCheckBox)
         self.FoxgloveBridgeCheckBox = QtWidgets.QCheckBox(self.frame)
         self.FoxgloveBridgeCheckBox.setObjectName("FoxgloveBridgeCheckBox")
         self.OtherVerticalLayout.addWidget(self.FoxgloveBridgeCheckBox)
@@ -163,6 +166,7 @@ class Ui_HRTPerceptionSimLaunch(object):
     def retranslateUi(self, HRTPerceptionSimLaunch):
         _translate = QtCore.QCoreApplication.translate
         HRTPerceptionSimLaunch.setWindowTitle(_translate("HRTPerceptionSimLaunch", "HPS Launch"))
+        self.FinalWaypointsSubNodeCheckBox.setText(_translate("HRTPerceptionSimLaunch", "FinalWayPointsSubNode"))
         self.FoxgloveBridgeCheckBox.setText(_translate("HRTPerceptionSimLaunch", "启动 foxglove_bridge"))
         self.StartSimButton.setText(_translate("HRTPerceptionSimLaunch", "启动仿真"))
         self.ROS2TopicNameLabel.setText(_translate("HRTPerceptionSimLaunch", "名称"))

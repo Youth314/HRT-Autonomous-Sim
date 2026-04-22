@@ -1,5 +1,6 @@
 gazebo_log: false
 foxglove_bridge: false
+final_waypoints_sub_node: false
 terminal_log_output: false
 control_snapshot: false
 track:

@@ -50,6 +50,7 @@ class HpsRqtLaunchPlugin(Plugin):
         # 其他设置
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
+        self._ui.FinalWaypointsSubNodeCheckBox.toggled.connect(self.on_FinalWaypointsSubNodeCheckBox_toggled)
         # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
@@ -125,6 +126,10 @@ class HpsRqtLaunchPlugin(Plugin):
         foxglove_bridge = start_config.get('foxglove_bridge', False)
         self._ui.FoxgloveBridgeCheckBox.setChecked(foxglove_bridge)
 
+        # ============= 加载 Final Waypoints Sub Node 设置 =============
+        final_waypoints_sub_node = start_config.get('final_waypoints_sub_node', False)
+        self._ui.FinalWaypointsSubNodeCheckBox.setChecked(final_waypoints_sub_node)
+
         # ============= 加载话题设置 =============
         ros_topics = start_config.get('ros_topics', {})
         self._ui.SenseConeBBoxCheckBox.setChecked(ros_topics.get('/sense_cone_bbox', False).get('enabled', False))
@@ -151,6 +156,7 @@ class HpsRqtLaunchPlugin(Plugin):
             'gazebo_log': self._ui.GazeboLogCheckBox.isChecked(),
             'terminal_log_output': self._ui.TerminalLogOutputCheckBox.isChecked(),
             'foxglove_bridge': self._ui.FoxgloveBridgeCheckBox.isChecked(),
+            'final_waypoints_sub_node': self._ui.FinalWaypointsSubNodeCheckBox.isChecked(),
             'track': {
                 'name': track_name,
                 'start_pose': {
@@ -356,6 +362,11 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_FoxgloveBridgeCheckBox_toggled(self, checked):
         """处理 Foxglove Bridge 复选框切换事件的回调函数"""
         self.current_config['foxglove_bridge'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_FinalWaypointsSubNodeCheckBox_toggled(self, checked):
+        """处理 Final Waypoints Sub Node 复选框切换事件的回调函数"""
+        self.current_config['final_waypoints_sub_node'] = checked
         self.save_config_to_yaml(self.hps_core_config_path)
 
     def on_SenseConeBBoxCheckBox_toggled(self, checked):

@@ -180,6 +180,17 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
+    # final_waypoints_sub_node
+    if bool(get_config_value('final_waypoints_sub_node', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='final_waypoints_sub_node',
+                name='final_waypoints_sub_node',
+                output='screen'
+            )
+        )
+
     return actions
 
 
@@ -211,15 +222,6 @@ def generate_launch_description():
         output='screen'
     )
     ld.add_action(command_sub_node)
-
-    # final_waypoints_sub_node
-    final_waypoints_sub_node = Node(
-        package='hps_core',
-        executable='final_waypoints_sub_node',
-        name='final_waypoints_sub_node',
-        output='screen'
-    )
-    ld.add_action(final_waypoints_sub_node)
 
     # final_waypoints_pub_node
     final_waypoints_pub_node = Node(

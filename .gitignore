@@ -5,6 +5,7 @@
 !src/hps/
 !src/hps/**
 !src/tools/**
+src/hps/**/__pycache__/
 
 !README-DEV.md
-!README-USE.md
+!README.md
