@@ -17,10 +17,13 @@
 
 ### 🐢 ROS2 软件包：
 
-使用 vcs 导入 ROS 2 软件包，如果没有，请先安装 vcs 工具：
-```bash
-sudo apt install python3-vcstool
-```
+* ins_msgs
+* lidar_msgs
+* autoware_msgs
+* jsk_recognition
+  * jsk_footstep_msgs
+  * jsk_recognition_msgs
+  * jsk_rviz_plugins_w
 
 ### 📚 其他第三方库：
 
@@ -69,19 +72,13 @@ colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 source scripts/setup.sh
 ```
 
-然后使用脚本运行：
+然后使用命令运行：
 ```bash
-scripts/start.sh
+hps
 ```
 
-或者直接使用 ros2 launch 命令：
-```bash
-ros2 launch hps_bringup launch_hps.launch.py
-```
-
-### ⚙️ launch 参数说明
-
-* `use_gui`：是否使用可视化界面进行配置，默认为 `True`。
+这条命令的参数：
+* `--gui`：是否使用可视化界面进行配置，默认为 `True`。
   
   * 说明：可以手动修改 `configs/launch.yaml` 中的参数来控制仿真行为，或者通过 rqt 界面进行修改（use_gui:=true）。当 use_gui 设置为 false 时，仿真将直接读取配置文件并启动。
 
