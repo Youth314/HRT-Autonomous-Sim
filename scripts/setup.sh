@@ -30,32 +30,86 @@ echo "[HPS] Log directory: $HPS_LOG_DIR"
 # source ROS 2 环境
 source "${HPS_WS_PATH}/install/setup.bash"
 
-# 定义自定义命令
-hps() {
-    local use_gui="true"
+# 打印命令帮助
+_hps_usage() {
+    echo "Usage:"
+    echo "  hps run"
+    echo "  hps run true"
+    echo "  hps run false"
+    echo "  hps run --gui true"
+    echo "  hps run --gui false"
+    echo "  hps build"
+    echo "  hps clean"
+    echo
+    echo "Compatibility:"
+    echo "  hps"
+    echo "  hps true"
+    echo "  hps false"
+    echo "  hps --gui true"
+    echo "  hps --gui false"
+}
 
-    # 支持：
-    # hps
-    # hps true
-    # hps false
-    # hps --gui true
-    # hps --gui false
+# 启动仿真
+_hps_run() {
+    local use_gui="true"
 
     if [ $# -eq 1 ]; then
         use_gui="$1"
     elif [ $# -eq 2 ] && [ "$1" = "--gui" ]; then
         use_gui="$2"
     elif [ $# -ne 0 ]; then
-        echo "Usage:"
-        echo "  hps"
-        echo "  hps true"
-        echo "  hps false"
-        echo "  hps --gui true"
-        echo "  hps --gui false"
+        _hps_usage
         return 1
     fi
 
     ros2 launch hps_bringup launch_hps.launch.py use_gui:=$use_gui
+}
+
+# 构建工作空间
+_hps_build() {
+    (
+        cd "${HPS_WS_PATH}" || exit 1
+        bash "${SCRIPT_DIR}/build.sh" "$@"
+    )
+}
+
+# 清理 HPS 相关构建产物
+_hps_clean() {
+    bash "${SCRIPT_DIR}/clean_build.sh" "$@"
+}
+
+# 定义自定义命令
+hps() {
+    if [ $# -eq 0 ]; then
+        _hps_run
+        return $?
+    fi
+
+    case "$1" in
+        run)
+            shift
+            _hps_run "$@"
+            ;;
+        build)
+            shift
+            _hps_build "$@"
+            ;;
+        clean)
+            shift
+            _hps_clean "$@"
+            ;;
+        help|-h|--help)
+            _hps_usage
+            ;;
+        true|false|--gui)
+            _hps_run "$@"
+            ;;
+        *)
+            echo "[HPS] unknown command: $1"
+            _hps_usage
+            return 1
+            ;;
+    esac
 }
 
 echo "[HPS] command loaded: hps"

@@ -55,6 +55,11 @@ sudo apt-get install ignition-fortress
 
 ## 🛠️ 构建
 
+首先需要 source setup 文件（需要先给予脚本执行权限，下同）：
+```bash
+source scripts/setup.sh
+```
+
 使用脚本构建（需要先给予脚本执行权限）：
 ```bash
 scripts/build.sh
@@ -62,25 +67,33 @@ scripts/build.sh
 
 使用命令行构建：
 ```bash
-colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+hps build
+```
+
+清理构建产物：
+```bash
+hps clean
 ```
 
 ## 🚀 运行
-
-首先需要 source setup 文件来设置环境（需要先给予脚本执行权限，下同）：
-```bash
-source scripts/setup.sh
-```
 
 然后使用命令运行：
 ```bash
 hps
 ```
 
-这条命令的参数：
+或
+
+```bash
+hps run
+```
+
+关于命令 `hps` ：
 * `--gui`：是否使用可视化界面进行配置，默认为 `True`。
   
   * 说明：可以手动修改 `configs/launch.yaml` 中的参数来控制仿真行为，或者通过 rqt 界面进行修改（use_gui:=true）。当 use_gui 设置为 false 时，仿真将直接读取配置文件并启动。
+
+可以使用 `hps help` 查看详细说明。
 
 ### 🌐 环境变量说明（不建议更改）
 

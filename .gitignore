@@ -1,10 +1,12 @@
 *
 
+!scripts/
 !scripts/**
 !src/
 !src/hps/
 !src/hps/**
 !src/tools/**
+
 src/hps/**/__pycache__/
 
 !README-DEV.md
