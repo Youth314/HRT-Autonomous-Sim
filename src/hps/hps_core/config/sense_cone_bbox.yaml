@@ -11,3 +11,7 @@ lidar:
   range_min: 0.0
   range_max: 20.0
   fov_deg: 120.0
+
+publish:
+  # /sense_cone_bbox 的 header.stamp 来源：system=当前系统时间，lidar=最近一次 /sim/lidar/points 时间戳
+  timestamp_source: system

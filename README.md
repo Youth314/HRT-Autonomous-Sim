@@ -103,5 +103,3 @@ hps run
 | `HPS_CONFIG_DIR` | HPS 配置文件路径，默认为 `${HPS_WS_PATH}/.config` |
 | `XDG_CONFIG_HOME` | XDG 配置目录，默认为 `${HPS_CONFIG_DIR}/xdg_config_home`，用于隔离 rqt 等配置 |
 | `HPS_LOG_DIR` | HPS 日志文件目录，默认为 `${HPS_WS_PATH}/.sim_log` |
-
-rm ~/.config/ros.org/rqt_gui.ini

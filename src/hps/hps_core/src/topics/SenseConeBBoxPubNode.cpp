@@ -31,6 +31,25 @@ std::string NormalizePublishMode(const std::string& publish_mode_raw)
     return "";
 }
 
+std::string NormalizeTimestampSource(const std::string& timestamp_source_raw)
+{
+    std::string source = timestamp_source_raw;
+    for (char& ch : source)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+
+    if (source == "system" || source == "system_time" || source == "wall" || source == "wall_time")
+    {
+        return "System";
+    }
+    if (source == "lidar" || source == "lidar_time" || source == "sensor")
+    {
+        return "Lidar";
+    }
+    return "";
+}
+
 } // namespace
 
 SenseConeBBoxPubNode::SenseConeBBoxPubNode()
@@ -44,7 +63,7 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     // 发布器初始化
     sense_cone_bbox_pub_ = this->create_publisher<vision_msgs::msg::Detection3DArray>("/sense_cone_bbox", 10);
 
-    // 订阅仿真激光雷达点云，仅用于对齐 /sense_cone_bbox 时间戳语义
+    // 订阅仿真激光雷达点云，仅在时间戳来源配置为 lidar 时用于对齐 /sense_cone_bbox 时间戳语义
     lidar_points_sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
         "/sim/lidar/points", 10,
         std::bind(&SenseConeBBoxPubNode::OnLidarPoints, this, std::placeholders::_1));
@@ -60,9 +79,9 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         "/sim/odom", 10,
         std::bind(&SenseConeBBoxPubNode::OnSimOdom, this, std::placeholders::_1));
 
-    if (!LoadLidarConfig())
+    if (!LoadNodeConfig())
     {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load lidar config.");
+        RCLCPP_ERROR(this->get_logger(), "Failed to load sense_cone_bbox config.");
     }
 
     if (!LoadTrackCones())
@@ -89,8 +108,9 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         publish_mode_ = "Timer";
     }
 
-    RCLCPP_INFO(this->get_logger(), "Using publish_mode=%s, publish_rate=%d Hz.",
-        publish_mode_.c_str(), publish_rate_hz_);
+    RCLCPP_INFO(this->get_logger(),
+        "Using publish_mode=%s, publish_rate=%d Hz, timestamp_source=%s.",
+        publish_mode_.c_str(), publish_rate_hz_, timestamp_source_.c_str());
 
     // 定时器初始化
     publish_timer_ = this->create_wall_timer(
@@ -99,20 +119,20 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     );
 }
 
-bool SenseConeBBoxPubNode::LoadLidarConfig()
+bool SenseConeBBoxPubNode::LoadNodeConfig()
 {
     const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string lidar_config_path = package_share + "/config/sense_cone_bbox.yaml";
+    const std::string config_path = package_share + "/config/sense_cone_bbox.yaml";
 
     YAML::Node config;
     try
     {
-        config = YAML::LoadFile(lidar_config_path);
+        config = YAML::LoadFile(config_path);
     }
     catch (const std::exception& e)
     {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load lidar config: %s, err: %s",
-            lidar_config_path.c_str(), e.what());
+        RCLCPP_ERROR(this->get_logger(), "Failed to load sense_cone_bbox config: %s, err: %s",
+            config_path.c_str(), e.what());
         return false;
     }
 
@@ -138,6 +158,18 @@ bool SenseConeBBoxPubNode::LoadLidarConfig()
     lidar_config_.range_min = lidar["range_min"].as<double>();
     lidar_config_.range_max = lidar["range_max"].as<double>();
     lidar_config_.fov_deg = lidar["fov_deg"].as<double>();
+
+    const std::string timestamp_source_raw = config["publish"] && config["publish"]["timestamp_source"]
+        ? config["publish"]["timestamp_source"].as<std::string>()
+        : "system";
+    timestamp_source_ = NormalizeTimestampSource(timestamp_source_raw);
+    if (timestamp_source_.empty())
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid publish.timestamp_source=%s in %s, fallback to System.",
+            timestamp_source_raw.c_str(), config_path.c_str());
+        timestamp_source_ = "System";
+    }
 
     return true;
 }
@@ -312,7 +344,13 @@ std::string SenseConeBBoxPubNode::ResolveClassIdFromColor(const std::string& con
 
 void SenseConeBBoxPubNode::PublishSenseConeBBox()
 {
-    if (!has_lidar_stamp_ || !has_world_to_map_tf_ || !has_world_to_vehicle_pose_)
+    const bool use_lidar_timestamp = (timestamp_source_ == "Lidar");
+    if (!has_world_to_map_tf_ || !has_world_to_vehicle_pose_)
+    {
+        return;
+    }
+
+    if (use_lidar_timestamp && !has_lidar_stamp_)
     {
         return;
     }
@@ -327,7 +365,14 @@ void SenseConeBBoxPubNode::PublishSenseConeBBox()
     const tf2::Transform t_map_lidar = t_map_vehicle * t_vehicle_lidar;
 
     vision_msgs::msg::Detection3DArray cone_detection_arr;
-    cone_detection_arr.header.stamp = latest_lidar_stamp_;
+    if (use_lidar_timestamp)
+    {
+        cone_detection_arr.header.stamp = latest_lidar_stamp_;
+    }
+    else
+    {
+        cone_detection_arr.header.stamp = rclcpp::Clock(RCL_SYSTEM_TIME).now();
+    }
     cone_detection_arr.header.frame_id = "map";
 
     int detection_id = 0;

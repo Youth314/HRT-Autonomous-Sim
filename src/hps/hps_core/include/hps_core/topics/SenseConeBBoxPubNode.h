@@ -44,9 +44,9 @@ private:
 
     // 从 HPS_CONFIG_DIR/launch.yaml 读取赛道名，并加载安装目录中的 tracks/<track>.json
     bool LoadTrackCones();
-    // 从 hps_core/config/sense_cone_bbox.yaml 加载激光雷达安装位姿与可见范围
-    bool LoadLidarConfig();
-    // 缓存激光雷达时间戳，用于 /sense_cone_bbox 的消息时间
+    // 从 hps_core/config/sense_cone_bbox.yaml 加载激光雷达与发布时间戳配置
+    bool LoadNodeConfig();
+    // 缓存激光雷达时间戳，仅在时间戳来源配置为 lidar 时用于 /sense_cone_bbox 的消息时间
     void OnLidarPoints(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
     // 订阅 /tf_static，提取 world->map 变换
     void OnTfStatic(const tf2_msgs::msg::TFMessage::SharedPtr msg);
@@ -58,6 +58,7 @@ private:
 
     int publish_rate_hz_ = 10; // 发布 /sense_cone_bbox 的频率
     std::string publish_mode_ = "Timer"; // 发布模式（当前仅支持 Timer）
+    std::string timestamp_source_ = "System"; // 发布时间戳来源（System/Lidar）
 
     void PublishSenseConeBBox();
 
