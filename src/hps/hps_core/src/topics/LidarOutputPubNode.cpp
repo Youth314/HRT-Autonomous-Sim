@@ -78,6 +78,10 @@ LidarOutputPubNode::LidarOutputPubNode() : Node("lidar_output_pub_node")
         "/tf_static", tf_static_qos,
         std::bind(&LidarOutputPubNode::OnTfStatic, this, std::placeholders::_1));
 
+    racecar_event_sub_ = this->create_subscription<std_msgs::msg::String>(
+        "/core/racecar_event", 10,
+        std::bind(&LidarOutputPubNode::OnRacecarEvent, this, std::placeholders::_1));
+
     publish_timer_ = this->create_wall_timer(
         std::chrono::milliseconds(1000 / lidar_output_pub_rate_),
         std::bind(&LidarOutputPubNode::PublishLidarOutput, this));
@@ -195,6 +199,10 @@ bool LidarOutputPubNode::LoadLidarConfig()
     lidar_config_.range_min = lidar["range_min"].as<double>();
     lidar_config_.range_max = lidar["range_max"].as<double>();
     lidar_config_.fov_deg = lidar["fov_deg"].as<double>();
+
+    range_min_sq_ = lidar_config_.range_min * lidar_config_.range_min;
+    range_max_sq_ = lidar_config_.range_max * lidar_config_.range_max;
+    tan_half_fov_ = std::tan(lidar_config_.fov_deg * 0.5 * M_PI / 180.0);
     return true;
 }
 
@@ -210,11 +218,14 @@ void LidarOutputPubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
         msg->pose.pose.position.y,
         msg->pose.pose.position.z);
 
-    t_world_vehicle_ = tf2::Transform(q, t);
-    has_world_to_vehicle_pose_ = true;
-    // /lidar_output 的 header.stamp 约定直接对齐 /sim/odom 时间戳。
-    latest_odom_stamp_ = msg->header.stamp;
-    has_odom_stamp_ = true;
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        t_world_vehicle_ = tf2::Transform(q, t);
+        has_world_to_vehicle_pose_ = true;
+        // /lidar_output 的 header.stamp 约定直接对齐 /sim/odom 时间戳。
+        latest_odom_stamp_ = msg->header.stamp;
+        has_odom_stamp_ = true;
+    }
 }
 
 void LidarOutputPubNode::OnTfStatic(const tf2_msgs::msg::TFMessage::SharedPtr msg)
@@ -232,32 +243,55 @@ void LidarOutputPubNode::OnTfStatic(const tf2_msgs::msg::TFMessage::SharedPtr ms
                 tf.transform.translation.x,
                 tf.transform.translation.y,
                 tf.transform.translation.z);
-            t_world_map_ = tf2::Transform(q, t);
-            has_world_to_map_tf_ = true;
+            {
+                std::lock_guard<std::mutex> lock(state_mutex_);
+                t_world_map_ = tf2::Transform(q, t);
+                has_world_to_map_tf_ = true;
+            }
             return;
         }
     }
 }
 
-bool LidarOutputPubNode::IsConeVisibleInLidar(const tf2::Vector3& cone_in_map, const tf2::Transform& t_map_lidar) const
+void LidarOutputPubNode::OnRacecarEvent(const std_msgs::msg::String::SharedPtr msg)
 {
-    const tf2::Vector3 cone_in_lidar = t_map_lidar.inverse() * cone_in_map;
-    const double range = std::sqrt(
-        cone_in_lidar.x() * cone_in_lidar.x() +
-        cone_in_lidar.y() * cone_in_lidar.y() +
-        cone_in_lidar.z() * cone_in_lidar.z());
+    if (msg->data != "RESET")
+    {
+        return;
+    }
 
-    if (range < lidar_config_.range_min || range > lidar_config_.range_max)
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        // RESET 后清空增量建图结果，并等待新的里程计时间戳驱动发布。
+        incremental_cones_.clear();
+        incremental_cone_names_.clear();
+        next_unique_value_ = 1.0;
+        has_world_to_vehicle_pose_ = false;
+        has_odom_stamp_ = false;
+        t_world_vehicle_.setIdentity();
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Received RESET from /core/racecar_event, incremental map has been reset.");
+}
+
+bool LidarOutputPubNode::IsConeVisibleInLidar(const tf2::Vector3& cone_in_map, const tf2::Transform& t_lidar_map) const
+{
+    const tf2::Vector3 cone_in_lidar = t_lidar_map * cone_in_map;
+    const double x = cone_in_lidar.x();
+    const double y = cone_in_lidar.y();
+    const double z = cone_in_lidar.z();
+    const double range_sq = x * x + y * y + z * z;
+
+    if (range_sq < range_min_sq_ || range_sq > range_max_sq_)
     {
         return false;
     }
-    if (cone_in_lidar.x() <= 0.0)
+    if (x <= 0.0)
     {
         return false;
     }
 
-    const double azimuth_deg = std::abs(std::atan2(cone_in_lidar.y(), cone_in_lidar.x()) * 180.0 / M_PI);
-    return azimuth_deg <= lidar_config_.fov_deg * 0.5;
+    return std::abs(y) <= x * tan_half_fov_;
 }
 
 int LidarOutputPubNode::ResolveLabelFromColor(const std::string& cone_color) const
@@ -294,13 +328,10 @@ tf2::Quaternion LidarOutputPubNode::ResolveConeOrientationInMap(double cone_yaw)
 void LidarOutputPubNode::UpdateIncrementalMap(const std::string& cone_name, int label,
     const tf2::Vector3& position_map, const tf2::Quaternion& orientation_map)
 {
-    for (const auto& cone : incremental_cones_)
+    if (!incremental_cone_names_.insert(cone_name).second)
     {
-        if (cone.cone_name == cone_name)
-        {
-            // 已入图目标不再更新，保持“仅增量新增”的建图假设。
-            return;
-        }
+        // 已入图目标不再更新，保持“仅增量新增”的建图假设。
+        return;
     }
 
     IncrementalCone cone;
@@ -315,14 +346,23 @@ void LidarOutputPubNode::UpdateIncrementalMap(const std::string& cone_name, int 
 
 void LidarOutputPubNode::PublishLidarOutput()
 {
-    if (!has_world_to_map_tf_ || !has_world_to_vehicle_pose_ || !has_odom_stamp_)
+    tf2::Transform t_world_map;
+    tf2::Transform t_world_vehicle;
+    rclcpp::Time odom_stamp;
     {
-        return;
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (!has_world_to_map_tf_ || !has_world_to_vehicle_pose_ || !has_odom_stamp_)
+        {
+            return;
+        }
+        t_world_map = t_world_map_;
+        t_world_vehicle = t_world_vehicle_;
+        odom_stamp = latest_odom_stamp_;
     }
 
     // 坐标链路：world->map 与 world->vehicle 组合得到 map->vehicle。
-    const tf2::Transform t_map_world = t_world_map_.inverse();
-    const tf2::Transform t_map_vehicle = t_map_world * t_world_vehicle_;
+    const tf2::Transform t_map_world = t_world_map.inverse();
+    const tf2::Transform t_map_vehicle = t_map_world * t_world_vehicle;
 
     tf2::Quaternion q_vehicle_lidar;
     q_vehicle_lidar.setRPY(0.0, 0.0, lidar_config_.mount_yaw);
@@ -330,12 +370,13 @@ void LidarOutputPubNode::PublishLidarOutput()
         tf2::Vector3(lidar_config_.mount_x, lidar_config_.mount_y, lidar_config_.mount_z));
     // 再叠加 vehicle->lidar 外参，得到 map->lidar，用于视野筛选。
     const tf2::Transform t_map_lidar = t_map_vehicle * t_vehicle_lidar;
+    const tf2::Transform t_lidar_map = t_map_lidar.inverse();
 
     for (const auto& cone : cones_)
     {
         const tf2::Vector3 p_world(cone.x, cone.y, cone.z);
         const tf2::Vector3 p_map = t_map_world * p_world;
-        if (!IsConeVisibleInLidar(p_map, t_map_lidar))
+        if (!IsConeVisibleInLidar(p_map, t_lidar_map))
         {
             continue;
         }
@@ -348,8 +389,9 @@ void LidarOutputPubNode::PublishLidarOutput()
 
     lidar_msgs::msg::LidarOutput msg;
     msg.header.frame_id = "map";
-    msg.header.stamp = latest_odom_stamp_;
+    msg.header.stamp = odom_stamp;
     msg.global_bounding_box_array.header = msg.header;
+    msg.global_bounding_box_array.boxes.reserve(incremental_cones_.size());
 
     for (const auto& cone : incremental_cones_)
     {
