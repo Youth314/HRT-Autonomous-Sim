@@ -7,6 +7,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 
+#include <autoware_msgs/msg/command.hpp>
 #include <autoware_msgs/msg/lane.hpp>
 #include <geometry_msgs/msg/pose.hpp>
 #include <nav_msgs/msg/odometry.hpp>
@@ -22,9 +23,17 @@ public:
     ~FinalWaypointsSubNode() override = default;
 
 private:
+    enum class TrackingMode
+    {
+        SetPose,
+        Command
+    };
+
     struct MotionConfig
     {
+        TrackingMode tracking_mode = TrackingMode::SetPose;
         double move_interval_s = 0.5;
+        double command_min_target_distance_m = 1.0;
     };
 
     struct WaypointTarget
@@ -43,6 +52,10 @@ private:
     geometry_msgs::msg::Pose ConvertMapPoseToWorldPose(double x_map, double y_map, double yaw_map) const;
     double ResolveWaypointYawInMap(std::size_t waypoint_index, double fallback_yaw_map) const;
     std::size_t FindNearestWaypointIndex(double x_map, double y_map) const;
+    bool FindNearestWaypointIndexWithMinDistance(double x_map, double y_map,
+        double min_distance, std::size_t& nearest_index, double& nearest_distance) const;
+    std::string TrackingModeToString(TrackingMode mode) const;
+    TrackingMode ParseTrackingMode(const std::string& tracking_mode_raw) const;
 
     rclcpp::Subscription<autoware_msgs::msg::Lane>::SharedPtr final_waypoints_sub_;
     void OnFinalWaypoints(const autoware_msgs::msg::Lane::SharedPtr msg);
@@ -51,12 +64,16 @@ private:
     void OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
 
     rclcpp::Publisher<geometry_msgs::msg::Pose>::SharedPtr pose_pub_;
+    rclcpp::Publisher<autoware_msgs::msg::Command>::SharedPtr command_pub_;
     rclcpp::TimerBase::SharedPtr motion_timer_;
     void OnMotionTimer();
+    void OnSetPoseTimer();
+    void OnCommandTimer();
 
     bool StartTrajectoryFromPose(const geometry_msgs::msg::Pose& start_pose, geometry_msgs::msg::Pose& pose_to_publish);
     void StopTrajectory();
     void PublishPose(const geometry_msgs::msg::Pose &pose);
+    void PublishCommand(const autoware_msgs::msg::Command &command);
 
     MotionConfig motion_config_;
     tf2::Transform t_world_map_;

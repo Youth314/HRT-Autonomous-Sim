@@ -3,6 +3,8 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -13,6 +15,36 @@
 
 namespace hps
 {
+namespace
+{
+
+constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
+constexpr double kTwoPi = 2.0 * 3.14159265358979323846;
+constexpr double kMaxCommandSpeed = 10.0;
+
+double NormalizeAngle(double angle)
+{
+    while (angle > 3.14159265358979323846)
+    {
+        angle -= kTwoPi;
+    }
+    while (angle < -3.14159265358979323846)
+    {
+        angle += kTwoPi;
+    }
+    return angle;
+}
+
+std::string ToLower(std::string text)
+{
+    for (char& ch : text)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return text;
+}
+
+} // namespace
 
 FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node")
 {
@@ -43,12 +75,17 @@ FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node"
     // 发布 /core/set_pose，Gazebo 插件会将车辆加载到该位姿。
     pose_pub_ = this->create_publisher<geometry_msgs::msg::Pose>("/core/set_pose", 10);
 
+    // Command 模式下发布给 CommandSubNode，再由其转换到 /algo/cmd。
+    command_pub_ = this->create_publisher<autoware_msgs::msg::Command>("/command", 10);
+
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(motion_config_.move_interval_s));
     motion_timer_ = this->create_wall_timer(period, std::bind(&FinalWaypointsSubNode::OnMotionTimer, this));
 
     RCLCPP_INFO(this->get_logger(),
-        "Using move_interval=%.2f s for sequential waypoint jumping.", motion_config_.move_interval_s);
+        "Using tracking_mode=%s, move_interval=%.2f s.",
+        TrackingModeToString(motion_config_.tracking_mode).c_str(),
+        motion_config_.move_interval_s);
 }
 
 std::string FinalWaypointsSubNode::GetMotionConfigPath() const
@@ -90,7 +127,10 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
     try
     {
         const YAML::Node motion = config["motion"];
+        motion_config_.tracking_mode = ParseTrackingMode(motion["tracking_mode"].as<std::string>());
         motion_config_.move_interval_s = motion["move_interval_s"].as<double>();
+        motion_config_.command_min_target_distance_m =
+            motion["command_min_target_distance_m"].as<double>();
     }
     catch (const std::exception& e)
     {
@@ -104,9 +144,47 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
             motion_config_.move_interval_s);
         motion_config_.move_interval_s = 0.5;
     }
+    if (motion_config_.command_min_target_distance_m < 0.0)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid command_min_target_distance_m=%.3f, fallback to 1.0 m.",
+            motion_config_.command_min_target_distance_m);
+        motion_config_.command_min_target_distance_m = 1.0;
+    }
 
     RCLCPP_INFO(this->get_logger(), "Loaded motion config from %s", config_path.c_str());
     return true;
+}
+
+std::string FinalWaypointsSubNode::TrackingModeToString(TrackingMode mode) const
+{
+    switch (mode)
+    {
+        case TrackingMode::SetPose:
+            return "set_pose";
+        case TrackingMode::Command:
+            return "command";
+        default:
+            return "set_pose";
+    }
+}
+
+FinalWaypointsSubNode::TrackingMode FinalWaypointsSubNode::ParseTrackingMode(
+    const std::string& tracking_mode_raw) const
+{
+    const std::string mode = ToLower(tracking_mode_raw);
+    if (mode == "set_pose" || mode == "setpose")
+    {
+        return TrackingMode::SetPose;
+    }
+    if (mode == "command")
+    {
+        return TrackingMode::Command;
+    }
+
+    RCLCPP_WARN(this->get_logger(), "Invalid tracking_mode=%s, fallback to set_pose.",
+        tracking_mode_raw.c_str());
+    return TrackingMode::SetPose;
 }
 
 bool FinalWaypointsSubNode::LoadWorldToMapTransform()
@@ -255,6 +333,40 @@ std::size_t FinalWaypointsSubNode::FindNearestWaypointIndex(double x_map, double
     return nearest_index;
 }
 
+bool FinalWaypointsSubNode::FindNearestWaypointIndexWithMinDistance(double x_map, double y_map,
+    double min_distance, std::size_t& nearest_index, double& nearest_distance) const
+{
+    bool found = false;
+    double min_distance_sq = std::numeric_limits<double>::max();
+    const double min_allowed_distance_sq = min_distance * min_distance;
+
+    for (std::size_t i = 0; i < target_waypoints_.size(); ++i)
+    {
+        const double dx = target_waypoints_[i].x - x_map;
+        const double dy = target_waypoints_[i].y - y_map;
+        const double distance_sq = dx * dx + dy * dy;
+        if (distance_sq < min_allowed_distance_sq)
+        {
+            continue;
+        }
+        if (distance_sq < min_distance_sq)
+        {
+            min_distance_sq = distance_sq;
+            nearest_index = i;
+            found = true;
+        }
+    }
+
+    if (!found)
+    {
+        nearest_distance = 0.0;
+        return false;
+    }
+
+    nearest_distance = std::sqrt(min_distance_sq);
+    return true;
+}
+
 void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::SharedPtr msg)
 {
     if (msg->waypoints.empty())
@@ -317,10 +429,13 @@ void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
         return;
     }
 
-    geometry_msgs::msg::Pose pose_to_publish;
-    if (StartTrajectoryFromPose(reference_pose, pose_to_publish))
+    if (motion_config_.tracking_mode == TrackingMode::SetPose)
     {
-        PublishPose(pose_to_publish);
+        geometry_msgs::msg::Pose pose_to_publish;
+        if (StartTrajectoryFromPose(reference_pose, pose_to_publish))
+        {
+            PublishPose(pose_to_publish);
+        }
     }
 }
 
@@ -332,6 +447,10 @@ void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr m
         latest_sim_pose_ = msg->pose.pose;
         has_latest_sim_pose_ = true;
         should_start = waiting_for_start_pose_ && !target_waypoints_.empty();
+        if (motion_config_.tracking_mode == TrackingMode::Command && should_start)
+        {
+            waiting_for_start_pose_ = false;
+        }
     }
 
     if (!should_start)
@@ -339,11 +458,14 @@ void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr m
         return;
     }
 
-    geometry_msgs::msg::Pose pose_to_publish;
-    if (StartTrajectoryFromPose(msg->pose.pose, pose_to_publish))
+    if (motion_config_.tracking_mode == TrackingMode::SetPose)
     {
-        PublishPose(pose_to_publish);
-        RCLCPP_INFO(this->get_logger(), "Selected the nearest waypoint after receiving /sim/odom.");
+        geometry_msgs::msg::Pose pose_to_publish;
+        if (StartTrajectoryFromPose(msg->pose.pose, pose_to_publish))
+        {
+            PublishPose(pose_to_publish);
+            RCLCPP_INFO(this->get_logger(), "Selected the nearest waypoint after receiving /sim/odom.");
+        }
     }
 }
 
@@ -398,6 +520,17 @@ void FinalWaypointsSubNode::StopTrajectory()
 
 void FinalWaypointsSubNode::OnMotionTimer()
 {
+    if (motion_config_.tracking_mode == TrackingMode::Command)
+    {
+        OnCommandTimer();
+        return;
+    }
+
+    OnSetPoseTimer();
+}
+
+void FinalWaypointsSubNode::OnSetPoseTimer()
+{
     geometry_msgs::msg::Pose pose_to_publish;
     bool should_publish = false;
     bool trajectory_completed = false;
@@ -436,9 +569,72 @@ void FinalWaypointsSubNode::OnMotionTimer()
     }
 }
 
+void FinalWaypointsSubNode::OnCommandTimer()
+{
+    autoware_msgs::msg::Command command;
+    bool should_publish = false;
+
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (!has_world_to_map_transform_ || !has_latest_sim_pose_ || target_waypoints_.empty())
+        {
+            return;
+        }
+
+        double current_x_map = 0.0;
+        double current_y_map = 0.0;
+        double current_yaw_map = 0.0;
+        ConvertWorldPoseToMapPose(latest_sim_pose_, current_x_map, current_y_map, current_yaw_map);
+
+        std::size_t nearest_waypoint_index = 0;
+        double distance = 0.0;
+        if (!FindNearestWaypointIndexWithMinDistance(
+            current_x_map,
+            current_y_map,
+            motion_config_.command_min_target_distance_m,
+            nearest_waypoint_index,
+            distance))
+        {
+            command.speed = 0.0;
+            command.angle = 0.0;
+            should_publish = true;
+        }
+        else
+        {
+            const WaypointTarget& nearest_waypoint = target_waypoints_[nearest_waypoint_index];
+            const double dx = nearest_waypoint.x - current_x_map;
+            const double dy = nearest_waypoint.y - current_y_map;
+
+            command.speed = std::min(kMaxCommandSpeed, distance);
+            if (distance > 1e-9)
+            {
+                const double target_yaw_map = std::atan2(dy, dx);
+                command.angle = NormalizeAngle(target_yaw_map - current_yaw_map) * kRadToDeg;
+            }
+            else
+            {
+                command.angle = 0.0;
+            }
+
+            // dv_state 不参与当前控制逻辑，保持消息默认值。
+            should_publish = true;
+        }
+    }
+
+    if (should_publish)
+    {
+        PublishCommand(command);
+    }
+}
+
 void FinalWaypointsSubNode::PublishPose(const geometry_msgs::msg::Pose &pose)
 {
     pose_pub_->publish(pose);
+}
+
+void FinalWaypointsSubNode::PublishCommand(const autoware_msgs::msg::Command &command)
+{
+    command_pub_->publish(command);
 }
 
 } // namespace hps
