@@ -1,0 +1,157 @@
+# Lidar Output Pub 架构说明（当前版本）
+
+## 1. 目标与范围
+
+当前 `lidar_output_pub_node` 架构目标：
+
+1. 维护并发布 `/lidar_output`（仅填 `header` 与 `global_bounding_box_array`）。
+2. 地图来源基于现有 `hps_core/tracks/*.json`。
+3. 地图处理逻辑按模块拆分，便于后续继续扩展噪声、杂桶、模式切换等功能。
+
+当前版本聚焦于：
+
+- 基于可见范围的增量建图（已实现：首次可见入图，离开视野不删除）
+- 噪声处理（接口预留，暂未实现）
+- 操作汇总（`UpdateOp` 生成并回传主节点）
+
+---
+
+## 2. 模块划分
+
+### 2.1 公共类型层（唯一信源）
+
+- 文件：`hps_core/common/MapTypes.hpp`
+- 命名空间：`hps::common`
+- 主要类型：
+  - `ConeRecord`
+  - `UpdateType`
+  - `UpdateOp`
+
+说明：所有模块都应只依赖该文件中的结构，避免重复定义。
+
+### 2.2 地图加载层
+
+- 文件：`hps_core/common/MapLoader.hpp`
+- 类：`hps::common::MapLoader`
+- 功能：
+  1. 从 `HPS_CONFIG_DIR/launch.yaml` 读取 `track.name`
+  2. 自动加载 `hps_core/tracks/<track>.json`
+  3. 将现有赛道 JSON 字段转换为 `std::vector<ConeRecord>`
+
+说明：当前已适配现有 `tracks` 格式（`name/color/size/x/y/z/roll/pitch/yaw`）。
+
+### 2.3 地图处理层
+
+- 文件：
+  - `hps_core/topics/lidar_output_pub/LidarOutputMapProcessor.h`
+  - `hps_core/topics/lidar_output_pub/LidarOutputMapProcessor.cpp`
+- 命名空间：`hps::lidar_output_pub`
+- 功能分段：
+  1. `SetMapData(...)`：接收整图
+  2. `SetConfig(...)`：接收配置
+  3. `ProcessFrame(...)`：可见裁减 -> 噪声占位 -> 增量建图 -> 生成总操作
+  4. `TakeGeneratedOps()`：回传本帧 `UpdateOp`
+  5. `ResetIncrementalMap()`：清空已入图目标，供车辆重置时重新建图
+
+说明：`Processor` 不依赖 `yaml-cpp`，配置解析由主节点负责。
+
+### 2.4 主节点编排层
+
+- 文件：
+  - `hps_core/topics/lidar_output_pub/LidarOutputPubNode.h`
+  - `hps_core/topics/lidar_output_pub/LidarOutputPubNode.cpp`
+- 类：`hps::LidarOutputPubNode`
+- 职责：
+  1. 订阅位姿与重置输入：`/sim/odom`、`/tf_static`、`/core/racecar_event`
+  2. 读取配置文件 `hps_core/config/lidar_output_pub.yaml`
+  3. 调用 `MapLoader` 加载整图，调用 `Processor` 进行每帧处理
+  4. 应用 `UpdateOp` 到内部存储并发布 `/lidar_output`
+
+---
+
+## 3. 数据流
+
+### 3.1 启动阶段
+
+1. 主节点初始化参数：`publish_rate`、`publish_mode`。
+2. 主节点调用 `MapLoader::LoadFromTrackConfig()` 装载整图。
+3. 主节点将整图通过 `SetMapData(...)` 传入 `Processor`。
+4. 主节点读取 `lidar_output_pub.yaml`，构造 `Processor::Config` 并调用 `SetConfig(...)`。
+
+### 3.2 运行阶段（每个发布周期）
+
+1. 从主节点缓存读取 `t_world_map`、`t_world_vehicle`（快照）。
+2. 锁外调用 `Processor::ProcessFrame(...)`。
+3. 获取 `TakeGeneratedOps()`。
+4. `Processor` 仅对首次可见目标生成 `Upsert`，重复可见不再更新，离开视野不生成 `Erase`。
+5. 主节点将 `UpdateOp` 合并到 `pending_ops_`，应用到 `cone_table_`。
+6. 若图有变化则重建 `cached_output_msg_`，否则只刷新时间戳。
+7. 发布 `/lidar_output`。
+
+### 3.3 重置阶段
+
+1. 主节点收到 `/core/racecar_event` 中的 `RESET`。
+2. 主节点调用 `Processor::ResetIncrementalMap()` 清空处理层已入图状态。
+3. 主节点清空 `cone_table_`、`publish_order_`、`pending_ops_` 与发布缓存。
+4. 后续收到新的位姿后，从空图重新按首次可见策略增量建图。
+
+---
+
+## 4. 主节点内部存储模型
+
+主节点内部核心结构：
+
+1. `cone_table_`：`id -> ConeRecord`，用于 O(1) 增删改。
+2. `publish_order_`：稳定输出顺序，避免哈希表无序导致帧间顺序抖动。
+3. `pending_ops_`：待应用增量操作队列。
+4. `cached_output_msg_`：缓存消息，无改动时直接复用。
+
+---
+
+## 5. 线程安全与性能策略
+
+当前策略：
+
+1. 共享状态（odom/tf/map存储）受 `state_mutex_` 保护。
+2. 计算密集步骤（`ProcessFrame`）在锁外执行，减少锁占用。
+3. 锁内仅做：
+  - 状态快照
+  - `UpdateOp` 合并
+  - 内存图更新
+  - 发布缓存更新
+
+---
+
+## 6. 配置来源
+
+### 6.1 运行配置（轨迹选择）
+
+- 来源：`HPS_CONFIG_DIR/launch.yaml`
+- 关键字段：`track.name`
+
+### 6.2 地图处理配置
+
+- 文件：`hps_core/config/lidar_output_pub.yaml`
+- 当前字段：
+  - `lidar.mount.{x,y,z,yaw}`
+  - `lidar.range_min`
+  - `lidar.range_max`
+  - `lidar.fov_deg`
+  - `noise.mode`（当前仅占位）
+
+---
+
+## 7. 当前限制
+
+1. 噪声处理接口已预留，但实际逻辑未实现。
+2. 仅输出 `global_bounding_box_array`，`local` 与 `pose` 保持默认。
+3. 当前 `MapLoader` 中的 `id` 来源于 cone 数组顺序（从 1 开始），依赖赛道文件顺序稳定。
+4. 增量建图采用“首次看到即入图”策略，重复观测不做融合或位置更新。
+
+---
+
+## 8. 后续扩展建议
+
+1. 在 `LidarOutputMapProcessor::ApplyNoiseInPlace` 中分模式实现噪声注入。
+2. 为 `UpdateOp` 增加“变更原因”或“来源阶段”字段，便于调试。
+3. 若未来出现多节点并发读写需求，可考虑将图存储抽为独立线程安全组件。

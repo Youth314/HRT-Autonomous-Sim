@@ -1,4 +1,4 @@
-#include "hps_core/topics/LidarOutputPubNode.h"
+#include "hps_core/topics/lidar_output_pub/LidarOutputPubNode.h"
 
 int main(int argc, char *argv[])
 {

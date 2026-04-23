@@ -1,4 +1,4 @@
-# sense_cone_bbox 仿真感知配置
+# sense_cone_bbox_pub 仿真感知配置
 lidar:
   # 雷达相对车辆坐标系的安装位姿（x前、y左、z上，yaw绕z）
   mount:
@@ -11,6 +11,13 @@ lidar:
   range_min: 0.0
   range_max: 20.0
   fov_deg: 120.0
+
+bbox:
+  # /sense_cone_bbox 的检测框尺寸固定由配置文件给出，不直接复用 track.json 中的 size。
+  size:
+    x: 0.2
+    y: 0.2
+    z: 0.5
 
 publish:
   # /sense_cone_bbox 的 header.stamp 来源：system=当前系统时间，lidar=最近一次 /sim/lidar/points 时间戳

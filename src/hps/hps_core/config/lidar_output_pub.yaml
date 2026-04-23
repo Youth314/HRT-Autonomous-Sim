@@ -1,14 +1,18 @@
-# /lidar_output 仿真建图输出配置
+# /lidar_output_pub 地图处理配置
 lidar:
   # 雷达相对车辆坐标系的安装位姿（x前、y左、z上，yaw绕z）
-  # 这里设置为0，表示雷达安装在车辆坐标系的原点，也就是与 /current_pose 相同的位置和朝向
   mount:
     x: 0.0
     y: 0.0
     z: 0.0
     yaw: 0.0
 
-  # 雷达可见范围
+  # 可见范围裁剪参数
   range_min: 0.0
   range_max: 20.0
   fov_deg: 120.0
+
+# 噪声模式（当前仅占位，不生效）
+noise:
+  mode: "none"
+

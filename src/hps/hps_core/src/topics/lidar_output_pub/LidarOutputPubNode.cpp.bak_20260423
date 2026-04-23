@@ -1,4 +1,4 @@
-#include "hps_core/topics/LidarOutputPubNode.h"
+#include "hps_core/topics/lidar_output_pub/LidarOutputPubNode.h"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <nlohmann/json.hpp>
@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <random>
 
 #include <jsk_recognition_msgs/msg/bounding_box.hpp>
 #include <tf2/LinearMath/Quaternion.h>
@@ -32,6 +33,20 @@ std::string NormalizePublishMode(const std::string& publish_mode_raw)
     return "";
 }
 
+std::string NormalizeColorMode(const std::string& mode_raw)
+{
+    std::string mode = mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    if (mode == "accurate" || mode == "partial_noise" || mode == "no_color")
+    {
+        return mode;
+    }
+    return "";
+}
+
 } // namespace
 
 LidarOutputPubNode::LidarOutputPubNode() : Node("lidar_output_pub_node")
@@ -39,6 +54,7 @@ LidarOutputPubNode::LidarOutputPubNode() : Node("lidar_output_pub_node")
     RCLCPP_INFO(this->get_logger(), "LidarOutputPubNode has been started.");
     t_world_map_.setIdentity();
     t_world_vehicle_.setIdentity();
+    rng_.seed(std::random_device{}());
 
     // 当前节点仅支持 Timer 模式，保留参数用于兼容 launch/rqt 配置
     this->declare_parameter<int>("publish_rate", 10);
@@ -170,7 +186,7 @@ bool LidarOutputPubNode::LoadLidarConfig()
 {
     const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
     // /lidar_output 的独立配置，避免与 /sense_cone_bbox 共用配置文件。
-    const std::string lidar_config_path = package_share + "/config/lidar_output.yaml";
+    const std::string lidar_config_path = package_share + "/config/lidar_output_pub.yaml";
 
     YAML::Node config;
     try
@@ -200,9 +216,45 @@ bool LidarOutputPubNode::LoadLidarConfig()
     lidar_config_.range_max = lidar["range_max"].as<double>();
     lidar_config_.fov_deg = lidar["fov_deg"].as<double>();
 
+    // 颜色模式配置：不配置时默认 accurate。
+    if (lidar["color"])
+    {
+        const YAML::Node color = lidar["color"];
+        if (color["mode"])
+        {
+            const std::string normalized_mode = NormalizeColorMode(color["mode"].as<std::string>());
+            if (normalized_mode.empty())
+            {
+                RCLCPP_WARN(this->get_logger(),
+                    "Invalid lidar.color.mode, fallback to accurate.");
+            }
+            else
+            {
+                color_config_.mode = normalized_mode;
+            }
+        }
+        if (color["partial_noise_prob"])
+        {
+            color_config_.partial_noise_prob = color["partial_noise_prob"].as<double>();
+        }
+        if (color["partial_noise_to_unknown_prob"])
+        {
+            color_config_.partial_noise_to_unknown_prob = color["partial_noise_to_unknown_prob"].as<double>();
+        }
+    }
+
+    // 概率参数兜底到 [0, 1]，避免配置越界导致行为异常。
+    color_config_.partial_noise_prob = std::max(0.0, std::min(1.0, color_config_.partial_noise_prob));
+    color_config_.partial_noise_to_unknown_prob = std::max(
+        0.0, std::min(1.0, color_config_.partial_noise_to_unknown_prob));
+
     range_min_sq_ = lidar_config_.range_min * lidar_config_.range_min;
     range_max_sq_ = lidar_config_.range_max * lidar_config_.range_max;
     tan_half_fov_ = std::tan(lidar_config_.fov_deg * 0.5 * M_PI / 180.0);
+
+    RCLCPP_INFO(this->get_logger(),
+        "Lidar color mode=%s, partial_noise_prob=%.3f, partial_noise_to_unknown_prob=%.3f",
+        color_config_.mode.c_str(), color_config_.partial_noise_prob, color_config_.partial_noise_to_unknown_prob);
     return true;
 }
 
@@ -318,6 +370,42 @@ int LidarOutputPubNode::ResolveLabelFromColor(const std::string& cone_color) con
     return 100;
 }
 
+int LidarOutputPubNode::ApplyColorMode(int label)
+{
+    if (color_config_.mode == "no_color")
+    {
+        return 100;
+    }
+
+    if (color_config_.mode != "partial_noise")
+    {
+        return label;
+    }
+
+    // unknown 标签不再继续扰动，避免噪声链式放大。
+    if (label == 100)
+    {
+        return 100;
+    }
+
+    if (uniform01_(rng_) >= color_config_.partial_noise_prob)
+    {
+        return label;
+    }
+
+    if (uniform01_(rng_) < color_config_.partial_noise_to_unknown_prob)
+    {
+        return 100;
+    }
+
+    // 发生颜色扰动时，在其他颜色标签中随机选一个。
+    const int alternatives[2] = {
+        label == 0 ? 1 : 0,
+        label == 2 ? 1 : 2
+    };
+    return alternatives[uniform01_(rng_) < 0.5 ? 0 : 1];
+}
+
 tf2::Quaternion LidarOutputPubNode::ResolveConeOrientationInMap(double cone_yaw) const
 {
     tf2::Quaternion q_map_cone;
@@ -382,7 +470,8 @@ void LidarOutputPubNode::PublishLidarOutput()
         }
 
         // 可见目标进入增量地图，后续发布全局累计结果。
-        const int label = ResolveLabelFromColor(cone.color);
+        // 先按真值颜色映射，再由 color_mode 决定是否注入语义噪声。
+        const int label = ApplyColorMode(ResolveLabelFromColor(cone.color));
         const tf2::Quaternion q_map_cone = t_map_world.getRotation() * ResolveConeOrientationInMap(cone.yaw);
         UpdateIncrementalMap(cone.name, label, p_map, q_map_cone);
     }

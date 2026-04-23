@@ -2,6 +2,7 @@
 
 #include <string>
 #include <mutex>
+#include <random>
 #include <unordered_set>
 #include <vector>
 
@@ -45,6 +46,16 @@ private:
         double fov_deg = 120.0;
     };
 
+    struct ColorConfig
+    {
+        // accurate / partial_noise / no_color
+        std::string mode = "accurate";
+        // partial_noise 模式下，颜色标签发生扰动的概率。
+        double partial_noise_prob = 0.1;
+        // partial_noise 模式下，在“发生扰动”时被置为 unknown(100) 的概率。
+        double partial_noise_to_unknown_prob = 0.2;
+    };
+
     struct IncrementalCone
     {
         // 以赛道真值中的 name 作为“首次入图”去重键。
@@ -64,6 +75,7 @@ private:
     void OnRacecarEvent(const std_msgs::msg::String::SharedPtr msg);
     bool IsConeVisibleInLidar(const tf2::Vector3& cone_in_map, const tf2::Transform& t_lidar_map) const;
     int ResolveLabelFromColor(const std::string& cone_color) const;
+    int ApplyColorMode(int label);
     tf2::Quaternion ResolveConeOrientationInMap(double cone_yaw) const;
     // 增量建图策略：首次看到就入图，后续重复看到不再更新（不做融合）。
     void UpdateIncrementalMap(const std::string& cone_name, int label,
@@ -79,12 +91,16 @@ private:
     tf2::Transform t_world_vehicle_;
     std::vector<ConeInfo> cones_;
     LidarConfig lidar_config_;
+    ColorConfig color_config_;
     double range_min_sq_ = 0.0;
     double range_max_sq_ = 40.0 * 40.0;
     double tan_half_fov_ = 0.0;
     std::vector<IncrementalCone> incremental_cones_;
     std::unordered_set<std::string> incremental_cone_names_;
     double next_unique_value_ = 1.0;
+    // 颜色噪声使用统一随机源，确保同一进程内行为可重复（可继续扩展 seed 配置）。
+    std::mt19937 rng_;
+    std::uniform_real_distribution<double> uniform01_{0.0, 1.0};
     rclcpp::TimerBase::SharedPtr publish_timer_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sim_odom_sub_;
     rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr tf_static_sub_;

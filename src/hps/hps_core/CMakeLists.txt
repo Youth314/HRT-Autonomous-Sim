@@ -141,7 +141,8 @@ install(TARGETS
 # sense_cone_bbox_pub_node
 add_executable(sense_cone_bbox_pub_node
   app/SenseConeBBoxPubNodeMain.cpp
-  src/topics/SenseConeBBoxPubNode.cpp
+  src/topics/sense_cone_bbox_pub/SenseConeBBoxPubNode.cpp
+  src/topics/sense_cone_bbox_pub/SenseConeBBoxMapProcessor.cpp
 )
 
 target_include_directories(sense_cone_bbox_pub_node PUBLIC
@@ -152,6 +153,7 @@ ament_target_dependencies(sense_cone_bbox_pub_node
   rclcpp
   sensor_msgs
   nav_msgs
+  geometry_msgs
   tf2_msgs
   vision_msgs
   tf2
@@ -216,7 +218,8 @@ install(TARGETS
 # lidar_output_pub_node
 add_executable(lidar_output_pub_node
   app/LidarOutputPubNodeMain.cpp
-  src/topics/LidarOutputPubNode.cpp
+  src/topics/lidar_output_pub/LidarOutputPubNode.cpp
+  src/topics/lidar_output_pub/LidarOutputMapProcessor.cpp
 )
 
 target_include_directories(lidar_output_pub_node PUBLIC
@@ -225,14 +228,16 @@ target_include_directories(lidar_output_pub_node PUBLIC
 
 ament_target_dependencies(lidar_output_pub_node
   rclcpp
+  std_msgs
   lidar_msgs
   nav_msgs
-  tf2_msgs
-  tf2
+  geometry_msgs
   jsk_recognition_msgs
-  ament_index_cpp
   nlohmann_json
+  ament_index_cpp
   yaml-cpp
+  tf2
+  tf2_msgs
 )
 
 target_link_libraries(lidar_output_pub_node
@@ -336,6 +341,12 @@ install(DIRECTORY
 # 安装赛道文件
 install(DIRECTORY
   tracks
+  DESTINATION share/${PROJECT_NAME}
+)
+
+# 安装 JSON schema 文件
+install(DIRECTORY
+  schemas
   DESTINATION share/${PROJECT_NAME}
 )
 
