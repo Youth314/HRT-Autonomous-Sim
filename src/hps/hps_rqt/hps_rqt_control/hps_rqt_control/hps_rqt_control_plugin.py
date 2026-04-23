@@ -11,10 +11,16 @@ from autoware_msgs.msg import Command
 from ament_index_python.packages import get_package_share_directory
 
 from python_qt_binding.QtWidgets import QWidget
+from python_qt_binding.QtCore import QObject, Signal, Qt
 from qt_gui.plugin import Plugin
 
 # 导入pyuic生成的UI类
 from hps_rqt_control.ui.hps_control_ui import Ui_HPSControl
+
+
+class _UiSignalBridge(QObject):
+    """用于将 ROS 回调线程中的事件安全转发到 Qt 主线程。"""
+    racecar_state_signal = Signal(str)
 
 class HpsRqtControlPlugin(Plugin):
     def __init__(self, context):
@@ -38,6 +44,11 @@ class HpsRqtControlPlugin(Plugin):
 
         # 初始化 rqt 插件
         self.init_plugin()
+        self._ui_signal_bridge = _UiSignalBridge()
+        self._ui_signal_bridge.racecar_state_signal.connect(
+            self._on_racecar_state_ui,
+            Qt.QueuedConnection,
+        )
         self._init_state_from_ui_defaults()
         # 初始化路径配置 
         self.init_config()
@@ -361,18 +372,22 @@ class HpsRqtControlPlugin(Plugin):
 
     def on_racecar_state_msg(self, msg):
         """处理 /core/racecar_state 话题消息的回调函数"""
+        self._ui_signal_bridge.racecar_state_signal.emit(msg.data)
+
+    def _on_racecar_state_ui(self, racecar_state):
+        """在 Qt 主线程更新与小车状态相关的界面。"""
         # 根据小车状态消息更新 Go 和 Reset 按钮的可用性
-        if msg.data == "READY":
+        if racecar_state == "READY":
             self._ui.GoButton.setEnabled(True)
         else:
             self._ui.GoButton.setEnabled(False)
 
-        if msg.data in ["EBS", "COMPLETED", "DRIVING"]:
+        if racecar_state in ["EBS", "COMPLETED", "DRIVING"]:
             self._ui.ResetButton.setEnabled(True)
         else:
             self._ui.ResetButton.setEnabled(False)
 
         # 控制台上显示当前小车状态
-        self._ui.CurrentRacecarState.setText(f"{msg.data}")
+        self._ui.CurrentRacecarState.setText(f"{racecar_state}")
 
     # ==========================================================
