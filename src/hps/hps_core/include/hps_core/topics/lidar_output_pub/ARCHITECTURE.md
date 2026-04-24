@@ -12,6 +12,7 @@
 
 - 基于可见范围的增量建图（已实现：首次可见入图，离开视野不删除）
 - 噪声处理（接口预留，暂未实现）
+- 颜色模式分发（已实现：`accurate` / `no_color` / `partial_noise`）
 - 操作汇总（`UpdateOp` 生成并回传主节点）
 
 ---
@@ -49,7 +50,7 @@
 - 功能分段：
   1. `SetMapData(...)`：接收整图
   2. `SetConfig(...)`：接收配置
-  3. `ProcessFrame(...)`：可见裁减 -> 噪声占位 -> 增量建图 -> 生成总操作
+  3. `ProcessFrame(...)`：可见裁减 -> 噪声占位 -> 颜色模式处理 -> 增量建图/标签更新 -> 生成总操作
   4. `TakeGeneratedOps()`：回传本帧 `UpdateOp`
   5. `ResetIncrementalMap()`：清空已入图目标，供车辆重置时重新建图
 
@@ -83,7 +84,7 @@
 1. 从主节点缓存读取 `t_world_map`、`t_world_vehicle`（快照）。
 2. 锁外调用 `Processor::ProcessFrame(...)`。
 3. 获取 `TakeGeneratedOps()`。
-4. `Processor` 仅对首次可见目标生成 `Upsert`，重复可见不再更新，离开视野不生成 `Erase`。
+4. `Processor` 对首次可见目标生成 `Upsert`；若颜色模式导致同一目标标签变化，也会再次输出 `Upsert` 更新标签。
 5. 主节点将 `UpdateOp` 合并到 `pending_ops_`，应用到 `cone_table_`。
 6. 若图有变化则重建 `cached_output_msg_`，否则只刷新时间戳。
 7. 发布 `/lidar_output`。
@@ -138,6 +139,8 @@
   - `lidar.range_max`
   - `lidar.fov_deg`
   - `noise.mode`（当前仅占位）
+  - `color.mode`
+  - `color.partial_noise.{lock_correct_distance,min_wrong_prob,max_wrong_prob,recompute_interval_frames}`
 
 ---
 
@@ -147,6 +150,7 @@
 2. 仅输出 `global_bounding_box_array`，`local` 与 `pose` 保持默认。
 3. 当前 `MapLoader` 中的 `id` 来源于 cone 数组顺序（从 1 开始），依赖赛道文件顺序稳定。
 4. 增量建图采用“首次看到即入图”策略，重复观测不做融合或位置更新。
+5. `partial_noise` 当前按“距离越远越容易出错，进入近距离后恢复正确并锁定”实现；错误颜色中 50% 为 `100`，50% 为其他颜色之一，并可通过 `recompute_interval_frames` 降低重判频率。
 
 ---
 

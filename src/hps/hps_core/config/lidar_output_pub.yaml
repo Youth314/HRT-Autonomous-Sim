@@ -16,3 +16,20 @@ lidar:
 noise:
   mode: "none"
 
+# 颜色模式
+color:
+  mode: "partial_noise"
+
+  # partial_noise 模式参数：
+  # 1) 每个桶都有距离相关的颜色错误概率
+  # 2) 错误结果中，50% 变为 unknown(100)，50% 变为其他颜色之一
+  # 3) 当桶距离车辆足够近时，颜色恢复正确并锁定，不再改变
+  partial_noise:
+    # 小于等于该距离时，颜色强制恢复正确并锁定
+    lock_correct_distance: 8.0
+    # 超过 lock_correct_distance 后的最小错误概率
+    min_wrong_prob: 0.02
+    # 接近 lidar.range_max 时的最大错误概率
+    max_wrong_prob: 0.2
+    # 对同一目标重新判定颜色错误的发布周期间隔
+    recompute_interval_frames: 10

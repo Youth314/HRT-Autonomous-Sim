@@ -211,6 +211,30 @@ bool LidarOutputPubNode::LoadProcessorConfig()
     {
         cfg.noise_mode = root["noise"]["mode"].as<std::string>();
     }
+    if (root["color"] && root["color"]["mode"])
+    {
+        cfg.color_mode = root["color"]["mode"].as<std::string>();
+    }
+    if (root["color"] && root["color"]["partial_noise"])
+    {
+        const auto partial_noise = root["color"]["partial_noise"];
+        if (partial_noise["lock_correct_distance"])
+        {
+            cfg.partial_noise.lock_correct_distance = partial_noise["lock_correct_distance"].as<double>();
+        }
+        if (partial_noise["min_wrong_prob"])
+        {
+            cfg.partial_noise.min_wrong_prob = partial_noise["min_wrong_prob"].as<double>();
+        }
+        if (partial_noise["max_wrong_prob"])
+        {
+            cfg.partial_noise.max_wrong_prob = partial_noise["max_wrong_prob"].as<double>();
+        }
+        if (partial_noise["recompute_interval_frames"])
+        {
+            cfg.partial_noise.recompute_interval_frames = partial_noise["recompute_interval_frames"].as<int>();
+        }
+    }
 
     map_processor_.SetConfig(cfg);
     return true;
