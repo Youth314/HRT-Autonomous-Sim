@@ -207,10 +207,49 @@ bool LidarOutputPubNode::LoadProcessorConfig()
     cfg.range_max = lidar["range_max"].as<double>();
     cfg.fov_deg = lidar["fov_deg"].as<double>();
 
-    if (root["noise"] && root["noise"]["mode"])
+    if (root["clutter_noise"])
     {
-        cfg.noise_mode = root["noise"]["mode"].as<std::string>();
+        const auto clutter_noise = root["clutter_noise"];
+        if (clutter_noise["mode"])
+        {
+            cfg.clutter_noise.mode = clutter_noise["mode"].as<std::string>();
+        }
+        if (clutter_noise["visible_offset"])
+        {
+            const auto visible_offset = clutter_noise["visible_offset"];
+            if (visible_offset["spawn_prob_per_visible_cone"])
+            {
+                cfg.clutter_noise.visible_offset.spawn_prob_per_visible_cone =
+                    visible_offset["spawn_prob_per_visible_cone"].as<double>();
+            }
+            if (visible_offset["ttl_frames_base"])
+            {
+                cfg.clutter_noise.visible_offset.ttl_frames_base =
+                    visible_offset["ttl_frames_base"].as<int>();
+            }
+            if (visible_offset["ttl_frames_random"])
+            {
+                cfg.clutter_noise.visible_offset.ttl_frames_random =
+                    visible_offset["ttl_frames_random"].as<int>();
+            }
+            if (visible_offset["delete_prob_after_ttl"])
+            {
+                cfg.clutter_noise.visible_offset.delete_prob_after_ttl =
+                    visible_offset["delete_prob_after_ttl"].as<double>();
+            }
+            if (visible_offset["offset_distance_min"])
+            {
+                cfg.clutter_noise.visible_offset.offset_distance_min =
+                    visible_offset["offset_distance_min"].as<double>();
+            }
+            if (visible_offset["offset_distance_max"])
+            {
+                cfg.clutter_noise.visible_offset.offset_distance_max =
+                    visible_offset["offset_distance_max"].as<double>();
+            }
+        }
     }
+
     if (root["color"] && root["color"]["mode"])
     {
         cfg.color_mode = root["color"]["mode"].as<std::string>();
@@ -230,9 +269,37 @@ bool LidarOutputPubNode::LoadProcessorConfig()
         {
             cfg.partial_noise.max_wrong_prob = partial_noise["max_wrong_prob"].as<double>();
         }
-        if (partial_noise["recompute_interval_frames"])
+        if (partial_noise["ttl_frames_base"])
         {
-            cfg.partial_noise.recompute_interval_frames = partial_noise["recompute_interval_frames"].as<int>();
+            cfg.partial_noise.ttl_frames_base = partial_noise["ttl_frames_base"].as<int>();
+        }
+        if (partial_noise["ttl_frames_random"])
+        {
+            cfg.partial_noise.ttl_frames_random = partial_noise["ttl_frames_random"].as<int>();
+        }
+    }
+    if (root["position_noise"])
+    {
+        const auto position_noise = root["position_noise"];
+        if (position_noise["mode"])
+        {
+            cfg.position_noise.mode = position_noise["mode"].as<std::string>();
+        }
+        if (position_noise["normal"] && position_noise["normal"]["stddev"])
+        {
+            const auto stddev = position_noise["normal"]["stddev"];
+            if (stddev["x"])
+            {
+                cfg.position_noise.normal.stddev_x = stddev["x"].as<double>();
+            }
+            if (stddev["y"])
+            {
+                cfg.position_noise.normal.stddev_y = stddev["y"].as<double>();
+            }
+            if (stddev["z"])
+            {
+                cfg.position_noise.normal.stddev_z = stddev["z"].as<double>();
+            }
         }
     }
 

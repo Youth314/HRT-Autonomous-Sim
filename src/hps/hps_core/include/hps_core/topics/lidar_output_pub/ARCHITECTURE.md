@@ -10,9 +10,10 @@
 
 当前版本聚焦于：
 
-- 基于可见范围的增量建图（已实现：首次可见入图，离开视野不删除）
-- 噪声处理（接口预留，暂未实现）
+- 基于可见范围的增量建图（已实现：真实桶首次可见入图，离开视野不删除；杂桶可按 TTL 删除）
+- 杂桶噪声（已实现：`none` / `visible_offset`，仅在真桶可见时处理生成与删除）
 - 颜色模式分发（已实现：`accurate` / `no_color` / `partial_noise`）
+- 位置噪声（已实现：`none` / `normal`，按 cone 固定采样并在所有其他噪声后叠加）
 - 操作汇总（`UpdateOp` 生成并回传主节点）
 
 ---
@@ -50,7 +51,8 @@
 - 功能分段：
   1. `SetMapData(...)`：接收整图
   2. `SetConfig(...)`：接收配置
-  3. `ProcessFrame(...)`：可见裁减 -> 噪声占位 -> 颜色模式处理 -> 增量建图/标签更新 -> 生成总操作
+  3. `ProcessFrame(...)`：可见裁减 -> 杂桶噪声 -> 颜色模式处理 -> 位置噪声 -> 增量建图/标签更新 -> 生成总操作
+   当前实现中，若启用 `clutter_noise.visible_offset`，会先围绕当前可见真桶生成或维护活跃杂桶，再进入颜色与位置噪声处理。
   4. `TakeGeneratedOps()`：回传本帧 `UpdateOp`
   5. `ResetIncrementalMap()`：清空已入图目标，供车辆重置时重新建图
 
@@ -84,7 +86,7 @@
 1. 从主节点缓存读取 `t_world_map`、`t_world_vehicle`（快照）。
 2. 锁外调用 `Processor::ProcessFrame(...)`。
 3. 获取 `TakeGeneratedOps()`。
-4. `Processor` 对首次可见目标生成 `Upsert`；若颜色模式导致同一目标标签变化，也会再次输出 `Upsert` 更新标签。
+4. `Processor` 对首次可见目标生成 `Upsert`；若杂桶生命周期导致 `Erase`，或颜色噪声 TTL 过期后在再次可见时发生重判，也会输出新的增量操作。
 5. 主节点将 `UpdateOp` 合并到 `pending_ops_`，应用到 `cone_table_`。
 6. 若图有变化则重建 `cached_output_msg_`，否则只刷新时间戳。
 7. 发布 `/lidar_output`。
@@ -138,24 +140,28 @@
   - `lidar.range_min`
   - `lidar.range_max`
   - `lidar.fov_deg`
-  - `noise.mode`（当前仅占位）
+  - `clutter_noise.mode`
+  - `clutter_noise.visible_offset.{spawn_prob_per_visible_cone,ttl_frames_base,ttl_frames_random,delete_prob_after_ttl,offset_distance_min,offset_distance_max}`
   - `color.mode`
-  - `color.partial_noise.{lock_correct_distance,min_wrong_prob,max_wrong_prob,recompute_interval_frames}`
+  - `color.partial_noise.{lock_correct_distance,min_wrong_prob,max_wrong_prob,ttl_frames_base,ttl_frames_random}`
+  - `position_noise.mode`
+  - `position_noise.normal.stddev.{x,y,z}`
 
 ---
 
 ## 7. 当前限制
 
-1. 噪声处理接口已预留，但实际逻辑未实现。
+1. `clutter_noise.visible_offset` 当前按“每个当前可见真桶最多维护一个活跃杂桶”实现；杂桶围绕真桶随机偏移生成，达到 TTL 后仅在真桶再次可见时按删除概率决定是否删除。
 2. 仅输出 `global_bounding_box_array`，`local` 与 `pose` 保持默认。
 3. 当前 `MapLoader` 中的 `id` 来源于 cone 数组顺序（从 1 开始），依赖赛道文件顺序稳定。
-4. 增量建图采用“首次看到即入图”策略，重复观测不做融合或位置更新。
-5. `partial_noise` 当前按“距离越远越容易出错，进入近距离后恢复正确并锁定”实现；错误颜色中 50% 为 `100`，50% 为其他颜色之一，并可通过 `recompute_interval_frames` 降低重判频率。
+4. 真实桶采用“首次看到即入图”策略，重复观测不做融合或位置更新；杂桶则可由噪声逻辑额外生成和删除。
+5. `partial_noise` 当前按“距离越远越容易出错，进入近距离后恢复正确并锁定”实现；错误颜色中 50% 为 `100`，50% 为其他颜色之一；每次错误颜色生成后会持续 `ttl_frames_base + [0, ttl_frames_random]` 个发布周期，过期后仅在再次可见时重判。
+6. `position_noise.normal` 当前按“每个 cone 首次采样一次 map 坐标系 xyz 高斯偏移，之后保持不变”实现，并在所有其他噪声处理之后叠加。
 
 ---
 
 ## 8. 后续扩展建议
 
-1. 在 `LidarOutputMapProcessor::ApplyNoiseInPlace` 中分模式实现噪声注入。
+1. 在 `clutter_noise` 中继续扩展更多杂桶生成模式，例如整视野随机撒点、固定假地图等。
 2. 为 `UpdateOp` 增加“变更原因”或“来源阶段”字段，便于调试。
 3. 若未来出现多节点并发读写需求，可考虑将图存储抽为独立线程安全组件。

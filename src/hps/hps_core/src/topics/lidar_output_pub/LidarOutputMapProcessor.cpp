@@ -12,13 +12,43 @@ namespace lidar_output_pub
 void LidarOutputMapProcessor::SetMapData(const std::vector<common::ConeRecord>& map_data_world)
 {
     map_data_world_ = map_data_world;
+
+    uint32_t max_cone_id = 0;
+    for (const auto& cone : map_data_world_)
+    {
+        max_cone_id = std::max(max_cone_id, cone.id);
+    }
+
+    first_generated_cone_id_ = max_cone_id + 1;
+    next_generated_cone_id_ = first_generated_cone_id_;
 }
 
 void LidarOutputMapProcessor::SetConfig(const Config& config)
 {
     config_ = config;
     has_config_ = true;
+    clutter_noise_mode_ = ResolveClutterNoiseMode(config_.clutter_noise.mode);
     color_mode_ = ResolveColorMode(config_.color_mode);
+    position_noise_mode_ = ResolvePositionNoiseMode(config_.position_noise.mode);
+
+    config_.clutter_noise.visible_offset.spawn_prob_per_visible_cone = std::clamp(
+        config_.clutter_noise.visible_offset.spawn_prob_per_visible_cone, 0.0, 1.0);
+    config_.clutter_noise.visible_offset.ttl_frames_base = std::max(
+        1, config_.clutter_noise.visible_offset.ttl_frames_base);
+    config_.clutter_noise.visible_offset.ttl_frames_random = std::max(
+        0, config_.clutter_noise.visible_offset.ttl_frames_random);
+    config_.clutter_noise.visible_offset.delete_prob_after_ttl = std::clamp(
+        config_.clutter_noise.visible_offset.delete_prob_after_ttl, 0.0, 1.0);
+    config_.clutter_noise.visible_offset.offset_distance_min = std::max(
+        0.0, config_.clutter_noise.visible_offset.offset_distance_min);
+    config_.clutter_noise.visible_offset.offset_distance_max = std::max(
+        0.0, config_.clutter_noise.visible_offset.offset_distance_max);
+    if (config_.clutter_noise.visible_offset.offset_distance_max <
+        config_.clutter_noise.visible_offset.offset_distance_min)
+    {
+        config_.clutter_noise.visible_offset.offset_distance_max =
+            config_.clutter_noise.visible_offset.offset_distance_min;
+    }
 
     config_.partial_noise.lock_correct_distance = std::max(0.0, config_.partial_noise.lock_correct_distance);
     config_.partial_noise.min_wrong_prob = std::clamp(config_.partial_noise.min_wrong_prob, 0.0, 1.0);
@@ -27,11 +57,31 @@ void LidarOutputMapProcessor::SetConfig(const Config& config)
     {
         config_.partial_noise.max_wrong_prob = config_.partial_noise.min_wrong_prob;
     }
-    config_.partial_noise.recompute_interval_frames = std::max(1, config_.partial_noise.recompute_interval_frames);
+    config_.partial_noise.ttl_frames_base = std::max(1, config_.partial_noise.ttl_frames_base);
+    config_.partial_noise.ttl_frames_random = std::max(0, config_.partial_noise.ttl_frames_random);
+    config_.position_noise.normal.stddev_x = std::max(0.0, config_.position_noise.normal.stddev_x);
+    config_.position_noise.normal.stddev_y = std::max(0.0, config_.position_noise.normal.stddev_y);
+    config_.position_noise.normal.stddev_z = std::max(0.0, config_.position_noise.normal.stddev_z);
 
     range_min_sq_ = config_.range_min * config_.range_min;
     range_max_sq_ = config_.range_max * config_.range_max;
     tan_half_fov_ = std::tan(config_.fov_deg * 0.5 * M_PI / 180.0);
+}
+
+LidarOutputMapProcessor::ClutterNoiseMode LidarOutputMapProcessor::ResolveClutterNoiseMode(
+    const std::string& clutter_noise_mode_raw)
+{
+    std::string mode = clutter_noise_mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+
+    if (mode == "visible_offset")
+    {
+        return ClutterNoiseMode::VisibleOffset;
+    }
+    return ClutterNoiseMode::None;
 }
 
 LidarOutputMapProcessor::ColorMode LidarOutputMapProcessor::ResolveColorMode(const std::string& color_mode_raw)
@@ -51,6 +101,22 @@ LidarOutputMapProcessor::ColorMode LidarOutputMapProcessor::ResolveColorMode(con
         return ColorMode::PartialNoise;
     }
     return ColorMode::Accurate;
+}
+
+LidarOutputMapProcessor::PositionNoiseMode LidarOutputMapProcessor::ResolvePositionNoiseMode(
+    const std::string& position_noise_mode_raw)
+{
+    std::string mode = position_noise_mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+
+    if (mode == "normal")
+    {
+        return PositionNoiseMode::Normal;
+    }
+    return PositionNoiseMode::None;
 }
 
 bool LidarOutputMapProcessor::IsVisibleInLidar(const tf2::Vector3& p_map, const tf2::Transform& t_lidar_map) const
@@ -73,11 +139,105 @@ bool LidarOutputMapProcessor::IsVisibleInLidar(const tf2::Vector3& p_map, const 
     return std::abs(y) <= x * tan_half_fov_;
 }
 
-void LidarOutputMapProcessor::ApplyNoiseInPlace(std::vector<VisibleCone>& visible_cones)
+void LidarOutputMapProcessor::ApplyNoiseInPlace(
+    std::vector<VisibleCone>& visible_cones, const tf2::Transform& t_vehicle_map)
 {
-    // 第二阶段占位：
-    // 当前按需求先不做噪声化处理，保留接口供后续按 noise_mode 扩展。
-    (void)visible_cones;
+    // 当前噪声入口先用于处理杂桶逻辑；
+    // 未来若继续扩展其他噪声模式，也统一从这里接入。
+    ApplyClutterNoiseInPlace(visible_cones, t_vehicle_map);
+}
+
+void LidarOutputMapProcessor::ApplyClutterNoiseInPlace(
+    std::vector<VisibleCone>& visible_cones, const tf2::Transform& t_vehicle_map)
+{
+    if (clutter_noise_mode_ != ClutterNoiseMode::VisibleOffset)
+    {
+        return;
+    }
+
+    const size_t true_visible_count = visible_cones.size();
+    for (size_t i = 0; i < true_visible_count; ++i)
+    {
+        const VisibleCone& visible_true_cone = visible_cones[i];
+        const uint32_t source_cone_id = visible_true_cone.cone_in_map.id;
+
+        auto active_clutter_it = active_clutter_states_.find(source_cone_id);
+        if (active_clutter_it != active_clutter_states_.end())
+        {
+            ActiveClutterState& active_clutter = active_clutter_it->second;
+
+            if (current_frame_index_ > active_clutter.expire_frame_index)
+            {
+                if (uniform01_(rng_) < config_.clutter_noise.visible_offset.delete_prob_after_ttl)
+                {
+                    const uint32_t clutter_id = active_clutter.clutter_id;
+
+                    common::UpdateOp erase_op;
+                    erase_op.type = common::UpdateType::Erase;
+                    erase_op.id = clutter_id;
+                    generated_ops_.push_back(erase_op);
+
+                    mapped_ids_.erase(clutter_id);
+                    color_locked_ids_.erase(clutter_id);
+                    active_color_noise_states_.erase(clutter_id);
+                    last_output_labels_.erase(clutter_id);
+                    position_noise_offsets_.erase(clutter_id);
+                    active_clutter_states_.erase(active_clutter_it);
+                    continue;
+                }
+
+                const uint64_t lifetime_frames = SampleClutterLifetimeFrames();
+                active_clutter.expire_frame_index = current_frame_index_ + lifetime_frames - 1;
+            }
+
+            const tf2::Vector3 clutter_pos(
+                active_clutter.clutter_cone_in_map.pose.position.x,
+                active_clutter.clutter_cone_in_map.pose.position.y,
+                active_clutter.clutter_cone_in_map.pose.position.z);
+            const tf2::Vector3 clutter_pos_vehicle = t_vehicle_map * clutter_pos;
+            visible_cones.push_back(VisibleCone{
+                active_clutter.clutter_cone_in_map,
+                clutter_pos_vehicle.length()});
+            continue;
+        }
+
+        if (uniform01_(rng_) >= config_.clutter_noise.visible_offset.spawn_prob_per_visible_cone)
+        {
+            continue;
+        }
+
+        std::uniform_real_distribution<double> angle_dist(-M_PI, M_PI);
+        std::uniform_real_distribution<double> offset_dist(
+            config_.clutter_noise.visible_offset.offset_distance_min,
+            config_.clutter_noise.visible_offset.offset_distance_max);
+
+        common::ConeRecord clutter_cone = visible_true_cone.cone_in_map;
+        clutter_cone.id = next_generated_cone_id_++;
+
+        const double offset_angle = angle_dist(rng_);
+        const double offset_distance = offset_dist(rng_);
+        clutter_cone.pose.position.x += offset_distance * std::cos(offset_angle);
+        clutter_cone.pose.position.y += offset_distance * std::sin(offset_angle);
+
+        const uint64_t lifetime_frames = SampleClutterLifetimeFrames();
+        active_clutter_states_[source_cone_id] = ActiveClutterState{
+            clutter_cone.id,
+            clutter_cone,
+            current_frame_index_ + lifetime_frames - 1};
+
+        const tf2::Vector3 clutter_pos(
+            clutter_cone.pose.position.x,
+            clutter_cone.pose.position.y,
+            clutter_cone.pose.position.z);
+        const tf2::Vector3 clutter_pos_vehicle = t_vehicle_map * clutter_pos;
+        visible_cones.push_back(VisibleCone{clutter_cone, clutter_pos_vehicle.length()});
+    }
+}
+
+uint64_t LidarOutputMapProcessor::SampleClutterLifetimeFrames()
+{
+    std::uniform_int_distribution<int> extra_frames_dist(0, config_.clutter_noise.visible_offset.ttl_frames_random);
+    return static_cast<uint64_t>(config_.clutter_noise.visible_offset.ttl_frames_base + extra_frames_dist(rng_));
 }
 
 void LidarOutputMapProcessor::ApplyColorModeInPlace(std::vector<VisibleCone>& visible_cones)
@@ -103,6 +263,37 @@ void LidarOutputMapProcessor::ApplyColorModeInPlace(std::vector<VisibleCone>& vi
                     visible.distance_to_vehicle);
             }
             return;
+    }
+}
+
+uint64_t LidarOutputMapProcessor::SamplePartialNoiseLifetimeFrames()
+{
+    std::uniform_int_distribution<int> extra_frames_dist(0, config_.partial_noise.ttl_frames_random);
+    return static_cast<uint64_t>(config_.partial_noise.ttl_frames_base + extra_frames_dist(rng_));
+}
+
+void LidarOutputMapProcessor::ApplyPositionNoiseInPlace(std::vector<VisibleCone>& visible_cones)
+{
+    if (position_noise_mode_ != PositionNoiseMode::Normal)
+    {
+        return;
+    }
+
+    for (auto& visible : visible_cones)
+    {
+        auto offset_it = position_noise_offsets_.find(visible.cone_in_map.id);
+        if (offset_it == position_noise_offsets_.end())
+        {
+            PositionNoiseOffset offset;
+            offset.x = normal01_(rng_) * config_.position_noise.normal.stddev_x;
+            offset.y = normal01_(rng_) * config_.position_noise.normal.stddev_y;
+            offset.z = normal01_(rng_) * config_.position_noise.normal.stddev_z;
+            offset_it = position_noise_offsets_.emplace(visible.cone_in_map.id, offset).first;
+        }
+
+        visible.cone_in_map.pose.position.x += offset_it->second.x;
+        visible.cone_in_map.pose.position.y += offset_it->second.y;
+        visible.cone_in_map.pose.position.z += offset_it->second.z;
     }
 }
 
@@ -153,6 +344,7 @@ int LidarOutputMapProcessor::ApplyPartialNoiseColorMode(
 {
     if (correct_label == 100)
     {
+        active_color_noise_states_.erase(cone_id);
         return 100;
     }
 
@@ -164,25 +356,20 @@ int LidarOutputMapProcessor::ApplyPartialNoiseColorMode(
     if (distance_to_vehicle <= config_.partial_noise.lock_correct_distance)
     {
         color_locked_ids_.insert(cone_id);
-        last_color_decision_frames_[cone_id] = current_frame_index_;
+        active_color_noise_states_.erase(cone_id);
         return correct_label;
     }
 
-    const auto last_decision_it = last_color_decision_frames_.find(cone_id);
-    if (last_decision_it != last_color_decision_frames_.end())
+    // TTL 生效期间保持当前错误颜色不变；
+    // 若目标暂时不可见，则本函数不会被调用，因此会自然满足“再次可见时再重判”的语义。
+    const auto active_noise_it = active_color_noise_states_.find(cone_id);
+    if (active_noise_it != active_color_noise_states_.end() &&
+        current_frame_index_ <= active_noise_it->second.expire_frame_index)
     {
-        const uint64_t frames_since_last_decision = current_frame_index_ - last_decision_it->second;
-        if (frames_since_last_decision < static_cast<uint64_t>(config_.partial_noise.recompute_interval_frames))
-        {
-            const auto last_label_it = last_output_labels_.find(cone_id);
-            if (last_label_it != last_output_labels_.end())
-            {
-                return last_label_it->second;
-            }
-        }
+        return active_noise_it->second.noisy_label;
     }
 
-    last_color_decision_frames_[cone_id] = current_frame_index_;
+    active_color_noise_states_.erase(cone_id);
 
     if (uniform01_(rng_) >= ResolveDistanceBasedWrongProb(distance_to_vehicle))
     {
@@ -193,9 +380,20 @@ int LidarOutputMapProcessor::ApplyPartialNoiseColorMode(
     // 50% 置为 unknown(100)，50% 置为其他颜色之一。
     if (uniform01_(rng_) < 0.5)
     {
-        return 100;
+        const uint64_t lifetime_frames = SamplePartialNoiseLifetimeFrames();
+        const int noisy_label = 100;
+        active_color_noise_states_[cone_id] = ColorNoiseState{
+            noisy_label,
+            current_frame_index_ + lifetime_frames - 1};
+        return noisy_label;
     }
-    return ResolveWrongColorLabel(correct_label);
+
+    const uint64_t lifetime_frames = SamplePartialNoiseLifetimeFrames();
+    const int noisy_label = ResolveWrongColorLabel(correct_label);
+    active_color_noise_states_[cone_id] = ColorNoiseState{
+        noisy_label,
+        current_frame_index_ + lifetime_frames - 1};
+    return noisy_label;
 }
 
 void LidarOutputMapProcessor::ProcessFrame(const tf2::Transform& t_world_map, const tf2::Transform& t_world_vehicle)
@@ -255,13 +453,16 @@ void LidarOutputMapProcessor::ProcessFrame(const tf2::Transform& t_world_map, co
         visible_cones.push_back(VisibleCone{cone_map, p_vehicle.length()});
     }
 
-    // 第二部分：对可见裁减结果做噪声处理（当前占位）。
-    ApplyNoiseInPlace(visible_cones);
+    // 第二部分：先对当前可见真桶处理杂桶噪声。
+    ApplyNoiseInPlace(visible_cones, t_vehicle_map);
 
     // 第三部分：按颜色模式处理标签。
     ApplyColorModeInPlace(visible_cones);
 
-    // 第四部分：汇总“总修改操作”。
+    // 第四部分：在所有其他噪声处理之后，再叠加最终的位置噪声。
+    ApplyPositionNoiseInPlace(visible_cones);
+
+    // 第五部分：汇总“总修改操作”。
     // 增量建图策略：首次看到就入图，后续重复看到不再更新。
     for (const auto& visible : visible_cones)
     {
@@ -296,11 +497,14 @@ std::vector<common::UpdateOp> LidarOutputMapProcessor::TakeGeneratedOps()
 void LidarOutputMapProcessor::ResetIncrementalMap()
 {
     mapped_ids_.clear();
+    active_clutter_states_.clear();
     color_locked_ids_.clear();
+    active_color_noise_states_.clear();
     last_output_labels_.clear();
-    last_color_decision_frames_.clear();
+    position_noise_offsets_.clear();
     generated_ops_.clear();
     current_frame_index_ = 0;
+    next_generated_cone_id_ = first_generated_cone_id_;
 }
 
 } // namespace lidar_output_pub
