@@ -34,6 +34,8 @@ private:
         TrackingMode tracking_mode = TrackingMode::SetPose;
         double move_interval_s = 0.5;
         double command_min_target_distance_m = 1.0;
+        double command_min_speed_mps = 0.0;
+        double command_max_speed_mps = 10.0;
     };
 
     struct WaypointTarget

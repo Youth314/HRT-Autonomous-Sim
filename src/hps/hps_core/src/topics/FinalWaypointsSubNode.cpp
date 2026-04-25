@@ -20,7 +20,6 @@ namespace
 
 constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
 constexpr double kTwoPi = 2.0 * 3.14159265358979323846;
-constexpr double kMaxCommandSpeed = 10.0;
 
 double NormalizeAngle(double angle)
 {
@@ -131,6 +130,16 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
         motion_config_.move_interval_s = motion["move_interval_s"].as<double>();
         motion_config_.command_min_target_distance_m =
             motion["command_min_target_distance_m"].as<double>();
+        if (motion["command_min_speed_mps"])
+        {
+            motion_config_.command_min_speed_mps =
+                motion["command_min_speed_mps"].as<double>();
+        }
+        if (motion["command_max_speed_mps"])
+        {
+            motion_config_.command_max_speed_mps =
+                motion["command_max_speed_mps"].as<double>();
+        }
     }
     catch (const std::exception& e)
     {
@@ -150,6 +159,28 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
             "Invalid command_min_target_distance_m=%.3f, fallback to 1.0 m.",
             motion_config_.command_min_target_distance_m);
         motion_config_.command_min_target_distance_m = 1.0;
+    }
+    if (motion_config_.command_min_speed_mps < 0.0)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid command_min_speed_mps=%.3f, fallback to 0.0 m/s.",
+            motion_config_.command_min_speed_mps);
+        motion_config_.command_min_speed_mps = 0.0;
+    }
+    if (motion_config_.command_max_speed_mps < 0.0)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid command_max_speed_mps=%.3f, fallback to 10.0 m/s.",
+            motion_config_.command_max_speed_mps);
+        motion_config_.command_max_speed_mps = 10.0;
+    }
+    if (motion_config_.command_min_speed_mps > motion_config_.command_max_speed_mps)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "command_min_speed_mps=%.3f is greater than command_max_speed_mps=%.3f, clamp min speed to max speed.",
+            motion_config_.command_min_speed_mps,
+            motion_config_.command_max_speed_mps);
+        motion_config_.command_min_speed_mps = motion_config_.command_max_speed_mps;
     }
 
     RCLCPP_INFO(this->get_logger(), "Loaded motion config from %s", config_path.c_str());
@@ -605,7 +636,10 @@ void FinalWaypointsSubNode::OnCommandTimer()
             const double dx = nearest_waypoint.x - current_x_map;
             const double dy = nearest_waypoint.y - current_y_map;
 
-            command.speed = std::min(kMaxCommandSpeed, distance);
+            command.speed = std::clamp(
+                distance,
+                motion_config_.command_min_speed_mps,
+                motion_config_.command_max_speed_mps);
             if (distance > 1e-9)
             {
                 const double target_yaw_map = std::atan2(dy, dx);
