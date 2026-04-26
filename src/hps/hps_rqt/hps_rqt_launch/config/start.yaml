@@ -22,3 +22,5 @@ ros_topics:
     enabled: false
     pub_mode: "Timer"
     pub_rate: 10
+  /core/global_map:
+    enabled: false

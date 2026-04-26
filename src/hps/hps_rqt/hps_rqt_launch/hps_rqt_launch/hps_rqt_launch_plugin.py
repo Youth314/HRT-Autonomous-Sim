@@ -51,6 +51,7 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
         self._ui.FinalWaypointsSubNodeCheckBox.toggled.connect(self.on_FinalWaypointsSubNodeCheckBox_toggled)
+        self._ui.GlobalMapPubCheckBox.toggled.connect(self.on_GlobalMapPubCheckBox_toggled)
         # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
@@ -145,6 +146,8 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.LidarOutputPubModeComboBox.setCurrentText(ros_topics.get('/lidar_output', {}).get('pub_mode', 'Timer'))
         self._ui.LidarOutputPubRateSpinBox.setValue(ros_topics.get('/lidar_output', {}).get('pub_rate', 10))
 
+        self._ui.GlobalMapPubCheckBox.setChecked(ros_topics.get('/core/global_map', False).get('enabled', False))
+
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
         track_config = self.get_selected_track_config()
@@ -189,6 +192,9 @@ class HpsRqtLaunchPlugin(Plugin):
                     'pub_mode': self._ui.LidarOutputPubModeComboBox.currentText(),
                     'pub_rate': self._ui.LidarOutputPubRateSpinBox.value()
                 },
+                '/core/global_map': {
+                    'enabled': self._ui.GlobalMapPubCheckBox.isChecked(),
+                }
             }
         }
         
@@ -433,4 +439,8 @@ class HpsRqtLaunchPlugin(Plugin):
         self.current_config['ros_topics']['/lidar_output']['pub_mode'] = mode
         self.save_config_to_yaml(self.hps_core_config_path)
 
+    def on_GlobalMapPubCheckBox_toggled(self, checked):
+        """处理 /core/global_map 话题开关切换事件的回调函数"""
+        self.current_config['ros_topics']['/core/global_map']['enabled'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
     # ==========================================================
