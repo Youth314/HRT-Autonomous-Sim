@@ -1,0 +1,19 @@
+{
+  "appTitle": "HPS Track Editor",
+  "inputDir": "src/hps/hps_core/tracks",
+  "outputDir": "src/hps/hps_core/tracks",
+  "schemaPath": "src/hps/hps_core/schemas/track.schema.json",
+  "defaultTrackId": "example",
+  "trackOptions": [
+    {
+      "id": "example",
+      "label": "example",
+      "relativePath": "/project-data/tracks/example.json",
+      "description": "内置示例赛道"
+    }
+  ],
+  "notes": [
+    "浏览器无法直接按本地路径枚举目录；下拉列表来自项目适配配置。",
+    "输出目录仅作为导出提示，实际保存通过浏览器下载完成。"
+  ]
+}

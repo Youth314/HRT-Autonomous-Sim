@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hps.local/schemas/hps_core/track.schema.json",
+  "title": "HPS Core Track",
+  "description": "Schema for hps_core track JSON files.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["track_name", "start_pose", "cones"],
+  "properties": {
+    "track_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Track identifier, usually matching the JSON file name without extension."
+    },
+    "start_pose": {
+      "$ref": "#/$defs/pose"
+    },
+    "cones": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/cone"
+      }
+    },
+    "mid_points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/point3d"
+      },
+      "description": "Optional centerline points used by tracks that provide a reference path."
+    }
+  },
+  "$defs": {
+    "number": {
+      "type": "number"
+    },
+    "point3d": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "$ref": "#/$defs/number" },
+        "y": { "$ref": "#/$defs/number" },
+        "z": { "$ref": "#/$defs/number" }
+      }
+    },
+    "pose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z", "roll", "pitch", "yaw"],
+      "properties": {
+        "x": { "$ref": "#/$defs/number" },
+        "y": { "$ref": "#/$defs/number" },
+        "z": { "$ref": "#/$defs/number" },
+        "roll": { "$ref": "#/$defs/number" },
+        "pitch": { "$ref": "#/$defs/number" },
+        "yaw": { "$ref": "#/$defs/number" }
+      }
+    },
+    "cone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "color", "size", "x", "y", "z", "roll", "pitch", "yaw"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "color": { "type": "string", "enum": ["blue", "red", "yellow"] },
+        "size": { "type": "string", "enum": ["big", "small"] },
+        "x": { "$ref": "#/$defs/number" },
+        "y": { "$ref": "#/$defs/number" },
+        "z": { "$ref": "#/$defs/number" },
+        "roll": { "$ref": "#/$defs/number" },
+        "pitch": { "$ref": "#/$defs/number" },
+        "yaw": { "$ref": "#/$defs/number" }
+      }
+    }
+  }
+}

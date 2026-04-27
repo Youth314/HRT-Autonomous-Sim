@@ -5,9 +5,25 @@
 !src/
 !src/hps/
 !src/hps/**
+!src/tools/
 !src/tools/**
 
-src/hps/**/__pycache__/
+!tools/
+!tools/**
+
+# Python caches / bytecode in re-included trees
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# Frontend / TypeScript build artifacts
+tools/track-editor/node_modules/
+tools/track-editor/dist/
+tools/track-editor/tsconfig.tsbuildinfo
+
+# Generated project adapter outputs for track-editor
+tools/track-editor/public/project-config.json
+tools/track-editor/public/project-data/
 
 !README-DEV.md
 !README.md
