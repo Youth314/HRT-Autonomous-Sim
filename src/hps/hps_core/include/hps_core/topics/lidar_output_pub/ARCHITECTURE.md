@@ -5,7 +5,7 @@
 当前 `lidar_output_pub_node` 架构目标：
 
 1. 维护并发布 `/lidar_output`（仅填 `header` 与 `global_bounding_box_array`）。
-2. 地图来源基于现有 `hps_core/tracks/*.json`。
+2. 地图来源基于现有 `hps_description/tracks/<scope>/*.track.json`。
 3. 地图处理逻辑按模块拆分，便于后续继续扩展噪声、杂桶、模式切换等功能。
 
 当前版本聚焦于：
@@ -37,7 +37,7 @@
 - 类：`hps::common::MapLoader`
 - 功能：
   1. 从 `HPS_CONFIG_DIR/launch.yaml` 读取 `track.name`
-  2. 自动加载 `hps_core/tracks/<track>.json`
+  2. 自动加载 `hps_description/tracks/<scope>/<track>.track.json`
   3. 将现有赛道 JSON 字段转换为 `std::vector<ConeRecord>`
 
 说明：当前已适配现有 `tracks` 格式（`name/color/size/x/y/z/roll/pitch/yaw`）。

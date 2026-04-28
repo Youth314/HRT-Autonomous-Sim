@@ -5,7 +5,7 @@
 当前 `sense_cone_bbox_pub_node` 架构目标：
 
 1. 维护并发布 `/sense_cone_bbox`。
-2. 地图来源基于现有 `hps_core/tracks/*.json`。
+2. 地图来源基于现有 `hps_description/tracks/<scope>/*.track.json`。
 3. 地图处理逻辑按模块拆分，便于后续继续扩展噪声、漏检、误检、模式切换等功能。
 
 当前版本聚焦于：
@@ -25,7 +25,7 @@
   - `hps_core/common/MapLoader.hpp`
 - 主要功能：
   1. 从 `HPS_CONFIG_DIR/launch.yaml` 读取 `track.name`
-  2. 自动加载 `hps_core/tracks/<track>.json`
+  2. 自动加载 `hps_description/tracks/<scope>/<track>.track.json`
   3. 将现有赛道 JSON 字段转换为 `std::vector<ConeRecord>`
 
 说明：`SenseConeBBoxPubNode` 与 `LidarOutputPubNode` 复用同一套地图加载逻辑。

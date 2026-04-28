@@ -1,6 +1,6 @@
 # Track Editor
 
-本工具是一个独立于 HPS 主工程的本地 Web 赛道编辑器，用于编辑 `track.json` 文件。
+本工具是一个独立于 HPS 主工程的本地 Web 赛道编辑器，用于编辑 `*.track.json` 赛道文件。
 
 ## 文档导航
 
@@ -49,7 +49,7 @@ npm run generate:project-config
 
 该脚本会：
 
-1. 扫描 `src/hps/hps_core/tracks/*.json`
+1. 扫描指定目录下的 `*.track.json` 文件（默认 `src/hps/hps_description/tracks/default/`）
 2. 复制赛道文件到 `public/project-data/tracks/`
 3. 生成 `public/project-config.json`
 

@@ -4,16 +4,27 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.substitutions import FindPackageShare
 
 import os
+import re
 import subprocess
 import sys
 import yaml
 
 
-def _normalize_track_name(name: str) -> str:
-    normalized = str(name).strip()
+TRACK_NAME_PATTERN = re.compile(r'^/(?P<scope>default|user)/(?P<track_id>[A-Za-z0-9_-]+)$')
+
+
+def _parse_track_locator(track_name: str) -> tuple[str, str]:
+    normalized = str(track_name).strip()
+    if not normalized:
+        return ('default', 'example')
+
+    match = TRACK_NAME_PATTERN.fullmatch(normalized)
+    if match:
+        return (match.group('scope'), match.group('track_id'))
+
     if normalized.endswith('_track'):
         normalized = normalized[:-len('_track')]
-    return normalized
+    return ('default', normalized)
 
 
 def _load_track_name_from_workspace(default_track_name: str = 'example') -> str:
@@ -37,7 +48,7 @@ def _load_track_name_from_workspace(default_track_name: str = 'example') -> str:
             launch_config = yaml.safe_load(f) or {}
             track = launch_config.get('track', {}) or {}
             track_name = track.get('name', default_track_name)
-            return _normalize_track_name(track_name)
+            return str(track_name).strip()
     except Exception as e:
         print(f'[WARN] 读取 {launch_config_path} 失败，使用默认赛道 {default_track_name}: {e}', flush=True)
         return default_track_name
@@ -66,11 +77,12 @@ def load_track_func(context, *args, **kwargs):
             sys.exit(1)
     else:
         if track_name_arg:
-            track_name = _normalize_track_name(track_name_arg)
+            track_name = str(track_name_arg).strip()
         else:
             track_name = _load_track_name_from_workspace(default_track_name='example')
 
-        track_config = os.path.join(description_share, 'tracks', f'{track_name}.yaml')
+        track_scope, track_id = _parse_track_locator(track_name)
+        track_config = os.path.join(description_share, 'tracks', track_scope, f'{track_id}.yaml')
         if not os.path.exists(track_config):
             print(f'[ERROR] 赛道参数文件不存在: {track_config}', flush=True)
             sys.exit(1)

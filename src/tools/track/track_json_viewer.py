@@ -3,7 +3,7 @@ import json
 import matplotlib.pyplot as plt
 
 # 使用方法：在工作空间根目录下：
-# source scripts/setup_envs.sh
+# source scripts/setup.sh
 # python3 src/tools/track/track_json_viewer.py
 # 要查看其他赛道，只需要修改 main() 函数中的 track_name 变量即可
 
@@ -60,11 +60,12 @@ class TrackJsonViewer:
         plt.show()
 
 def main():
-    # 从环境变量获取赛道的json文件目录
-    json_file_dir = os.path.join(os.getenv('HPS_WS_PATH'), 'src', 'hps_core', 'tracks')
+    workspace_root = os.getenv('HPS_WS_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+    # 从环境变量获取赛道的 json 文件目录
+    json_file_dir = os.path.join(workspace_root, 'src', 'hps', 'hps_description', 'tracks', 'default')
 
     track_name = 'fsd_racetrack_6' # 赛道名称
-    json_file_path = os.path.join(json_file_dir, f'{track_name}.json')
+    json_file_path = os.path.join(json_file_dir, f'{track_name}.track.json')
 
     viewer = TrackJsonViewer()
     viewer.load_json(json_file_path)

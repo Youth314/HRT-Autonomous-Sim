@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Convert track JSON files to YAML files.
 
-Default behavior converts all JSON files from:
-  src/hps/hps_core/tracks
+Default behavior converts all track JSON files from:
+  src/hps/hps_description/tracks
 to:
   src/hps/hps_description/tracks
 """
@@ -25,9 +25,14 @@ except ImportError as exc:  # pragma: no cover
 
 
 HEADER = (
-	"# Auto-generated from tracks_json.\n"
+	"# Auto-generated from track json.\n"
 	"# Contains track_name, start_pose and cones for xacro/model assembly.\n"
 )
+
+
+def is_track_json_file(path: Path) -> bool:
+	name = path.name.lower()
+	return name.endswith(".track.json")
 
 
 def parse_args() -> argparse.Namespace:
@@ -37,7 +42,7 @@ def parse_args() -> argparse.Namespace:
 	parser.add_argument(
 		"--input",
 		type=Path,
-		help="Input JSON file or directory. Default: src/hps/hps_core/tracks",
+		help="Input track JSON file or directory. Default: src/hps/hps_description/tracks",
 	)
 	parser.add_argument(
 		"--output-dir",
@@ -60,10 +65,8 @@ def parse_args() -> argparse.Namespace:
 def default_dirs() -> tuple[Path, Path]:
 	workspace_root_str = os.environ.get("HPS_WS_PATH")
 	if not workspace_root_str:
-		raise SystemExit(
-			"Environment variable HPS_WS_PATH is not set. "
-			"Please export it to your workspace root, e.g. export HPS_WS_PATH=/path/to/HPS_ws"
-		)
+		workspace_root = Path(__file__).resolve().parents[3]
+		workspace_root_str = str(workspace_root)
 
 	workspace_root = Path(workspace_root_str).expanduser().resolve()
 	if not workspace_root.exists() or not workspace_root.is_dir():
@@ -71,7 +74,7 @@ def default_dirs() -> tuple[Path, Path]:
 			f"HPS_WS_PATH is not a valid directory: {workspace_root}"
 		)
 
-	input_dir = workspace_root / "src/hps/hps_core/tracks"
+	input_dir = workspace_root / "src/hps/hps_description/tracks"
 	output_dir = workspace_root / "src/hps/hps_description/tracks"
 	return input_dir, output_dir
 
@@ -108,12 +111,12 @@ def json_to_yaml_text(json_path: Path) -> str:
 
 def collect_json_files(input_path: Path) -> list[Path]:
 	if input_path.is_file():
-		if input_path.suffix.lower() != ".json":
-			raise ValueError(f"Input file is not JSON: {input_path}")
+		if not is_track_json_file(input_path):
+			raise ValueError(f"Input file is not *.track.json: {input_path}")
 		return [input_path]
 
 	if input_path.is_dir():
-		return sorted(p for p in input_path.glob("*.json") if p.is_file())
+		return sorted(p for p in input_path.rglob("*.track.json") if p.is_file())
 
 	raise FileNotFoundError(f"Input path does not exist: {input_path}")
 
@@ -127,11 +130,12 @@ def resolve_output_path(
 	if input_path.is_file():
 		if output_file is not None:
 			return output_file
-		return output_dir / f"{json_path.stem}.yaml"
+		return output_dir / f"{json_path.name[:-len('.track.json')]}.yaml"
 
 	if output_file is not None:
 		raise ValueError("--output-file only works when --input is a single JSON file")
-	return output_dir / f"{json_path.stem}.yaml"
+	relative_path = json_path.relative_to(input_path)
+	return output_dir / relative_path.with_name(f"{json_path.name[:-len('.track.json')]}.yaml")
 
 
 def main() -> int:

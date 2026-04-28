@@ -30,7 +30,7 @@ public:
 
     // 按项目约定读取整图：
     // 1) 从 HPS_CONFIG_DIR/launch.yaml 读取 track.name
-    // 2) 从 hps_core/tracks/<track.name>.json 读取整图
+    // 2) 从 hps_description/tracks/<scope>/<trackId>.track.json 读取整图
     std::pair<bool, std::string> LoadFromTrackConfig()
     {
         const char* config_dir_env = std::getenv("HPS_CONFIG_DIR");
@@ -56,13 +56,21 @@ public:
         }
 
         const std::string track_name = launch_config["track"]["name"].as<std::string>();
-        const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-        const std::string track_json_path = package_share + "/tracks/" + track_name + ".json";
+
+        std::string track_scope = "default";
+        std::string track_id = track_name;
+        if (!TryParseTrackLocator(track_name, track_scope, track_id))
+        {
+            return {false, "invalid track.name format, expected /{scope}/{trackId} or plain trackId: " + track_name};
+        }
+
+        const std::string package_share = ament_index_cpp::get_package_share_directory("hps_description");
+        const std::string track_json_path = package_share + "/tracks/" + track_scope + "/" + track_id + ".track.json";
         return LoadFromFile(track_json_path);
     }
 
     // 加载 JSON 文件。成功返回 {true, ""}，失败返回 {false, 错误信息}。
-    // 当前按 hps_core/tracks/*.json 的现有格式解析：
+    // 当前按 hps_description/tracks/<scope>/*.track.json 的现有格式解析：
     // {
     //   "cones": [
     //     {
@@ -223,6 +231,37 @@ private:
         }
         out = obj[key].get<double>();
         return true;
+    }
+
+    static bool TryParseTrackLocator(const std::string& locator, std::string& scope, std::string& track_id)
+    {
+        std::string normalized = locator;
+        if (normalized.empty())
+        {
+            return false;
+        }
+
+        if (normalized.front() != '/')
+        {
+            scope = "default";
+            track_id = normalized;
+            return !track_id.empty();
+        }
+
+        const std::size_t second_slash = normalized.find('/', 1);
+        if (second_slash == std::string::npos || second_slash == normalized.size() - 1)
+        {
+            return false;
+        }
+
+        if (normalized.find('/', second_slash + 1) != std::string::npos)
+        {
+            return false;
+        }
+
+        scope = normalized.substr(1, second_slash - 1);
+        track_id = normalized.substr(second_slash + 1);
+        return !scope.empty() && !track_id.empty();
     }
 
     std::vector<ConeRecord> cones_;

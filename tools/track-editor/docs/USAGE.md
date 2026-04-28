@@ -2,7 +2,7 @@
 
 ## 1. 工具定位
 
-Track Editor 是一个本地 Web 工具，用于可视化编辑 HPS 风格的 `track.json` 文件。
+Track Editor 是一个本地 Web 工具，用于可视化编辑 HPS 风格的 `*.track.json` 文件。
 
 当前重点是：
 
@@ -48,7 +48,7 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 ### 4.1 顶部工具栏
 
 - **新建**：创建一个空白赛道
-- **打开 JSON**：通过本地文件选择器读取 `.json`
+- **打开 JSON**：通过本地文件选择器读取 `*.track.json`（也兼容手动选择 `.json`）
 - **导出 JSON**：将当前赛道以下载方式导出
 - **撤销 / 重做**：回退或恢复最近的赛道编辑操作
 - **复制选中 / 粘贴**：复制当前选中对象组，并在粘贴时自动生成带轻微偏移的新对象组

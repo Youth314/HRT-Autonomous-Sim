@@ -17,7 +17,7 @@
 
 也就是说：
 
-- 不在 React 组件里直接写死读取 `src/hps/hps_core/tracks`
+- 不在 React 组件里直接写死读取具体项目赛道目录（当前默认适配的是 `src/hps/hps_description/tracks/default`）
 - 不依赖浏览器直接访问用户本地目录
 - 不把“项目目录结构”写死在界面逻辑里
 
@@ -413,7 +413,7 @@ const moved = trackApi.transforms.translateTrack(rotated, {
 
 如果未来：
 
-- 赛道文件不叫 `.json`
+- 赛道文件不叫 `*.track.json`
 - 目录结构变化
 - 需要附带更多元信息
 
@@ -525,7 +525,7 @@ const moved = trackApi.transforms.translateTrack(rotated, {
 - 导出 CSV
 - 只导出 cones / 只导出 mid_points
 - 导出简化调试版本 JSON
-- 导入其他项目格式后转换为 track.json
+- 导入其他项目格式后转换为 `*.track.json`
 
 ### 8.7 项目适配能力
 

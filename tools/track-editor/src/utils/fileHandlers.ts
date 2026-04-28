@@ -20,7 +20,7 @@ export function downloadTrackFile(track: TrackData, fileName: string): void {
 export function createJsonFileInput(onPick: (file: File) => void): HTMLInputElement {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.json,application/json';
+  input.accept = '.track.json,.json,application/json';
   input.onchange = () => {
     const file = input.files?.[0];
     if (file) {

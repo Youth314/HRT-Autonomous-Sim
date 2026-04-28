@@ -14,6 +14,21 @@ import { loadEditorConfig } from './utils/config';
 import { createJsonFileInput, downloadTrackFile, readTextFile } from './utils/fileHandlers';
 import { defaultViewport } from './utils/geometry';
 
+function deriveTrackFileName(track: TrackData, fallback?: string): string {
+  if (fallback) {
+    return fallback;
+  }
+  return `${track.track_name || 'untitled_track'}.track.json`;
+}
+
+function getRelativePathFileName(relativePath?: string): string | undefined {
+  if (!relativePath) {
+    return undefined;
+  }
+  const segments = relativePath.split('/').filter(Boolean);
+  return segments.length > 0 ? segments[segments.length - 1] : undefined;
+}
+
 async function loadTrackFromOption(relativePath?: string, embeddedTrack?: TrackData): Promise<TrackData> {
   if (embeddedTrack) {
     return embeddedTrack;
@@ -33,7 +48,7 @@ export default function App() {
   const [clipboard, setClipboard] = useState<ClipboardSnapshot | null>(null);
 
   const createNewTrack = () => {
-    dispatch({ type: 'replaceTrack', track: createEmptyTrack(), currentFileName: 'untitled_track.json', currentSourceLabel: '新建文件' });
+    dispatch({ type: 'replaceTrack', track: createEmptyTrack(), currentFileName: 'untitled_track.track.json', currentSourceLabel: '新建文件' });
   };
 
   useEffect(() => {
@@ -79,7 +94,7 @@ export default function App() {
   };
 
   const saveTrack = () => {
-    const fileName = state.currentFileName || `${state.track.track_name || 'untitled_track'}.json`;
+    const fileName = deriveTrackFileName(state.track, state.currentFileName);
     downloadTrackFile(state.track, fileName);
     dispatch({ type: 'setStatusMessage', message: `已导出 ${fileName}（浏览器下载）。` });
   };
@@ -92,7 +107,7 @@ export default function App() {
     }
     try {
       const track = await loadTrackFromOption(option.relativePath, option.embeddedTrack);
-      dispatch({ type: 'replaceTrack', track, currentFileName: `${track.track_name}.json`, currentSourceLabel: `适配赛道：${option.label}` });
+      dispatch({ type: 'replaceTrack', track, currentFileName: deriveTrackFileName(track, getRelativePathFileName(option.relativePath)), currentSourceLabel: `适配赛道：${option.label}` });
       dispatch({ type: 'setTrackSelectionInput', value: '' });
     } catch (error) {
       dispatch({ type: 'setStatusMessage', message: (error as Error).message });

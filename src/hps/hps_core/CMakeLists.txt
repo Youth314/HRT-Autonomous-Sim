@@ -367,12 +367,6 @@ install(DIRECTORY
   DESTINATION share/${PROJECT_NAME}
 )
 
-# 安装赛道文件
-install(DIRECTORY
-  tracks
-  DESTINATION share/${PROJECT_NAME}
-)
-
 # 安装 JSON schema 文件
 install(DIRECTORY
   schemas

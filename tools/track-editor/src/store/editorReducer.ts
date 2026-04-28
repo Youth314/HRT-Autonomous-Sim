@@ -101,7 +101,7 @@ export const createInitialEditorState = (): EditorState => ({
   gridSnapSize: DEFAULT_GRID_SNAP_STEP,
   showConeLabels: true,
   validationIssues: validateTrack(createEmptyTrack()),
-  currentFileName: 'untitled_track.json',
+  currentFileName: 'untitled_track.track.json',
   currentSourceLabel: '新建文件',
   viewport: defaultViewport,
   trackSelectionInput: '',
@@ -133,7 +133,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     }
     case 'replaceTrack': {
       return updateTrack(state, action.track, {
-        currentFileName: action.currentFileName ?? `${action.track.track_name || 'untitled_track'}.json`,
+        currentFileName: action.currentFileName ?? `${action.track.track_name || 'untitled_track'}.track.json`,
         currentSourceLabel: action.currentSourceLabel ?? state.currentSourceLabel,
         selectedIds: ['track'],
         statusMessage: `已载入：${action.currentSourceLabel ?? action.currentFileName ?? action.track.track_name}`,
@@ -163,7 +163,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'setViewport':
       return { ...state, viewport: action.viewport };
     case 'updateTrackName':
-      return updateTrack(state, setTrackName(state.track, action.value), { currentFileName: `${action.value || 'untitled_track'}.json` });
+      return updateTrack(state, setTrackName(state.track, action.value), { currentFileName: `${action.value || 'untitled_track'}.track.json` });
     case 'updateStartPose':
       return updateTrack(state, patchStartPose(state.track, action.patch));
     case 'updateCone': {

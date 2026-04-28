@@ -3,6 +3,7 @@ import yaml
 import subprocess
 from datetime import datetime
 import shlex
+from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -89,6 +90,26 @@ class HpsRqtLaunchPlugin(Plugin):
         """将配置（字典）保存到yaml文件"""
         yaml.safe_dump(self.current_config, open(config_file_path, 'w'))
 
+    def track_name_to_relative_yaml(self, track_name):
+        value = str(track_name or '').strip()
+        if value.startswith('/'):
+            parts = value.strip('/').split('/')
+            if len(parts) == 2 and parts[0] and parts[1]:
+                return os.path.join(parts[0], f'{parts[1]}.yaml')
+        if not value:
+            return ''
+        return os.path.join('default', f'{value}.yaml')
+
+    def relative_yaml_to_track_name(self, relative_path):
+        normalized = Path(relative_path).as_posix().strip('/')
+        stem = normalized[:-len('.yaml')] if normalized.endswith('.yaml') else normalized
+        parts = stem.split('/')
+        if len(parts) == 1:
+            return f'/default/{parts[0]}'
+        scope = parts[0]
+        track_id = parts[-1]
+        return f'/{scope}/{track_id}'
+
     # rqt 插件初始化
     def load_start_config_to_gui(self):
         """将 config.yaml 的内容加载到 GUI 上"""
@@ -110,7 +131,7 @@ class HpsRqtLaunchPlugin(Plugin):
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
         track_name = track.get('name', '')
-        track_yaml_name = f'{track_name}.yaml'
+        track_yaml_name = self.track_name_to_relative_yaml(track_name)
         track_combo = self._ui.TrackSelector
         flag = False
         for i in range(track_combo.count()):
@@ -151,7 +172,7 @@ class HpsRqtLaunchPlugin(Plugin):
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
         track_config = self.get_selected_track_config()
-        track_name = track_config.get('track_name', '')
+        track_name = self.relative_yaml_to_track_name(self._ui.TrackSelector.currentText())
 
         start_pose_from_yaml = track_config.get('start_pose', {})
         self.terminal_log_output = self._ui.TerminalLogOutputCheckBox.isChecked()  # 记录当前 Terminal Log Output 的状态，供启动仿真时使用
@@ -276,15 +297,14 @@ class HpsRqtLaunchPlugin(Plugin):
         combo.blockSignals(True)
         combo.clear()
         if os.path.exists(directory):
-            for entry in os.listdir(directory):
-                entry_path = os.path.join(directory, entry)
-                if extension:
-                    if os.path.isfile(entry_path) and entry.endswith(extension):
-                        combo.addItem(entry)
-                    elif os.path.isdir(entry_path):
-                        combo.addItem(entry)
-                else:
-                    combo.addItem(entry)
+            root = Path(directory)
+            if extension:
+                for file_path in sorted(root.rglob(f'*{extension}')):
+                    if file_path.is_file():
+                        combo.addItem(file_path.relative_to(root).as_posix())
+            else:
+                for entry in sorted(root.iterdir()):
+                    combo.addItem(entry.name)
         else:
             print(f'{name} 目录不存在: {directory}', flush=True)
         # 加载完成后恢复信号
@@ -342,9 +362,9 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_TrackSelector_currentIndexChanged(self):
         """处理赛道选择下拉列表变化事件的回调函数"""
         print(f"[INFO] 选择赛道: {self._ui.TrackSelector.currentText()}", flush=True)
-        # 设置赛道名（由 track_config.yaml 中的 track_name 字段提供）
+        # 设置赛道名（由选中的相对路径映射为 /{scope}/{trackId}）
         track_config = self.get_selected_track_config()
-        self.current_config['track']['name'] = track_config.get('track_name', '')
+        self.current_config['track']['name'] = self.relative_yaml_to_track_name(self._ui.TrackSelector.currentText())
 
         # 设置赛道配置中的赛车初始位姿（从对应的 track_config.yaml 文件中读取）
         self.current_config['track']['start_pose']['x'] = track_config['start_pose']['x']

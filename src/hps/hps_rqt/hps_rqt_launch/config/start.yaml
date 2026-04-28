@@ -4,7 +4,7 @@ final_waypoints_sub_node: false
 terminal_log_output: false
 control_snapshot: false
 track:
-  name: figure8
+  name: /default/figure8
 ros_topics:
   /sense_cone_bbox:
     enabled: false
