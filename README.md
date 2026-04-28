@@ -60,40 +60,35 @@ sudo apt-get install ignition-fortress
 source scripts/setup.sh
 ```
 
-使用脚本构建（需要先给予脚本执行权限）：
-```bash
-scripts/build.sh
-```
-
 使用命令行构建：
 ```bash
 hps build
 ```
 
-清理构建产物：
-```bash
-hps clean
-```
+## 🚀 使用
 
-## 🚀 运行
-
-然后使用命令运行：
-```bash
-hps
-```
-
-或
-
+使用命令行运行：
 ```bash
 hps run
 ```
 
-关于命令 `hps` ：
+### 关于命令 `hps` ：
+#### 1. hps run 和 hps
+用于启动仿真系统，`hps` 即 `hps run` 。
+
+参数说明：
 * `--gui`：是否使用可视化界面进行配置，默认为 `True`。
   
   * 说明：可以手动修改 `configs/launch.yaml` 中的参数来控制仿真行为，或者通过 rqt 界面进行修改（use_gui:=true）。当 use_gui 设置为 false 时，仿真将直接读取配置文件并启动。
 
-可以使用 `hps help` 查看详细说明。
+#### 2. hps build
+用于构建仿真系统，执行后会自动进行 colcon build 及项目构建。
+
+#### 3. hps clean
+用于清理构建文件，执行后删除 build/、install/ 中的仿真相关文件，并删除 log/ 目录。
+
+#### 4. hps help
+用于查看命令行工具的帮助信息，执行后会显示所有可用命令。
 
 ### 🌐 环境变量说明（不建议更改）
 

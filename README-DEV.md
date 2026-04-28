@@ -25,9 +25,13 @@ HPS_ws/
 │   └── launch.yaml
 │
 ├── scripts/
-|   ├── build.sh
-|   ├── start.sh
-│   └── setup.sh
+|   ├── common.sh
+|   ├── hps.sh
+│   ├── setup.sh
+│   └── tasks/
+│       ├── build.sh
+│       ├── clean.sh
+│       └── run.sh
 |
 ├── README-DEV.md
 |
@@ -76,9 +80,12 @@ HPS_ws/
 * `.config/`：目前仅包含 `launch.yaml`，后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
 
 * `scripts/`：
-  * `build.sh`：用于构建整个项目。
-  * `start.sh`：用于启动仿真系统。
-  * `setup.sh`：用于设置开发环境变量。
+  * `setup.sh`：用于设置开发环境变量，并在 shell 中注册 `hps` 命令。
+  * `hps.sh`：统一命令分发入口，负责解析 `hps build / clean / run`。
+  * `common.sh`：公共 shell 函数与环境初始化逻辑。
+  * `tasks/build.sh`：执行赛道 YAML 生成与 colcon build。
+  * `tasks/clean.sh`：清理 build/install/log 等构建产物。
+  * `tasks/run.sh`：执行仿真启动命令。
 
 
 ## 开发规范
@@ -153,14 +160,10 @@ HPS_ws/
 ## 开发计划
 * **算法接口完善**：完成所有算法模块的接口，先做建图的，跑通除感知外所有模块的联合仿真。建图需要两个输入接口：INS 和感知的 BoundingBox。之后需要针对各个模块做独立模块测试的接口。
 
-* **动力学模型架构**：将当前的动力学模型架构改成工厂模式
-
 * **轮胎可视化**：添加 joint，让 Gazebo 可以可视化轮胎的转向和旋转状态。
 
-* **规范日志输出**：考虑将不同类型的日志输出到不同的文件中，例如 Gazebo 的日志输出到 `gazebo.log`，调试快照输出到 `debug_snapshot.csv`，以便于后续分析和调试。同时简化终端输出。
+* **规范日志输出**：简化终端日志输出。
 
-* **配置管理**：计划开发一个基于 rqt 的配置管理界面，允许用户在启动前通过 GUI 新建、删除、修改、选择配置文件。
-
-* **功能拆分**：将 Algo_sim_bridge_node 的功能依据所属拆分到其他各文件中。
+* **配置管理**：开发一个基于 rqt 的配置管理界面，允许用户在启动前通过 GUI 新建、删除、修改、选择配置文件。
 
 * **赛道旋转**：实现赛道的旋转功能，以支持不同角度的仿真测试。
