@@ -221,6 +221,28 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# ins_output_map_pub_node
+add_executable(ins_output_map_pub_node
+  app/INSOutputMapPubNodeMain.cpp
+  src/topics/INSOutputMapPubNode.cpp
+)
+
+target_include_directories(ins_output_map_pub_node PUBLIC
+  include
+)
+
+ament_target_dependencies(ins_output_map_pub_node
+  rclcpp
+  geometry_msgs
+  ins_msgs
+  tf2
+)
+
+install(TARGETS
+  ins_output_map_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # lidar_output_pub_node
 add_executable(lidar_output_pub_node
   app/LidarOutputPubNodeMain.cpp

@@ -6,4 +6,4 @@ geodetic:
   reference_altitude_m: 0.0
 
   # Earth radius in meters (WGS84 mean radius ~6378137.0)
-  earth_radius_m: 6378137.0
+  earth_radius_m: 6378101.0
