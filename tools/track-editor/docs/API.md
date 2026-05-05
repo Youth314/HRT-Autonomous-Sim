@@ -32,6 +32,7 @@ import { trackApi } from '../src/domain/trackApi';
 - `trackApi.operations`
 - `trackApi.transforms`
 - `trackApi.generators`
+- `trackApi.segments`
 
 这能避免外部代码依赖内部文件拆分细节。
 
@@ -48,369 +49,19 @@ interface TrackData {
   track_name: string;
   start_pose: Pose3D;
   cones: Cone[];
-  mid_points?: Point3D[];
+  end_point?: Point3D;
+  path: TrackPath;
 }
 ```
 
-### `Pose3D`
-
-```ts
-interface Pose3D {
-  x: number;
-  y: number;
-  z: number;
-  roll: number;
-  pitch: number;
-  yaw: number;
-}
-```
-
-### `Cone`
-
-```ts
-interface Cone extends Pose3D {
-  name: string;
-  color: 'blue' | 'red' | 'yellow';
-  size: 'big' | 'small';
-}
-```
-
-### `Point3D`
-
-```ts
-interface Point3D {
-  x: number;
-  y: number;
-  z: number;
-}
-```
-
----
-
-## 4. defaults 接口
-
-来自：`trackApi.defaults`
-
-### `createEmptyTrack(): TrackData`
-
-生成一条空白赛道。
-
-特点：
-
-- `track_name = 'untitled_track'`
-- `start_pose.z = 0.24`
-- `cones = []`
-- `mid_points = []`
-
-### `createDefaultCone(index: number): Cone`
-
-生成默认 cone：
-
-- 名称自动按 `cone_001` 形式生成
-- 默认 `color = blue`
-- 默认 `size = small`
-
-### `createDefaultMidPoint(): Point3D`
-
-生成默认中点：
-
-- `x = 0`
-- `y = 0`
-- `z = 0`
-
----
-
-## 5. validators 接口
-
-来自：`trackApi.validators`
-
-### `validateTrack(track: TrackData): ValidationIssue[]`
-
-用于做基础校验。
-
-当前会检查：
-
-- `track_name` 是否为空
-- `start_pose` 数值是否合法
-- `cones` 是否为数组
-- cone 的 `name / color / size / xyz / rpy`
-- `mid_points` 数值是否合法
-
-注意：
-
-- 当前是**轻量校验**，不是完整 JSON Schema 运行时校验
-- 返回值是 `ValidationIssue[]`
-
-### `coerceTrackData(input: unknown): TrackData`
-
-用于把外部输入“整理”成可编辑器消费的 `TrackData`。
-
-适合场景：
-
-- 读取 JSON 后做容错
-- 外部算法输出可能字段不完整时做一次兜底
-
----
-
-## 6. operations 接口
-
-来自：`trackApi.operations`
-
-这是最适合“命令式改赛道”的一层。所有函数都：
-
-- 输入 `TrackData`
-- 返回新的 `TrackData`
-- 不修改原对象
-
-### `setTrackName(track, trackName): TrackData`
-
-修改赛道名称。
-
-### `patchStartPose(track, patch): TrackData`
-
-对 `start_pose` 做局部更新。
-
-示例：
-
-```ts
-const next = trackApi.operations.patchStartPose(track, {
-  x: 10,
-  yaw: Math.PI / 2,
-});
-```
-
-### `patchCone(track, index, patch): TrackData`
-
-更新某个 cone。
-
-示例：
-
-```ts
-const next = trackApi.operations.patchCone(track, 3, {
-  color: 'yellow',
-  x: 5,
-  y: 2,
-});
-```
-
-### `patchMidPoint(track, index, patch): TrackData`
-
-更新某个中点。
-
-### `batchPatchCones(track, indexes, patch): TrackData`
-
-批量修改多个 cone。
-
-当前适合用于：
-
-- 批量改 `color`
-- 批量改 `size`
-- 批量改 `z / roll / pitch / yaw`
-
-示例：
-
-```ts
-const next = trackApi.operations.batchPatchCones(track, [0, 1, 2], {
-  color: 'yellow',
-  size: 'big',
-});
-```
-
-### `batchPatchMidPoints(track, indexes, patch): TrackData`
-
-批量修改多个中点。
-
-当前最适合的场景是统一改 `z`。
-
-### `addCone(track, patch?): { track, index }`
-
-新增 cone，并返回：
-
-- `track`：更新后的赛道
-- `index`：新 cone 的索引
-
-示例：
-
-```ts
-const result = trackApi.operations.addCone(track, {
-  x: 3,
-  y: 4,
-  color: 'red',
-});
-
-const nextTrack = result.track;
-const newIndex = result.index;
-```
-
-### `addMidPoint(track, patch?): { track, index }`
-
-新增中点，返回方式与 `addCone` 相同。
-
-### `moveEntities(track, updates): TrackData`
-
-批量移动对象。
-
-适合：
-
-- 多选拖动
-- 算法批量平移局部对象
-
-更新项格式：
-
-```ts
-type PositionUpdate =
-  | { targetId: 'start_pose'; x: number; y: number }
-  | { targetId: `cone:${number}`; x: number; y: number }
-  | { targetId: `mid_point:${number}`; x: number; y: number };
-```
-
-### `removeEntities(track, selectedIds): TrackData`
-
-批量删除选中对象。
-
-当前会删除：
-
-- `cone:*`
-- `mid_point:*`
-
-不会删除：
-
-- `track`
-- `start_pose`
-
-### `copyEntities(track, selectedIds): ClipboardSnapshot | null`
-
-从当前赛道中提取可复制对象，返回内部剪贴板快照。
-
-当前支持复制：
-
-- `cone:*`
-- `mid_point:*`
-
-当前不支持复制：
-
-- `track`
-- `start_pose`
-
-如果选中内容里没有可复制对象，返回 `null`。
-
-### `pasteClipboard(track, { clipboard, offsetX?, offsetY? }): { track, selectedIds }`
-
-把内部剪贴板中的对象粘贴到当前赛道里。
-
-特点：
-
-- 会生成新的对象
-- 默认会附带轻微偏移，避免与原对象完全重叠
-- 返回新的 `track`
-- 返回新对象对应的 `selectedIds`
-
-### `rotateSelection(track, { selectedIds, angleRad }): TrackData`
-
-围绕当前选中对象包围盒中心，对选中组整体旋转。
-
-当前行为：
-
-- 纯 cone 组：旋转位置，并同步更新 cone 的 `yaw`
-- 纯 mid_point 组：旋转位置
-- 混合组：cone 与 mid_point 一起绕同一个中心旋转
-- 如果包含 `start_pose`，会同时旋转 `start_pose` 并更新其 `yaw`
-
-注意：
-
-- 旋转中心不是世界原点，而是当前选中对象集合的包围盒中心
-- `angleRad` 单位是弧度
-- 如果需要更稳定的交互式旋转，推荐用“开始时缓存快照 + 拖动时基于快照反复调用本接口”的方式，而不是每帧累积旋转当前结果
-
----
-
-## 7. transforms 接口
-
-来自：`trackApi.transforms`
-
-这是“整条赛道几何变换层”。
-
-### `translateTrack(track, { dx, dy }): TrackData`
-
-平移整条赛道：
-
-- `start_pose`
-- `cones`
-- `mid_points`
-
-### `rotateTrack(track, { angleRad, origin? }): TrackData`
-
-围绕某个原点旋转整条赛道。
-
-特点：
-
-- 会同步旋转位置
-- 会同步更新 `yaw`
-- 若不传 `origin`，默认用 `start_pose.x/y`
-
-### `scaleTrack(track, { scale, origin? }): TrackData`
-
-围绕某个原点缩放整条赛道。
-
-特点：
-
-- 会缩放位置
-- **不会**修改 cone 的 `size` 字段
-- 若不传 `origin`，默认用 `start_pose.x/y`
-
-### `mirrorTrack(track, { axis, origin? }): TrackData`
-
-按 `x` 或 `y` 轴镜像整条赛道。
-
-特点：
-
-- 会镜像位置
-- 会同步修正 `yaw`
-
-参数：
-
-```ts
-axis: 'x' | 'y'
-```
-
----
-
-## 8. generators 接口
-
-来自：`trackApi.generators`
-
-这是“参数化赛道生成层”。
-
-### `generateStraightTrack(params): TrackData`
-
-生成一条直道赛道。
-
-参数：
-
-```ts
-{
-  trackName: string;
-  length: number;
-  laneWidth: number;
-  coneSpacing: number;
-  startX?: number;
-  startY?: number;
-  startYaw?: number;
-  leftColor?: ConeColor;
-  rightColor?: ConeColor;
-  coneSize?: ConeSize;
-  includeMidPoints?: boolean;
-}
-```
+返回的 track 包含默认 path（一个 line segment）。
 
 ### `generateCircleTrack(params): TrackData`
 
 生成一条圆形赛道。
 
-参数：
-
 ```ts
-{
+interface CircleTrackParams {
   trackName: string;
   radius: number;
   laneWidth: number;
@@ -421,19 +72,523 @@ axis: 'x' | 'y'
   leftColor?: ConeColor;
   rightColor?: ConeColor;
   coneSize?: ConeSize;
-  includeMidPoints?: boolean;
 }
 ```
 
 ---
 
-## 9. 推荐调用顺序
+## 4. Phase 2 路径类型
+
+### `TrackPath`
+
+```ts
+interface TrackPath {
+  points: Record<string, PathPoint>;
+  segments: Record<string, PathSegment>;
+  order: string[];
+}
+```
+
+- `points`：以 id 为 key 的路径点字典
+- `segments`：以 id 为 key 的路径段字典
+- `order`：段的有序排列（segment id 数组），决定路径前进方向
+
+### `PathPoint`
+
+```ts
+interface PathPoint {
+  x: number;
+  y: number;
+  z?: number;   // 可选
+}
+```
+
+### `PathSegment`
+
+```ts
+type SegmentType = 'line' | 'arc' | 'bezier';
+
+type PathSegment = LineSegment | ArcSegment | BezierSegment;
+
+interface LineSegment {
+  type: 'line';
+  point_ids: [string, string];
+}
+
+interface ArcSegment {
+  type: 'arc';
+  point_ids: [string, string, string];
+}
+
+interface BezierSegment {
+  type: 'bezier';
+  point_ids: [string, string, ...string[]];
+}
+```
+
+### 选择类型
+
+```ts
+type PathSelectionId = `path_point:${string}` | `path_segment:${string}`;
+
+type EntityTargetId =
+  | 'track'
+  | 'start_pose'
+  | `cone:${number}`
+  | PathSelectionId;
+
+type SelectionFilter = 'all' | 'cone' | 'path_point' | 'path_segment';
+```
+
+### `ValidationIssue`
+
+```ts
+interface ValidationIssue {
+  id: string;
+  path: string;
+  message: string;
+  severity: 'error' | 'warning';
+  targetId?: EntityTargetId;
+}
+```
+
+---
+
+## 5. Segment 注册表与渲染源
+
+来自：`trackApi.segments`（模块：`src/domain/segments.ts`）
+
+### `SEGMENT_REGISTRY`
+
+```ts
+const SEGMENT_REGISTRY: Record<SegmentType, SegmentDefinition> = {
+  line:   { type: 'line',   label: 'Line',   pointCount: { min: 2, max: 2 }, buildGeometry: buildLineGeometry },
+  arc:    { type: 'arc',    label: 'Arc',    pointCount: { min: 3, max: 3 }, buildGeometry: buildArcGeometry },
+  bezier: { type: 'bezier', label: 'Bezier', pointCount: { min: 2 },        buildGeometry: buildBezierGeometry },
+};
+```
+
+### `SegmentRenderSource`
+
+```ts
+interface SegmentRenderSource {
+  segmentId: string;
+  type: SegmentType | string;
+  pointIds: string[];
+  startPointId?: string;
+  endPointId?: string;
+  sourcePoints: PathPoint[];
+  sampledPoints: PathPoint[];
+  pathData: string;             // SVG path d 字符串
+  warnings: SegmentRenderIssue[];
+  errors: SegmentRenderIssue[];
+}
+```
+
+### `buildSegmentRenderSource(track, segmentId): SegmentRenderSource`
+
+为单个 segment 构建渲染源。解析 segment 定义、验证点数、解析引用点、调用几何构建函数。
+
+### `buildPathRenderSources(track): SegmentRenderSource[]`
+
+按 `path.order` 返回所有 segment 的渲染源列表。这是画布渲染的主入口。
+
+### `getSegmentEndpoints(segment): SegmentEndpoints`
+
+```ts
+interface SegmentEndpoints {
+  startPointId?: string;   // point_ids[0]
+  endPointId?: string;     // point_ids[last]
+}
+```
+
+### `validateSegmentPointCount(type, pointCount): SegmentPointCountValidation`
+
+```ts
+interface SegmentPointCountValidation {
+  valid: boolean;
+  actual: number;
+  expected: string;
+  message?: string;
+}
+```
+
+### `isSupportedSegmentType(type): type is SegmentType`
+
+类型守卫，检查字符串是否为支持的 segment type。
+
+### `getSegmentDefinition(type): SegmentDefinition | undefined`
+
+按 type 查找 segment 注册表条目。
+
+### `SegmentRenderIssue`
+
+```ts
+type SegmentRenderIssueCode =
+  | 'missing-segment'
+  | 'unsupported-segment-type'
+  | 'invalid-point-count'
+  | 'missing-point'
+  | 'invalid-point'
+  | 'arc-collinear';
+
+interface SegmentRenderIssue {
+  code: SegmentRenderIssueCode;
+  message: string;
+  segmentId: string;
+  pointId?: string;
+  pointIds?: string[];
+}
+```
+
+---
+
+## 6. defaults 接口
+
+来自：`trackApi.defaults`
+
+### `createEmptyTrack(): TrackData`
+
+生成一条空白赛道（Phase 2 格式）。
+
+特点：
+
+- `track_name = 'untitled_track'`
+- `start_pose.z = 0.24`
+- `cones = []`
+- `path` 包含默认 line segment：
+  - `path.points`：`{ start: { x:0, y:0 }, end: { x:1, y:0 } }`
+  - `path.segments`：`{ main: { type:'line', point_ids:['start','end'] } }`
+  - `path.order`：`['main']`
+
+### `createDefaultCone(index: number): Cone`
+
+生成默认 cone：
+
+- 名称自动按 `cone_001` 形式生成
+- 默认 `color = blue`
+- 默认 `size = small`
+
+### `createDefaultPathPoint(): PathPoint`
+
+生成默认路径点：
+
+- `x = 0`
+- `y = 0`
+- `z = 0`
+
+---
+
+## 7. validators 接口
+
+来自：`trackApi.validators`
+
+### `validateTrack(track: TrackData): ValidationIssue[]`
+
+用于做基础校验。Phase 2 校验规则：
+
+- `track_name` 是否为空
+- `start_pose` 数值是否合法
+- `cones` 是否为数组及其内容
+- `end_point` 数值是否合法（如存在）
+- **path 校验**（见下方）
+
+path 子结构校验：
+
+- `path` 为必填对象；缺失 → error
+- `path.points` 必须为非空对象
+- `path.segments` 必须为非空对象
+- segment type 必须是 `line` / `arc` / `bezier`
+- segment `point_ids` 点数量匹配类型规则
+- `point_ids` 中所有 id 指向存在的 path point
+- `path.order` 为非空数组、元素唯一、所有 id 存在于 segments 中
+- 相邻 segment 首尾相连
+- 禁止 `path.closed` 字段
+
+返回值是 `ValidationIssue[]`。
+
+### `coerceTrackData(input: unknown): TrackData`
+
+用于把外部输入"整理"成可编辑器消费的 `TrackData`。
+
+Phase 2 行为：
+
+- 若输入缺少 `path` 顶层字段 → **抛出 `Error`**，拒绝旧格式
+- 对 path.points / path.segments 做深拷贝
+- 对 point_ids 数组做浅拷贝
+- 插补缺失的默认值
+
+**注意**：这是**轻量校验**，不是完整 JSON Schema 运行时校验。
+
+---
+
+## 8. operations 接口
+
+来自：`trackApi.operations`
+
+这是最适合"命令式改赛道"的一层。所有函数都：
+
+- 输入 `TrackData`
+- 返回新的 `TrackData`（或包含新 track 的结果对象）
+- 不修改原对象
+
+---
+
+### 8.1 赛道级操作
+
+#### `setTrackName(track, trackName): TrackData`
+
+修改赛道名称。
+
+#### `patchStartPose(track, patch): TrackData`
+
+对 `start_pose` 做局部更新。
+
+```ts
+const next = trackApi.operations.patchStartPose(track, {
+  x: 10,
+  yaw: Math.PI / 2,
+});
+```
+
+---
+
+### 8.2 Cone 操作
+
+#### `patchCone(track, index, patch): TrackData`
+
+更新某个 cone。
+
+#### `batchPatchCones(track, indexes, patch): TrackData`
+
+批量修改多个 cone。
+
+#### `addCone(track, patch?): { track, index }`
+
+新增 cone，返回新 track 和新 cone 的索引。
+
+---
+
+### 8.3 Path Point 操作
+
+#### `patchPathPoint(track, pointId, patch): TrackData`
+
+更新 path point 的字段（x / y / z）。
+
+```ts
+const next = trackApi.operations.patchPathPoint(track, 'start', {
+  x: 5,
+  y: 2,
+});
+```
+
+#### `renamePathPoint(track, oldId, newId): TrackData`
+
+重命名 path point，**自动更新所有引用该点的 segment 的 point_ids**。
+
+若 `newId` 长度为零、或 `oldId === newId`、或 `newId` 已存在、或 `oldId` 不存在，则返回原 track。
+
+#### `addPathPoint(track, point?): { track, pointId }`
+
+新增 path point。自动生成 id（格式：`point_001`、`point_002`...）。
+
+```ts
+const result = trackApi.operations.addPathPoint(track, { x: 5, y: 10 });
+const nextTrack = result.track;
+const newPointId = result.pointId; // e.g. 'point_003'
+```
+
+#### `removePathPoint(track, pointId): RemovePathPointResult`
+
+删除 path point。若该点被任何 segment 引用 → 拒绝删除。
+
+```ts
+interface RemovePathPointResult {
+  track: TrackData;
+  removed: boolean;
+  reason?: 'point-not-found' | 'point-referenced';
+  referencingSegmentIds: string[];
+}
+```
+
+---
+
+### 8.4 Path Segment 操作
+
+#### `patchPathSegment(track, segmentId, patch): TrackData`
+
+更新 path segment 的 `type` 和 / 或 `point_ids`。
+
+```ts
+const next = trackApi.operations.patchPathSegment(track, 'first_segment', {
+  type: 'arc',
+  point_ids: ['start', 'mid', 'end'],
+});
+```
+
+规则：
+- 若 `patch.point_ids` 中任何 id 不存在 → 返回原 track
+- 若 type + point_ids 组合不合法 → 返回原 track
+- segment type 和 point_ids 经 `createPathSegment` 验证后创建
+
+#### `addPathSegment(track, type, pointIds?): AddPathSegmentResult`
+
+新增 path segment。若未提供 `pointIds`，自动创建所需点数的新 path points。
+
+```ts
+interface AddPathSegmentResult {
+  track: TrackData;
+  segmentId?: string;
+  added: boolean;
+  reason?: 'invalid-point-count' | 'missing-point';
+}
+```
+
+新 segment 自动追加到 `path.order` 末尾。
+
+#### `removePathSegment(track, segmentId): TrackData`
+
+删除 path segment，同时从 `path.order` 中移除该项。
+
+#### `movePathOrder(track, segmentId, target): TrackData`
+
+调整 segment 在 `path.order` 中的位置。
+
+```ts
+type PathOrderMoveTarget = 'up' | 'down' | 'start' | 'end' | number;
+```
+
+---
+
+### 8.5 批量对象操作
+
+#### `moveEntities(track, updates): TrackData`
+
+批量移动对象。`PositionUpdate` 支持：
+
+```ts
+type PositionUpdate =
+  | { targetId: 'start_pose'; x: number; y: number }
+  | { targetId: `cone:${number}`; x: number; y: number }
+  | { targetId: `path_point:${string}`; x: number; y: number };
+```
+
+#### `removeEntities(track, selectedIds): TrackData`
+
+批量删除选中对象。支持删除：
+
+- `cone:*`
+- `path_point:*`（被 segment 引用时拒绝）
+- `path_segment:*`
+
+不会删除 `track` 或 `start_pose`。
+
+#### `copyEntities(track, selectedIds): ClipboardSnapshot | null`
+
+提取可复制对象到内部剪贴板。支持复制：
+
+- `cone:*`
+- `path_point:*`（附带 id → point 映射）
+- `path_segment:*`（保留 type 和 point_ids）
+
+```ts
+interface ClipboardSnapshot {
+  cones: Cone[];
+  pathPoints: ClipboardPathPoint[];
+  pathSegments: ClipboardPathSegment[];
+}
+```
+
+#### `pasteClipboard(track, { clipboard, offsetX?, offsetY? }): { track, selectedIds }`
+
+粘贴剪贴板内容。特点：
+
+- 新对象名去重（自动生成新 id）
+- path points 引用自动重映射
+- 默认带轻微偏移（避免与原对象重叠）
+- 返回新 track 和新对象的 selectedIds
+
+#### `rotateSelection(track, { selectedIds, angleRad, origin? }): TrackData`
+
+围绕选中对象组包围盒中心旋转整组。支持 path points、cones、start_pose。
+
+---
+
+## 9. transforms 接口
+
+来自：`trackApi.transforms`
+
+### `translateTrack(track, { dx, dy }): TrackData`
+
+平移整条赛道（包括 `path.points`、`cones`、`start_pose`）。
+
+### `rotateTrack(track, { angleRad, origin? }): TrackData`
+
+围绕某原点旋转整条赛道。同步更新 `yaw` 和 path points 的 xy。
+
+### `scaleTrack(track, { scale, origin? }): TrackData`
+
+围绕某原点缩放整条赛道。不修改 cone 的 `size` 字段。
+
+### `mirrorTrack(track, { axis, origin? }): TrackData`
+
+按 `x` 或 `y` 轴镜像整条赛道。同步修正 `yaw` 和 path points。
+
+---
+
+## 10. generators 接口
+
+来自：`trackApi.generators`
+
+### `generateStraightTrack(params): TrackData`
+
+生成一条直道赛道。
+
+```ts
+interface StraightTrackParams {
+  trackName: string;
+  length: number;
+  laneWidth: number;
+  coneSpacing: number;
+  startX?: number;
+  startY?: number;
+  startYaw?: number;
+  leftColor?: ConeColor;
+  rightColor?: ConeColor;
+  coneSize?: ConeSize;
+}
+```
+
+返回的 track 包含默认 path（一个 line segment）。
+
+### `generateCircleTrack(params): TrackData`
+
+生成一条圆形赛道。
+
+```ts
+interface CircleTrackParams {
+  trackName: string;
+  radius: number;
+  laneWidth: number;
+  coneSpacing: number;
+  centerX?: number;
+  centerY?: number;
+  startAngleRad?: number;
+  leftColor?: ConeColor;
+  rightColor?: ConeColor;
+  coneSize?: ConeSize;
+}
+```
+
+---
+
+## 11. 推荐调用顺序
 
 如果你要写算法，推荐按下面顺序组合：
 
 1. `defaults` / `generators` 生成基础赛道
 2. `transforms` 做几何变换
-3. `operations` 做局部增删改
+3. `operations` 做局部增删改（path points、segments、cones）
 4. `validators` 做结果校验
 
 示例：
@@ -452,31 +607,33 @@ track = trackApi.transforms.rotateTrack(track, {
   angleRad: Math.PI / 6,
 });
 
-track = trackApi.transforms.translateTrack(track, {
-  dx: 10,
-  dy: -5,
+// 添加 arc segment
+const arcResult = trackApi.operations.addPathSegment(track, 'arc');
+track = arcResult.track;
+
+// 修改 path point 位置
+track = trackApi.operations.patchPathPoint(track, 'point_001', {
+  x: 15,
+  y: 3,
 });
 
-track = trackApi.operations.addCone(track, {
-  name: 'extra_cone',
-  color: 'yellow',
-  size: 'big',
-  x: 15,
-  y: 2,
-}).track;
+// 构建渲染源（供画布使用）
+const renderSources = trackApi.segments.buildPathRenderSources(track);
 
+// 校验
 const issues = trackApi.validators.validateTrack(track);
 ```
 
 ---
 
-## 10. 当前不建议的调用方式
+## 12. 当前不建议的调用方式
 
 后续算法或外部逻辑里，**不建议**：
 
 - 直接操作 React state
 - 直接 dispatch `editorReducer` action
 - 直接在组件里拼 `TrackData`
+- 使用不包含 `path` 字段的旧格式赛道数据
 
 推荐做法是：
 
@@ -485,7 +642,7 @@ const issues = trackApi.validators.validateTrack(track);
 
 ---
 
-## 11. 后续可继续补的接口层
+## 13. 后续可继续补的接口层
 
 如果后面继续增强接口能力，建议优先补：
 
@@ -502,3 +659,7 @@ const issues = trackApi.validators.validateTrack(track);
    - 导出 CSV
    - 导出简化版 JSON
    - 其他格式适配
+
+4. 扩展 segment 类型
+   - hermite、nurbs 等曲线类型
+   - 自定义采样精度配置

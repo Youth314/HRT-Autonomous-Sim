@@ -1,12 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
+import { buildPathRenderSources } from '../domain/segments';
+import type { SegmentRenderSource } from '../domain/segments';
 import { cloneTrackData, rotateSelection } from '../domain/operations';
 import type { EntityTargetId, SelectionFilter, TrackData } from '../types/track';
 import { clampScale, coneRadius, poseArrowEnd, snapPoint, snapScalar, screenToWorld, worldToScreen, type ScreenPoint, type ViewportState } from '../utils/geometry';
 
-type EntityType = 'start_pose' | 'cone' | 'mid_point';
-type MovableTargetId = 'start_pose' | `cone:${number}` | `mid_point:${number}`;
+type EntityType = 'start_pose' | 'cone' | 'path_point' | 'path_segment';
+type MovableTargetId = 'start_pose' | `cone:${number}` | `path_point:${string}`;
 type SelectedPoint = { targetId: MovableTargetId; x: number; y: number };
 
 interface DragEntity {
@@ -37,7 +39,7 @@ interface CanvasProps {
   track: TrackData;
   selectedIds: EntityTargetId[];
   selectionFilter: SelectionFilter;
-  activeTool: 'select' | 'pan' | 'add_cone' | 'add_mid_point';
+  activeTool: 'select' | 'pan' | 'add_cone' | 'add_path_point';
   gridSnapEnabled: boolean;
   gridSnapSize: number;
   showConeLabels: boolean;
@@ -45,15 +47,15 @@ interface CanvasProps {
   onBeginMoveBatch: () => void;
   onEndMoveBatch: () => void;
   onViewportChange: (viewport: ViewportState) => void;
-  onSelectEntity: (id: 'track' | 'start_pose' | `cone:${number}` | `mid_point:${number}`) => void;
+  onSelectEntity: (id: EntityTargetId) => void;
   onSelectEntities: (ids: EntityTargetId[]) => void;
   onMoveStartPose: (x: number, y: number) => void;
   onMoveCone: (index: number, x: number, y: number) => void;
-  onMoveMidPoint: (index: number, x: number, y: number) => void;
-  onMoveSelection: (updates: Array<{ targetId: 'start_pose' | `cone:${number}` | `mid_point:${number}`; x: number; y: number }>) => void;
+  onMovePathPoint: (pointId: string, x: number, y: number) => void;
+  onMoveSelection: (updates: Array<{ targetId: MovableTargetId; x: number; y: number }>) => void;
   onPreviewTrack: (track: TrackData) => void;
   onAddConeAt: (x: number, y: number) => void;
-  onAddMidPointAt: (x: number, y: number) => void;
+  onAddPathPointAt: (x: number, y: number) => void;
 }
 
 const width = 900;
@@ -72,17 +74,55 @@ function coneColorToFill(color: TrackData['cones'][number]['color']): string {
   }
 }
 
+function getSegmentStrokeColor(segSrc: SegmentRenderSource): string {
+  if (segSrc.errors.length > 0) {
+    return '#ff8a8a';
+  }
+  return '#61dafb';
+}
+
+function getSegmentStrokeWidth(segSrc: SegmentRenderSource): number {
+  if (segSrc.errors.length > 0) {
+    return 2;
+  }
+  return 2;
+}
+
+function getSelectedSegmentStrokeWidth(segSrc: SegmentRenderSource): number {
+  if (segSrc.errors.length > 0) {
+    return 3.5;
+  }
+  return 3.5;
+}
+
+function toPoint3D(pt: { x: number; y: number; z?: number }): { x: number; y: number; z: number } {
+  return { x: pt.x, y: pt.y, z: pt.z ?? 0 };
+}
+
+function worldToScreenPathData(segSrc: SegmentRenderSource, width: number, height: number, viewport: ViewportState): string {
+  if (segSrc.sampledPoints.length === 0) {
+    return '';
+  }
+
+  return segSrc.sampledPoints
+    .map((pt, index) => {
+      const screenPt = worldToScreen(toPoint3D(pt), width, height, viewport);
+      return `${index === 0 ? 'M' : 'L'} ${screenPt.x} ${screenPt.y}`;
+    })
+    .join(' ');
+}
+
 export function Canvas(props: CanvasProps) {
   const {
-    activeTool,
+    activeTool: rawActiveTool,
     gridSnapEnabled,
     gridSnapSize,
     onBeginMoveBatch,
     onAddConeAt,
-    onAddMidPointAt,
+    onAddPathPointAt,
     onEndMoveBatch,
     onMoveCone,
-    onMoveMidPoint,
+    onMovePathPoint,
     onMoveSelection,
     onPreviewTrack,
     onMoveStartPose,
@@ -95,11 +135,23 @@ export function Canvas(props: CanvasProps) {
     viewport,
     showConeLabels,
   } = props;
+
+  const activeTool = rawActiveTool;
+
+  const pathRenderSources = useMemo(() => buildPathRenderSources(track), [track]);
+
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [rotationDragState, setRotationDragState] = useState<RotationDragState | null>(null);
   const [panStart, setPanStart] = useState<ScreenPoint | null>(null);
   const [selectionBox, setSelectionBox] = useState<SelectionBoxState | null>(null);
+
+  useEffect(() => {
+    setDragState(null);
+    setRotationDragState(null);
+    setPanStart(null);
+    setSelectionBox(null);
+  }, [activeTool]);
 
   const startArrowEnd = useMemo(() => poseArrowEnd(track.start_pose), [track.start_pose]);
 
@@ -148,40 +200,62 @@ export function Canvas(props: CanvasProps) {
     return { x: svgPoint.x, y: svgPoint.y };
   };
 
-  const getWorldFromEvent = (event: ReactPointerEvent<SVGSVGElement | SVGCircleElement | SVGGElement>) => {
+  const getWorldFromEvent = (event: ReactPointerEvent<SVGSVGElement | SVGCircleElement | SVGGElement | SVGPathElement>) => {
     const svgPoint = getSvgPointFromClient(event.clientX, event.clientY);
     return screenToWorld(svgPoint, width, height, viewport);
   };
 
-  const buildDragEntities = (clickedType: EntityType, clickedIndex: number | undefined): DragEntity[] => {
-    const isPartOfCurrentSelection =
-      clickedType === 'start_pose'
-        ? selectedIds.includes('start_pose')
-        : selectedIds.includes(`${clickedType}:${clickedIndex ?? 0}` as EntityTargetId);
+  const isMovableId = (id: EntityTargetId): id is MovableTargetId =>
+    id === 'start_pose' || id.startsWith('cone:') || id.startsWith('path_point:');
 
-    const selectionSource: MovableTargetId[] =
-      clickedType === 'start_pose'
-        ? ['start_pose']
-        : isPartOfCurrentSelection && selectedIds.length > 1
-          ? selectedIds.filter((item): item is MovableTargetId => item !== 'track')
-          : [`${clickedType}:${clickedIndex ?? 0}` as MovableTargetId];
+  const buildDragEntities = (clickedType: EntityType, clickedId: string | undefined): DragEntity[] => {
+    if (clickedType === 'start_pose') {
+      const selectionSource: MovableTargetId[] = selectedIds.length > 1
+        ? selectedIds.filter(isMovableId)
+        : ['start_pose'];
+      return selectionSource.flatMap((targetId): DragEntity[] => {
+        if (targetId === 'start_pose') {
+          return [{ targetId, x: track.start_pose.x, y: track.start_pose.y }];
+        }
+        return targetIdToDragEntity(targetId);
+      });
+    }
 
-    return selectionSource.flatMap((targetId): DragEntity[] => {
-      if (targetId === 'start_pose') {
-        return [{ targetId, x: track.start_pose.x, y: track.start_pose.y } satisfies DragEntity];
-      }
-      if (targetId.startsWith('cone:')) {
-        const index = Number(targetId.split(':')[1]);
-        const cone = track.cones[index];
-        return cone ? [{ targetId, x: cone.x, y: cone.y } satisfies DragEntity] : [];
-      }
-      if (targetId.startsWith('mid_point:')) {
-        const index = Number(targetId.split(':')[1]);
-        const point = track.mid_points?.[index];
-        return point ? [{ targetId, x: point.x, y: point.y } satisfies DragEntity] : [];
-      }
-      return [];
-    });
+    if (clickedType === 'cone' && clickedId !== undefined) {
+      const coneIndex = Number(clickedId);
+      const coneTargetId: MovableTargetId = `cone:${coneIndex}`;
+      const selectionSource: MovableTargetId[] = selectedIds.length > 1
+        ? selectedIds.filter(isMovableId)
+        : [coneTargetId];
+      return selectionSource.flatMap((targetId): DragEntity[] => targetIdToDragEntity(targetId));
+    }
+
+    if (clickedType === 'path_point' && clickedId !== undefined) {
+      const pointTargetId: MovableTargetId = `path_point:${clickedId}`;
+      const selectionSource: MovableTargetId[] = selectedIds.length > 1
+        ? selectedIds.filter(isMovableId)
+        : [pointTargetId];
+      return selectionSource.flatMap((targetId): DragEntity[] => targetIdToDragEntity(targetId));
+    }
+
+    return [];
+  };
+
+  const targetIdToDragEntity = (targetId: MovableTargetId): DragEntity[] => {
+    if (targetId === 'start_pose') {
+      return [{ targetId, x: track.start_pose.x, y: track.start_pose.y }];
+    }
+    if (targetId.startsWith('cone:')) {
+      const index = Number(targetId.split(':')[1]);
+      const cone = track.cones[index];
+      return cone ? [{ targetId, x: cone.x, y: cone.y }] : [];
+    }
+    if (targetId.startsWith('path_point:')) {
+      const pointId = targetId.slice('path_point:'.length);
+      const point = track.path.points[pointId];
+      return point ? [{ targetId, x: point.x, y: point.y }] : [];
+    }
+    return [];
   };
 
   const collectSelectionIds = (box: SelectionBoxState): EntityTargetId[] => {
@@ -192,31 +266,48 @@ export function Canvas(props: CanvasProps) {
 
     const ids: EntityTargetId[] = [];
 
-    track.cones.forEach((cone, index) => {
-      if (selectionFilter === 'mid_point') {
-        return;
-      }
-      const point = worldToScreen(cone, width, height, viewport);
-      if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) {
-        ids.push(`cone:${index}`);
-      }
-    });
+    if (selectionFilter !== 'path_point' && selectionFilter !== 'path_segment') {
+      track.cones.forEach((cone, index) => {
+        if (selectionFilter === 'cone' || selectionFilter === 'all') {
+          const point = worldToScreen(cone, width, height, viewport);
+          if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) {
+            ids.push(`cone:${index}`);
+          }
+        }
+      });
+    }
 
-    track.mid_points?.forEach((pointData, index) => {
-      if (selectionFilter === 'cone') {
-        return;
-      }
-      const point = worldToScreen(pointData, width, height, viewport);
-      if (point.x >= left && point.x <= right && point.y >= top && point.y <= bottom) {
-        ids.push(`mid_point:${index}`);
-      }
-    });
+    if (selectionFilter === 'all' || selectionFilter === 'path_point') {
+      Object.entries(track.path.points).forEach(([pointId, pointData]) => {
+        const screenPt = worldToScreen(toPoint3D(pointData), width, height, viewport);
+        if (screenPt.x >= left && screenPt.x <= right && screenPt.y >= top && screenPt.y <= bottom) {
+          ids.push(`path_point:${pointId}`);
+        }
+      });
+    }
+
+    if (selectionFilter === 'all' || selectionFilter === 'path_segment') {
+      pathRenderSources.forEach((segSrc) => {
+        if (segSrc.errors.length > 0 && selectionFilter !== 'all') {
+          return;
+        }
+        const allPointsOnScreen = segSrc.sampledPoints.every((pt) => {
+          const screenPt = worldToScreen(toPoint3D(pt), width, height, viewport);
+          return screenPt.x >= left && screenPt.x <= right && screenPt.y >= top && screenPt.y <= bottom;
+        });
+        if (allPointsOnScreen) {
+          ids.push(`path_segment:${segSrc.segmentId}`);
+        }
+      });
+    }
 
     return ids;
   };
 
   const collectSelectedPoints = () => {
-    const rotatableIds = selectedIds.filter((targetId): targetId is MovableTargetId => targetId !== 'track');
+    const rotatableIds = selectedIds.filter((targetId): targetId is MovableTargetId =>
+      targetId !== 'track' && !targetId.startsWith('path_segment:'),
+    );
 
     return rotatableIds.flatMap((targetId): SelectedPoint[] => {
       if (targetId === 'start_pose') {
@@ -227,9 +318,9 @@ export function Canvas(props: CanvasProps) {
         const cone = track.cones[index];
         return cone ? [{ targetId, x: cone.x, y: cone.y }] : [];
       }
-      if (targetId.startsWith('mid_point:')) {
-        const index = Number(targetId.split(':')[1]);
-        const point = track.mid_points?.[index];
+      if (targetId.startsWith('path_point:')) {
+        const pointId = targetId.slice('path_point:'.length);
+        const point = track.path.points[pointId];
         return point ? [{ targetId, x: point.x, y: point.y }] : [];
       }
       return [];
@@ -287,12 +378,12 @@ export function Canvas(props: CanvasProps) {
       return;
     }
 
-    if (activeTool === 'add_cone' || activeTool === 'add_mid_point') {
+    if (activeTool === 'add_cone' || activeTool === 'add_path_point') {
       const world = maybeSnapPoint(getWorldFromEvent(event));
       if (activeTool === 'add_cone') {
         onAddConeAt(world.x, world.y);
       } else {
-        onAddMidPointAt(world.x, world.y);
+        onAddPathPointAt(world.x, world.y);
       }
       return;
     }
@@ -302,9 +393,9 @@ export function Canvas(props: CanvasProps) {
   };
 
   const startDrag = (
-    event: ReactPointerEvent<SVGCircleElement | SVGGElement>,
+    event: ReactPointerEvent<SVGCircleElement | SVGGElement | SVGPathElement>,
     entityType: EntityType,
-    entityIndex: number | undefined,
+    entityId: string | undefined,
     entityX: number,
     entityY: number,
   ) => {
@@ -320,16 +411,34 @@ export function Canvas(props: CanvasProps) {
       return;
     }
 
-    const clickedId = entityType === 'start_pose' ? 'start_pose' : (`${entityType}:${entityIndex ?? 0}` as `cone:${number}` | `mid_point:${number}`);
-    const dragEntities = buildDragEntities(entityType, entityIndex);
-    onSelectEntities(dragEntities.map((item) => item.targetId));
+    let clickedId: EntityTargetId;
+    if (entityType === 'start_pose') {
+      clickedId = 'start_pose';
+    } else if (entityType === 'cone') {
+      clickedId = `cone:${entityId ?? 0}` as EntityTargetId;
+    } else if (entityType === 'path_point') {
+      clickedId = `path_point:${entityId ?? ''}` as EntityTargetId;
+    } else {
+      clickedId = `path_segment:${entityId ?? ''}` as EntityTargetId;
+    }
+
+    const dragEntities = buildDragEntities(entityType, entityId);
+    onSelectEntities(dragEntities.length > 0 ? dragEntities.map((item) => item.targetId) : [clickedId]);
 
     const world = getWorldFromEvent(event);
     onBeginMoveBatch();
     setDragState({
-      entities: dragEntities.length > 0 ? dragEntities : [{ targetId: clickedId, x: entityX, y: entityY }],
+      entities: dragEntities.length > 0 ? dragEntities : [{ targetId: clickedId as MovableTargetId, x: entityX, y: entityY }],
       pointerStartWorld: world,
     });
+  };
+
+  const handleSegmentClick = (event: ReactPointerEvent<SVGPathElement>, segmentId: string) => {
+    event.stopPropagation();
+    if (event.button !== 0) {
+      return;
+    }
+    onSelectEntity(`path_segment:${segmentId}`);
   };
 
   const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -388,9 +497,10 @@ export function Canvas(props: CanvasProps) {
         onMoveCone(index, nextX, nextY);
         return;
       }
-      if (entity.targetId.startsWith('mid_point:')) {
-        const index = Number(entity.targetId.split(':')[1]);
-        onMoveMidPoint(index, nextX, nextY);
+      if (entity.targetId.startsWith('path_point:')) {
+        const pointId = entity.targetId.slice('path_point:'.length);
+        onMovePathPoint(pointId, nextX, nextY);
+        return;
       }
       return;
     }
@@ -492,6 +602,67 @@ export function Canvas(props: CanvasProps) {
         <line x1={0} y1={height * 0.5 + viewport.panY} x2={width} y2={height * 0.5 + viewport.panY} stroke="#35507a" strokeDasharray="6 6" />
         <line x1={width * 0.5 + viewport.panX} y1={0} x2={width * 0.5 + viewport.panX} y2={height} stroke="#35507a" strokeDasharray="6 6" />
 
+        {/* Path segments */}
+        {pathRenderSources.map((segSrc) => {
+          const isSelected = selectedIds.includes(`path_segment:${segSrc.segmentId}`);
+          const baseColor = getSegmentStrokeColor(segSrc);
+          const baseWidth = getSegmentStrokeWidth(segSrc);
+          const selectedWidth = getSelectedSegmentStrokeWidth(segSrc);
+          const strokeColor = isSelected ? '#ffffff' : baseColor;
+          const strokeWidth = isSelected ? selectedWidth : baseWidth;
+          const hasPathData = segSrc.pathData.length > 0;
+          const screenPathData = worldToScreenPathData(segSrc, width, height, viewport);
+
+          return (
+            <g key={`seg-${segSrc.segmentId}`}>
+              {/* Invisible wider click target */}
+              {screenPathData.length > 0 && (
+                <path
+                  d={screenPathData}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  style={{ cursor: 'pointer' }}
+                  onPointerDown={(event) => handleSegmentClick(event, segSrc.segmentId)}
+                />
+              )}
+              {/* Visible path */}
+              {screenPathData.length > 0 && (
+                <path
+                  d={screenPathData}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={strokeWidth}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  opacity={isSelected ? 1 : 0.9}
+                  style={{ pointerEvents: 'none' }}
+                />
+              )}
+              {/* Fallback: render sampled points as small dots if no pathData */}
+              {!hasPathData && segSrc.sampledPoints.length > 0 && (
+                <>
+                  {segSrc.sampledPoints.map((pt, ptIdx) => {
+                    const screenPt = worldToScreen(toPoint3D(pt), width, height, viewport);
+                    return (
+                      <circle
+                        key={`seg-fb-${segSrc.segmentId}-${ptIdx}`}
+                        cx={screenPt.x}
+                        cy={screenPt.y}
+                        r={1.5}
+                        fill={strokeColor}
+                        opacity={0.7}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    );
+                  })}
+                </>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Start pose arrow */}
         <g>
           <line x1={startPoint.x} y1={startPoint.y} x2={arrowPoint.x} y2={arrowPoint.y} stroke="#ffffff" strokeWidth={2} />
           <circle
@@ -505,29 +676,32 @@ export function Canvas(props: CanvasProps) {
           />
         </g>
 
-        {track.mid_points?.map((point, index) => {
-          const screen = worldToScreen(point, width, height, viewport);
-          const isSelected = selectedIds.includes(`mid_point:${index}`);
+        {/* Path points */}
+        {Object.entries(track.path.points).map(([pointId, pointData]) => {
+          const screen = worldToScreen(toPoint3D(pointData), width, height, viewport);
+          const isSelected = selectedIds.includes(`path_point:${pointId}`);
           return (
             <circle
-              key={`mid-${index}`}
+              key={`pp-${pointId}`}
               cx={screen.x}
               cy={screen.y}
               r={isSelected ? 7 : 5}
               fill="#d6d9e2"
               stroke={isSelected ? '#61dafb' : '#8892a0'}
               strokeWidth={isSelected ? 3 : 1.5}
-              onPointerDown={(event) => startDrag(event, 'mid_point', index, point.x, point.y)}
+              style={{ cursor: 'pointer' }}
+              onPointerDown={(event) => startDrag(event, 'path_point', pointId, pointData.x, pointData.y)}
             />
           );
         })}
 
+        {/* Cones */}
         {track.cones.map((cone, index) => {
           const screen = worldToScreen(cone, width, height, viewport);
           const radius = Math.max(6, coneRadius(cone.size) * viewport.scale);
           const isSelected = selectedIds.includes(`cone:${index}`);
           return (
-            <g key={`cone-${index}`} onPointerDown={(event) => startDrag(event, 'cone', index, cone.x, cone.y)}>
+            <g key={`cone-${index}`} onPointerDown={(event) => startDrag(event, 'cone', String(index), cone.x, cone.y)}>
               <circle
                 cx={screen.x}
                 cy={screen.y}
@@ -545,6 +719,7 @@ export function Canvas(props: CanvasProps) {
           );
         })}
 
+        {/* Selection outline + rotate handle */}
         {selectionRect && selectedPoints.length > 0 && !selectionBox && (
           <>
             <rect
@@ -571,6 +746,7 @@ export function Canvas(props: CanvasProps) {
           </>
         )}
 
+        {/* Selection box */}
         {selectionBox && (
           <rect
             x={Math.min(selectionBox.start.x, selectionBox.current.x)}

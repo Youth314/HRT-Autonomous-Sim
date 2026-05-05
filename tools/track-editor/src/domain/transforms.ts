@@ -1,4 +1,4 @@
-import type { Cone, Point3D, Pose3D, TrackData } from '../types/track';
+import type { Cone, PathPoint, Pose3D, TrackData } from '../types/track';
 
 export interface TransformOrigin {
   x: number;
@@ -43,7 +43,7 @@ function resolveOrigin(track: TrackData, origin?: TransformOrigin): TransformOri
   return origin ?? { x: track.start_pose.x, y: track.start_pose.y };
 }
 
-function translatePoint<T extends Point3D>(point: T, dx: number, dy: number): T {
+function translatePoint<T extends PathPoint>(point: T, dx: number, dy: number): T {
   return {
     ...point,
     x: point.x + dx,
@@ -72,7 +72,7 @@ function rotatePose<T extends Pose3D>(pose: T, angleRad: number, origin: Transfo
   };
 }
 
-function rotatePoint3D<T extends Point3D>(point: T, angleRad: number, origin: TransformOrigin): T {
+function rotatePoint3D<T extends PathPoint>(point: T, angleRad: number, origin: TransformOrigin): T {
   const rotated = rotateXY(point.x, point.y, angleRad, origin);
   return {
     ...point,
@@ -81,7 +81,7 @@ function rotatePoint3D<T extends Point3D>(point: T, angleRad: number, origin: Tr
   };
 }
 
-function scalePoint<T extends Point3D>(point: T, factor: number, origin: TransformOrigin): T {
+function scalePoint<T extends PathPoint>(point: T, factor: number, origin: TransformOrigin): T {
   return {
     ...point,
     x: origin.x + (point.x - origin.x) * factor,
@@ -89,7 +89,7 @@ function scalePoint<T extends Point3D>(point: T, factor: number, origin: Transfo
   };
 }
 
-function mirrorPoint<T extends Point3D>(point: T, axis: MirrorAxis, origin: TransformOrigin): T {
+function mirrorPoint<T extends PathPoint>(point: T, axis: MirrorAxis, origin: TransformOrigin): T {
   if (axis === 'x') {
     return {
       ...point,
@@ -114,6 +114,15 @@ function mirrorPose(cone: Cone | Pose3D, axis: MirrorAxis, origin: TransformOrig
   };
 }
 
+function mapPathPoints(track: TrackData, transform: (point: PathPoint) => PathPoint): TrackData['path'] {
+  return {
+    ...track.path,
+    points: Object.fromEntries(Object.entries(track.path.points).map(([pointId, point]) => [pointId, transform(point)])),
+    segments: track.path.segments,
+    order: track.path.order,
+  };
+}
+
 export function translateTrack(track: TrackData, params: TranslateParams): TrackData {
   const { dx, dy } = params;
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) {
@@ -124,7 +133,7 @@ export function translateTrack(track: TrackData, params: TranslateParams): Track
     ...track,
     start_pose: translatePoint(track.start_pose, dx, dy),
     cones: track.cones.map((cone) => translatePoint(cone, dx, dy)),
-    mid_points: track.mid_points?.map((point) => translatePoint(point, dx, dy)),
+    path: mapPathPoints(track, (point) => translatePoint(point, dx, dy)),
   };
 }
 
@@ -139,7 +148,7 @@ export function rotateTrack(track: TrackData, params: RotateParams): TrackData {
     ...track,
     start_pose: rotatePose(track.start_pose, angleRad, origin),
     cones: track.cones.map((cone) => rotatePose(cone, angleRad, origin) as Cone),
-    mid_points: track.mid_points?.map((point) => rotatePoint3D(point, angleRad, origin)),
+    path: mapPathPoints(track, (point) => rotatePoint3D(point, angleRad, origin)),
   };
 }
 
@@ -154,7 +163,7 @@ export function scaleTrack(track: TrackData, params: ScaleParams): TrackData {
     ...track,
     start_pose: scalePoint(track.start_pose, factor, origin),
     cones: track.cones.map((cone) => scalePoint(cone, factor, origin)),
-    mid_points: track.mid_points?.map((point) => scalePoint(point, factor, origin)),
+    path: mapPathPoints(track, (point) => scalePoint(point, factor, origin)),
   };
 }
 
@@ -164,6 +173,6 @@ export function mirrorTrack(track: TrackData, params: MirrorParams): TrackData {
     ...track,
     start_pose: mirrorPose(track.start_pose, params.axis, origin) as Pose3D,
     cones: track.cones.map((cone) => mirrorPose(cone, params.axis, origin) as Cone),
-    mid_points: track.mid_points?.map((point) => mirrorPoint(point, params.axis, origin)),
+    path: mapPathPoints(track, (point) => mirrorPoint(point, params.axis, origin)),
   };
 }

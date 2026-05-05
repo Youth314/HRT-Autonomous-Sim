@@ -1,11 +1,12 @@
 import type { EditorConfig, TrackOption } from '../config/types';
 import { createEmptyTrack } from '../domain/defaults';
-import { addCone, addMidPoint, batchPatchCones, batchPatchMidPoints, moveEntities, patchCone, patchMidPoint, patchStartPose, removeEntities, rotateSelection, setTrackName } from '../domain/operations';
+import { addCone, addPathPoint, addPathSegment, batchPatchCones, moveEntities, movePathOrder, patchCone, patchPathPoint, patchPathSegment, patchStartPose, removeEntities, renamePathPoint, rotateSelection, setTrackName } from '../domain/operations';
 import { validateTrack } from '../domain/validators';
-import type { Cone, EntityTargetId, Point3D, Pose3D, SelectionFilter, TrackData, ValidationIssue } from '../types/track';
+import type { Cone, EntityTargetId, PathPoint, PathSegment, Point3D, Pose3D, SelectionFilter, SegmentType, TrackData, ValidationIssue } from '../types/track';
+import type { PathOrderMoveTarget } from '../domain/operations';
 import { DEFAULT_GRID_SNAP_STEP, defaultViewport, sanitizeSnapStep, type ViewportState } from '../utils/geometry';
 
-export type ActiveTool = 'select' | 'pan' | 'add_cone' | 'add_mid_point';
+export type ActiveTool = 'select' | 'pan' | 'add_cone' | 'add_path_point';
 
 export interface EditorState {
   config: EditorConfig;
@@ -41,20 +42,23 @@ export type EditorAction =
   | { type: 'updateTrackName'; value: string }
   | { type: 'updateStartPose'; patch: Partial<Pose3D> }
   | { type: 'updateCone'; index: number; patch: Partial<Cone> }
-  | { type: 'updateMidPoint'; index: number; patch: Partial<Point3D> }
+  | { type: 'updatePathPoint'; pointId: string; patch: Partial<PathPoint> }
+  | { type: 'renamePathPoint'; oldId: string; newId: string }
+  | { type: 'updatePathSegment'; segmentId: string; patch: Partial<PathSegment> }
   | { type: 'batchPatchSelectedCones'; patch: Partial<Cone> }
-  | { type: 'batchPatchSelectedMidPoints'; patch: Partial<Point3D> }
   | { type: 'rotateSelectedGroup'; angleRad: number }
   | {
       type: 'updateSelectionPositions';
       updates: Array<
         | { targetId: 'start_pose'; x: number; y: number }
         | { targetId: `cone:${number}`; x: number; y: number }
-        | { targetId: `mid_point:${number}`; x: number; y: number }
+        | { targetId: `path_point:${string}`; x: number; y: number }
       >;
     }
   | { type: 'addCone'; position?: Point3D }
-  | { type: 'addMidPoint'; position?: Point3D }
+  | { type: 'addPathPoint'; position?: Point3D }
+  | { type: 'addPathSegment'; segmentType: SegmentType; pointIds?: string[] }
+  | { type: 'movePathOrder'; segmentId: string; target: PathOrderMoveTarget }
   | { type: 'deleteSelectedEntity' }
   | { type: 'selectIssueTarget'; targetId?: EntityTargetId };
 
@@ -64,13 +68,16 @@ export function isHistoryTrackedAction(action: EditorAction): boolean {
     case 'updateTrackName':
     case 'updateStartPose':
     case 'updateCone':
-    case 'updateMidPoint':
+    case 'updatePathPoint':
+    case 'renamePathPoint':
+    case 'updatePathSegment':
     case 'batchPatchSelectedCones':
-    case 'batchPatchSelectedMidPoints':
     case 'rotateSelectedGroup':
     case 'updateSelectionPositions':
     case 'addCone':
-    case 'addMidPoint':
+    case 'addPathPoint':
+    case 'addPathSegment':
+    case 'movePathOrder':
     case 'deleteSelectedEntity':
       return true;
     default:
@@ -169,8 +176,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'updateCone': {
       return updateTrack(state, patchCone(state.track, action.index, action.patch));
     }
-    case 'updateMidPoint': {
-      return updateTrack(state, patchMidPoint(state.track, action.index, action.patch));
+    case 'updatePathPoint': {
+      return updateTrack(state, patchPathPoint(state.track, action.pointId, action.patch), {
+        statusMessage: `已更新 path point：${action.pointId}。`,
+      });
+    }
+    case 'renamePathPoint': {
+      return updateTrack(state, renamePathPoint(state.track, action.oldId, action.newId), {
+        statusMessage: `已重命名 path point：${action.oldId} → ${action.newId}。`,
+      });
+    }
+    case 'updatePathSegment': {
+      return updateTrack(state, patchPathSegment(state.track, action.segmentId, action.patch), {
+        statusMessage: `已更新 path segment：${action.segmentId}。`,
+      });
     }
     case 'batchPatchSelectedCones': {
       const indexes = state.selectedIds
@@ -178,14 +197,6 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         .map((item) => Number(item.split(':')[1]));
       return updateTrack(state, batchPatchCones(state.track, indexes, action.patch), {
         statusMessage: `已批量更新 ${indexes.length} 个 cone。`,
-      });
-    }
-    case 'batchPatchSelectedMidPoints': {
-      const indexes = state.selectedIds
-        .filter((item): item is `mid_point:${number}` => item.startsWith('mid_point:'))
-        .map((item) => Number(item.split(':')[1]));
-      return updateTrack(state, batchPatchMidPoints(state.track, indexes, action.patch), {
-        statusMessage: `已批量更新 ${indexes.length} 个 mid_point。`,
       });
     }
     case 'rotateSelectedGroup': {
@@ -200,9 +211,24 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const result = addCone(state.track, action.position ? { x: action.position.x, y: action.position.y } : undefined);
       return updateTrack(state, result.track, { selectedIds: [`cone:${result.index}`], statusMessage: '已新增 cone。' });
     }
-    case 'addMidPoint': {
-      const result = addMidPoint(state.track, action.position ? { x: action.position.x, y: action.position.y } : undefined);
-      return updateTrack(state, result.track, { selectedIds: [`mid_point:${result.index}`], statusMessage: '已新增 mid_point。' });
+    case 'addPathPoint': {
+      const result = addPathPoint(state.track, action.position ? { x: action.position.x, y: action.position.y } : undefined);
+      return updateTrack(state, result.track, { selectedIds: [`path_point:${result.pointId}`], statusMessage: `已新增 path point：${result.pointId}。` });
+    }
+    case 'addPathSegment': {
+      const result = addPathSegment(state.track, action.segmentType, action.pointIds);
+      if (!result.added || !result.segmentId) {
+        const message = result.reason === 'missing-point'
+          ? '新增 path segment 失败：引用的 path point 不存在。'
+          : '新增 path segment 失败：point 数量不符合要求。';
+        return { ...state, statusMessage: message };
+      }
+      return updateTrack(state, result.track, { selectedIds: [`path_segment:${result.segmentId}`], statusMessage: `已新增 path segment：${result.segmentId}。` });
+    }
+    case 'movePathOrder': {
+      return updateTrack(state, movePathOrder(state.track, action.segmentId, action.target), {
+        statusMessage: `已调整 path segment 顺序：${action.segmentId}。`,
+      });
     }
     case 'deleteSelectedEntity': {
       const selectedIds = state.selectedIds.filter((item) => item !== 'track' && item !== 'start_pose');

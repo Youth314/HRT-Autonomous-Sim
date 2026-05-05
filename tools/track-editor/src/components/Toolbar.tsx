@@ -1,6 +1,6 @@
 import type { ActiveTool } from '../store/editorReducer';
 import { useState } from 'react';
-import type { SelectionFilter } from '../types/track';
+import type { SegmentType, SelectionFilter } from '../types/track';
 
 interface ToolbarProps {
   activeTool: ActiveTool;
@@ -8,6 +8,8 @@ interface ToolbarProps {
   onCreateNew: () => void;
   onOpenFile: () => void;
   onSave: () => void;
+  onSaveInPlace: () => void;
+  onSetWorkingDir: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onCopySelection: () => void;
@@ -23,23 +25,30 @@ interface ToolbarProps {
   onToggleConeLabels: (enabled: boolean) => void;
   onDeleteSelected: () => void;
   onAddCone: () => void;
-  onAddMidPoint: () => void;
+  onAddPathPoint: () => void;
+  onAddPathSegment: (segmentType: SegmentType) => void;
   canUndo: boolean;
   canRedo: boolean;
   statusMessage: string;
 }
 
-const tools: ActiveTool[] = ['select', 'add_cone', 'add_mid_point'];
+const tools: ActiveTool[] = ['select', 'add_cone', 'add_path_point'];
 
 const toolLabels: Record<ActiveTool, string> = {
   select: '选择 [1]',
   pan: '平移（中键）',
   add_cone: '点按加 Cone [2]',
-  add_mid_point: '点按加 MidPoint [3]',
+  add_path_point: '点按加 Path Point [3]',
 };
 
+const segmentButtons: Array<{ type: SegmentType; label: string }> = [
+  { type: 'line', label: '新增 Line Segment' },
+  { type: 'arc', label: '新增 Arc Segment' },
+  { type: 'bezier', label: '新增 Bezier Segment' },
+];
+
 export function Toolbar(props: ToolbarProps) {
-  const { activeTool, canPaste, canRedo, canUndo, gridSnapEnabled, gridSnapSize, onAddCone, onAddMidPoint, onCopySelection, onCreateNew, onDeleteSelected, onGridSnapSizeChange, onOpenFile, onPasteSelection, onRedo, onSave, onSelectTool, onSelectionFilterChange, onToggleConeLabels, onToggleGridSnap, onUndo, selectionFilter, showConeLabels, statusMessage } = props;
+  const { activeTool, canPaste, canRedo, canUndo, gridSnapEnabled, gridSnapSize, onAddCone, onAddPathPoint, onAddPathSegment, onCopySelection, onCreateNew, onDeleteSelected, onGridSnapSizeChange, onOpenFile, onPasteSelection, onRedo, onSave, onSaveInPlace, onSelectTool, onSelectionFilterChange, onSetWorkingDir, onToggleConeLabels, onToggleGridSnap, onUndo, selectionFilter, showConeLabels, statusMessage } = props;
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
@@ -49,7 +58,9 @@ export function Toolbar(props: ToolbarProps) {
           <span className="toolbar__section-title">文件</span>
           <div className="toolbar__group">
             <button onClick={onCreateNew}>新建</button>
+            <button onClick={onSetWorkingDir}>📁 工作目录</button>
             <button onClick={onOpenFile}>打开 JSON</button>
+            <button onClick={onSaveInPlace}>保存</button>
             <button onClick={onSave}>导出 JSON</button>
           </div>
         </section>
@@ -84,7 +95,10 @@ export function Toolbar(props: ToolbarProps) {
           <span className="toolbar__section-title">对象</span>
           <div className="toolbar__group">
             <button onClick={onAddCone}>新增 Cone</button>
-            <button onClick={onAddMidPoint}>新增 MidPoint</button>
+            <button onClick={onAddPathPoint}>新增 Path Point</button>
+            {segmentButtons.map((button) => (
+              <button key={button.type} onClick={() => onAddPathSegment(button.type)}>{button.label}</button>
+            ))}
           </div>
         </section>
 
@@ -96,7 +110,8 @@ export function Toolbar(props: ToolbarProps) {
               <select value={selectionFilter} onChange={(event) => onSelectionFilterChange(event.target.value as SelectionFilter)}>
                 <option value="all">全部</option>
                 <option value="cone">仅 cone</option>
-                <option value="mid_point">仅 mid_point</option>
+                <option value="path_point">仅 path_point</option>
+                <option value="path_segment">仅 path_segment</option>
               </select>
             </label>
           </div>

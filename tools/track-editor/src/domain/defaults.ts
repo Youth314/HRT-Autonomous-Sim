@@ -1,4 +1,4 @@
-import type { Cone, Point3D, TrackData } from '../types/track';
+import type { Cone, TrackData } from '../types/track';
 
 export const createDefaultCone = (index: number): Cone => ({
   name: `cone_${String(index + 1).padStart(3, '0')}`,
@@ -12,7 +12,7 @@ export const createDefaultCone = (index: number): Cone => ({
   yaw: 0,
 });
 
-export const createDefaultMidPoint = (): Point3D => ({
+export const createDefaultPathPoint = () => ({
   x: 0,
   y: 0,
   z: 0,
@@ -29,5 +29,17 @@ export const createEmptyTrack = (): TrackData => ({
     yaw: 0,
   },
   cones: [],
-  mid_points: [],
+  path: {
+    points: {
+      start: { x: 0, y: 0 },
+      end: { x: 1, y: 0 },
+    },
+    segments: {
+      main: {
+        type: 'line',
+        point_ids: ['start', 'end'],
+      },
+    },
+    order: ['main'],
+  },
 });

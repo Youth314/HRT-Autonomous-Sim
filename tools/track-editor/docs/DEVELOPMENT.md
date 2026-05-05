@@ -19,7 +19,7 @@
 
 - 不在 React 组件里直接写死读取具体项目赛道目录（当前默认适配的是 `src/hps/hps_description/tracks/default`）
 - 不依赖浏览器直接访问用户本地目录
-- 不把“项目目录结构”写死在界面逻辑里
+- 不把"项目目录结构"写死在界面逻辑里
 
 项目绑定通过以下两层完成：
 
@@ -40,7 +40,153 @@
 - 把组件间职责重新打乱
 - 因为加一个功能就引入重型依赖
 
-## 3. 当前目录结构
+## 3. Phase 2 路径数据模型
+
+### 3.1 顶层结构
+
+Phase 2 在 `TrackData` 上引入必填的 `path: TrackPath` 字段：
+
+```ts
+interface TrackPath {
+  points: Record<string, PathPoint>;
+  segments: Record<string, PathSegment>;
+  order: string[];
+}
+```
+
+- `points`：路径点字典，key 为点 id（如 `"start"`、`"line_end"`）
+- `segments`：路径段字典，key 为段 id（如 `"first_segment"`）
+- `order`：段的有序排列，决定路径前进方向
+
+### 3.2 路径点（PathPoint）
+
+```ts
+interface PathPoint {
+  x: number;
+  y: number;
+  z?: number;   // 可选
+}
+```
+
+- `x`/`y` 必填且须为有限数字
+- `z` 可选，不存在时等同于未定义
+
+### 3.3 路径段（PathSegment）
+
+三段联合类型：
+
+```ts
+type PathSegment = LineSegment | ArcSegment | BezierSegment;
+
+interface LineSegment   { type: 'line';   point_ids: [string, string]; }
+interface ArcSegment    { type: 'arc';    point_ids: [string, string, string]; }
+interface BezierSegment { type: 'bezier'; point_ids: [string, string, ...string[]]; }
+```
+
+| 类型    | 最少点数 | 最多点数 |
+|---------|---------|---------|
+| line    | 2       | 2       |
+| arc     | 3       | 3       |
+| bezier  | 2       | 无上限   |
+
+### 3.4 闭合性推导
+
+路径闭合性不存储在数据中。`path.order` 中首个 segment 的 `start` 点与最后一个 segment 的 `end` 点相同时即为闭合。
+
+**重要**：JSON 中不得出现 `path.closed` 字段。校验器会将此视为错误。UI 中的开闭合状态从 order 端点推导显示。
+
+## 4. Segment 注册表与渲染源
+
+### 4.1 Segment 注册表（`src/domain/segments.ts`）
+
+`SEGMENT_REGISTRY` 是一个由 segment type 到 `SegmentDefinition` 的映射：
+
+```ts
+interface SegmentDefinition {
+  type: SegmentType;
+  label: string;
+  pointCount: SegmentPointCountRule;    // { min, max? }
+  buildGeometry: SegmentGeometryBuilder; // (input) → { sampledPoints, pathData, warnings }
+}
+
+const SEGMENT_REGISTRY: Record<SegmentType, SegmentDefinition> = {
+  line:   { type: 'line',   label: 'Line',   pointCount: { min: 2, max: 2 }, buildGeometry: buildLineGeometry },
+  arc:    { type: 'arc',    label: 'Arc',    pointCount: { min: 3, max: 3 }, buildGeometry: buildArcGeometry },
+  bezier: { type: 'bezier', label: 'Bezier', pointCount: { min: 2 },        buildGeometry: buildBezierGeometry },
+};
+```
+
+几何构建算法：
+- **line**：直接取两点，生成 `M x1 y1 L x2 y2`
+- **arc**：外接圆求解（circumcircle），采样 32 个点。三点共线时回落为直线并产生 `arc-collinear` warning
+- **bezier**：De Casteljau 算法采样 32 个点
+
+### 4.2 渲染源模式（Render Source）
+
+每个 segment 通过 `buildSegmentRenderSource(track, segmentId)` 解析为 `SegmentRenderSource`：
+
+```ts
+interface SegmentRenderSource {
+  segmentId: string;
+  type: SegmentType | string;
+  pointIds: string[];       // 引用的点 id
+  startPointId?: string;    // point_ids[0]
+  endPointId?: string;      // point_ids[last]
+  sourcePoints: PathPoint[]; // 解析后的源点
+  sampledPoints: PathPoint[]; // 采样后的渲染点
+  pathData: string;          // SVG path d 字符串
+  warnings: SegmentRenderIssue[];
+  errors: SegmentRenderIssue[];
+}
+```
+
+批量入口：`buildPathRenderSources(track)` 按 `path.order` 遍历并返回所有 segment 的渲染源。
+
+错误码（`SegmentRenderIssueCode`）：
+- `missing-segment`：segment id 不存在
+- `unsupported-segment-type`：type 不在注册表中
+- `invalid-point-count`：点数量不符合该 type 的规则
+- `missing-point`：point_ids 引用了不存在的 path point
+- `invalid-point`：被引用点的坐标非有限
+- `arc-collinear`：三点共线，渲染回落为直线
+
+画布（`Canvas.tsx`）使用 `buildPathRenderSources` 的结果绘制可见路径（`pathData`）和不可见点击目标。
+
+## 5. 校验器与 Schema 分离
+
+### 5.1 运行时校验器（`src/domain/validators.ts`）
+
+自定义轻量校验器，输出 `ValidationIssue[]`。Phase 2 新增的校验规则：
+
+- `path` 为必填字段；缺失则抛出错误
+- `path.points` 和 `path.segments` 必须为非空对象
+- segment type 必须是 `line` / `arc` / `bezier`
+- segment point 数量符合对应规则
+- `point_ids` 中的每个 id 必须指向存在的 path point
+- `path.order` 必须为非空数组，元素唯一，且每个 id 都存在于 segments 中
+- 相邻 segment 在 order 中必须首尾相连
+- **禁止** `path.closed` 字段存在
+- `coerceTrackData()` 遇到缺少 `path` 的旧格式数据会抛出异常
+
+### 5.2 JSON Schema（`src/schema/path-track.schema.json`）
+
+独立的 JSON Schema 定义文件（draft 2020-12），用于描述 Phase 2 路径赛道的数据形状。包含：
+
+- point2d / pose3d / cone 子定义
+- segmentType 枚举（`line` / `arc` / `bezier`）
+- lineSegment / arcSegment / bezierSegment 定义（含 `point_ids` 的 minItems/maxItems 约束）
+- segment 联合类型（oneOf）
+- path 对象定义：points（minProperties: 1）、segments（minProperties: 1）、order（minItems: 1, uniqueItems: true）
+
+**注意**：此 schema 文件是设计参考文档，编辑器不在运行时进行完整 JSON Schema 验证。运行时校验由 `validators.ts` 独立完成。
+
+`src/schema/track.schema.json` 保留为旧版 schema 历史参考（不含 `path` 字段）。
+
+### 5.3 无 JSONC 运行时支持
+
+编辑器不解析 JSONC（带注释的 JSON）。所有通过文件选择器读取的文件、通过适配脚本复制的文件，均假定为严格 JSON。Schema 文件使用标准 JSON（`.json` 扩展名），不依赖 JSONC 解析器。
+
+## 6. 当前目录结构
 
 ```text
 tools/track-editor/
@@ -69,11 +215,13 @@ tools/track-editor/
 │   │   ├── defaults.ts
 │   │   ├── generators.ts
 │   │   ├── operations.ts
+│   │   ├── segments.ts        ← Phase 2: segment 注册表与渲染源
 │   │   ├── trackApi.ts
 │   │   ├── transforms.ts
 │   │   └── validators.ts
 │   ├── schema/
-│   │   └── track.schema.json
+│   │   ├── track.schema.json          ← 旧版（无 path）
+│   │   └── path-track.schema.json     ← Phase 2 路径赛道 schema
 │   ├── store/
 │   │   ├── editorReducer.ts
 │   │   └── useEditorStore.ts
@@ -93,362 +241,183 @@ tools/track-editor/
 └── vite.config.ts
 ```
 
-## 4. 核心模块说明
+### Phase 2 新增文件
 
-### 4.1 `src/types/track.ts`
+- `src/domain/segments.ts` — segment 注册表、渲染源构建、几何算法（circumcircle、De Casteljau）
+- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义
 
-定义核心数据模型：
+### Phase 2 重大修改文件
 
-- `TrackData`
-- `Cone`
-- `Pose3D`
-- `Point3D`
-- `ValidationIssue`
+- `src/types/track.ts` — 新增 `TrackPath`、`PathPoint`、`PathSegment`、`SegmentType`、`PathSelectionId`、更新 `EntityTargetId` 和 `SelectionFilter`
+- `src/domain/operations.ts` — 新增 `patchPathPoint`、`renamePathPoint`、`addPathPoint`、`removePathPoint`、`patchPathSegment`、`addPathSegment`、`removePathSegment`、`movePathOrder` 等路径操作
+- `src/domain/validators.ts` — 新增 `validatePath()`、更新 `coerceTrackData()` 拒绝旧格式
+- `src/domain/defaults.ts` — `createEmptyTrack()` 现包含默认 `path`（一个 line segment）
+- `src/domain/generators.ts` — generator 使用 `addPathPoint` 生成路径点
+- `src/store/editorReducer.ts` — 新增 path-related actions（`updatePathPoint`、`renamePathPoint`、`updatePathSegment`、`addPathSegment`、`movePathOrder`）
+- `src/components/Canvas.tsx` — 渲染 path segments 曲线和点击目标
+- `src/components/PropertyPanel.tsx` — path point 和 path segment 编辑 UI
+- `src/components/ErrorPanel.tsx` — 显示 path 校验错误
+- `src/components/Toolbar.tsx` — 工具模式更新（模式 3 改为 Path Point），新增 path 操作按钮
+
+## 7. 核心模块说明
+
+### 7.1 `src/types/track.ts`
+
+定义核心数据模型。Phase 2 新增：
+
+- `PathPoint`、`PathSegment`（及其子类型 `LineSegment`/`ArcSegment`/`BezierSegment`）
+- `TrackPath`（`points`/`segments`/`order`）
+- `SegmentType` 联合类型（`'line' | 'arc' | 'bezier'`）
+- `PathSelectionId`、更新 `EntityTargetId`（新增 `path_point:*` 和 `path_segment:*`）
+- `SelectionFilter` 新增 `'path_point'` 和 `'path_segment'`
 
 如果 JSON 结构变化，**优先先改这里**。
 
-### 4.2 `src/domain/defaults.ts`
+### 7.2 `src/domain/defaults.ts`
 
 用于：
 
-- 创建空白 track
+- 创建空白 track（现包含默认 `path`：一个 `line` segment，两个点 `start`→`end`）
 - 创建默认 cone
-- 创建默认 mid_point
+- 创建默认 path point（`{ x: 0, y: 0, z: 0 }`）
 
 新增默认字段时，必须同步更新这里。
 
-### 4.3 `src/domain/operations.ts`
+### 7.3 `src/domain/segments.ts`（Phase 2 新增）
+
+**这是 Phase 2 的核心模块**，包含：
+
+- `SEGMENT_REGISTRY`：segment 类型注册表，定义每种类型的标签、点数约束和几何构建函数
+- `buildSegmentRenderSource(track, segmentId)`：为单个 segment 构建渲染源（解析点、验证点数、调用几何 builder）
+- `buildPathRenderSources(track)`：按 `path.order` 返回所有 segment 的渲染源列表
+- `getSegmentEndpoints(segment)`：提取 segment 的起止点 id
+- `validateSegmentPointCount(type, pointCount)`：校验点数是否匹配类型
+- `isSupportedSegmentType(type)`、`getSegmentDefinition(type)`：类型检查与查询
+- 几何算法：circumcircle 外接圆求解、De Casteljau 贝塞尔采样、角度归一化
+
+**扩展新 segment 类型**的步骤：
+1. 在 `SEGMENT_REGISTRY` 中添加条目
+2. 实现 `buildGeometry` 函数（返回 `{ sampledPoints, pathData, warnings }`）
+3. 在 `src/types/track.ts` 中添加对应的 `SegmentType` 值和类型定义
+4. 在 `src/schema/path-track.schema.json` 中添加对应 schema 定义
+5. 在 `src/domain/validators.ts` 的 `segmentTypes` 数组中添加新类型
+
+### 7.4 `src/domain/operations.ts`
 
 这是当前最重要的**领域纯函数层**。
 
-职责：
+Phase 2 新增路径操作：
 
-- 对 `TrackData` 做不可变增删改
-- 不依赖 React
-- 不依赖 reducer
-- 让 UI、算法、外部脚本共享同一套赛道修改逻辑
+- `patchPathPoint(track, pointId, patch)` — 更新 path point
+- `renamePathPoint(track, oldId, newId)` — 重命名并更新所有引用该点的 segment
+- `addPathPoint(track, point?)` — 新增 path point（自动生成 id）
+- `removePathPoint(track, pointId)` — 删除 path point（若被 segment 引用则拒绝）
+- `patchPathSegment(track, segmentId, patch)` — 更新 segment type/point_ids
+- `addPathSegment(track, type, pointIds?)` — 新增 path segment（无 pointIds 时自动创建所需点数的新点）
+- `removePathSegment(track, segmentId)` — 删除 path segment 并从 order 中移除
+- `movePathOrder(track, segmentId, target)` — 在 order 中移动 segment（支持 'up'/'down'/'start'/'end'/数字索引）
 
-当前已提供的接口包括：
+已有操作更新：
+- `moveEntities`：支持 `path_point:*` 目标
+- `removeEntities`：支持删除 path points 和 path segments（points 被引用时拒绝删除）
+- `copyEntities` / `pasteClipboard`：支持复制/粘贴 path points 和 segments
+- `rotateSelection`：旋转时同时处理 path points 的位置
 
-- `setTrackName(...)`
-- `patchStartPose(...)`
-- `patchCone(...)`
-- `patchMidPoint(...)`
-- `addCone(...)`
-- `addMidPoint(...)`
-- `moveEntities(...)`
-- `removeEntities(...)`
+### 7.5 `src/domain/generators.ts`
 
-如果未来要做批量属性编辑、自动编号、镜像、旋转、路径平滑等功能，优先加在这里。
+算法式生成赛道。生成器主要关注 cone 布局，path 数据由用户手动编辑。
 
-### 4.4 `src/domain/generators.ts`
+### 7.6 `src/domain/trackApi.ts`
 
-这是给“算法式生成赛道”准备的入口。
+对外统一导出接口收口层。导出内容包含 segments 模块的函数（`buildSegmentRenderSource`、`buildPathRenderSources`、`SEGMENT_REGISTRY` 等）。
 
-职责：
+### 7.7 `src/domain/transforms.ts`
 
-- 根据参数直接生成合法的 `TrackData`
-- 不依赖 UI
-- 不依赖文件系统
-- 可被按钮、命令、脚本、自动生成器直接调用
+几何变换接口层。Phase 2 变更：变换操作会同时处理 `path.points`（path points 的 xy 与 cones 一并平移/旋转/缩放/镜像）。
 
-当前已实现的示例生成器：
+### 7.8 `src/domain/validators.ts`
 
-- `generateStraightTrack(...)`
-- `generateCircleTrack(...)`
+Phase 2 新增 `validatePath()` 函数，全面校验 path 子结构。关键规则：
 
-这说明后续如果你要加：
+- path 为必填字段
+- path.points / path.segments 为非空对象
+- segment type 和点数量校验
+- point_ids 引用完整性校验
+- path.order 唯一性和存在性校验
+- 相邻 segment 连通性校验
+- 禁止 `closed` 字段
 
-- slalom
-- figure8
-- 贝塞尔中线生成赛道
-- 根据控制点自动布 cone
+`coerceTrackData()` 更新：遇到旧格式（无 `path` 字段）直接 `throw Error`，拒绝加载。
 
-都应该优先放进这层，而不是直接写进组件。
+### 7.9 `src/store/editorReducer.ts`
 
-### 4.5 `src/domain/trackApi.ts`
+Phase 2 新增 actions：
+- `UPDATE_PATH_POINT`
+- `RENAME_PATH_POINT`
+- `UPDATE_PATH_SEGMENT`
+- `ADD_PATH_SEGMENT`
+- `MOVE_PATH_ORDER`
 
-这是对外统一导出的接口收口层。
+`DELETE_SELECTED_ENTITY` 扩展支持 path point/segment 删除。history 跟踪所有 path 数据变更，支持 undo/redo。
 
-目标：
+### 7.10 `src/store/useEditorStore.ts`
 
-- 让后续算法或外部调用不必知道内部文件拆分
-- 用一个稳定入口获取 defaults / validators / operations / generators
+不变更 wrap 逻辑。history 分层策略保持：
 
-建议未来所有“非 UI”调用优先从这里进入。
+- 数据变更（包括 path 操作）进入历史栈
+- 纯 UI 行为不进入历史栈
+- 拖拽通过 beginBatch/endBatch 合并
 
-示例用法：
+### 7.11 `src/components/Canvas.tsx`
 
-```ts
-import { trackApi } from './domain/trackApi';
+Phase 2 新增：
 
-const track = trackApi.generators.generateStraightTrack({
-  trackName: 'demo_straight',
-  length: 30,
-  laneWidth: 3,
-  coneSpacing: 3,
-});
+- 渲染 path segments 曲线（使用 `buildPathRenderSources` 的输出）
+- 可见 SVG path 使用 `pathData`
+- 不可见粗路径作为 segment 点击目标
+- 若 `pathData` 为空（segment 有错误时），回落为 sample 点圆点显示
+- 选中/高亮 path segments
+- 拖拽 path points 通过 `moveEntities` 更新位置
 
-const next = trackApi.operations.addCone(track, {
-  x: 5,
-  y: 2,
-  color: 'yellow',
-}).track;
-```
+### 7.12 `src/components/PropertyPanel.tsx`
 
-### 4.6 `src/domain/transforms.ts`
+Phase 2 新增：
 
-这是“几何变换接口层”，用于对整条赛道做纯函数变换。
+- **path point 编辑**：点 id（可重命名）、x/y/z
+- **path segment 编辑**：
+  - type 下拉（line/arc/bezier）
+  - point_ids 逗号分隔文本编辑
+  - 上移/下移按钮（调整 order 位置）
+  - 删除 segment 按钮
+  - 显示开/闭状态
 
-职责：
+### 7.13 `src/components/ErrorPanel.tsx`
 
-- 平移整条赛道
-- 围绕某个原点旋转整条赛道
-- 围绕某个原点缩放整条赛道
-- 按 `x / y` 轴镜像整条赛道
+已扩展以显示 path 校验错误。点击 path 相关错误可定位到对应的 path point 或 path segment。
 
-当前已提供接口：
+### 7.14 `scripts/generate-project-config.mjs`
 
-- `translateTrack(...)`
-- `rotateTrack(...)`
-- `scaleTrack(...)`
-- `mirrorTrack(...)`
+不变更。适配脚本仍扫描 `*.track.json` 文件并生成 manifest。
 
-设计特点：
+## 8. 配置机制
 
-- 输入输出都是 `TrackData`
-- 不依赖 React
-- 不依赖文件系统
-- 适合被算法、脚本、命令面板、批处理按钮直接调用
-
-重要约定：
-
-- `start_pose`、`cones`、`mid_points` 会一起变换
-- `rotateTrack(...)` 会同步调整 `yaw`
-- `mirrorTrack(...)` 会同步调整 `yaw`
-- `scaleTrack(...)` 只缩放位置，不缩放 cone 的 `size` 字段
-
-推荐组合方式：
-
-```ts
-const base = trackApi.generators.generateStraightTrack({
-  trackName: 'demo',
-  length: 20,
-  laneWidth: 3,
-  coneSpacing: 2.5,
-});
-
-const rotated = trackApi.transforms.rotateTrack(base, {
-  angleRad: Math.PI / 4,
-});
-
-const moved = trackApi.transforms.translateTrack(rotated, {
-  dx: 10,
-  dy: -5,
-});
-```
-
-### 4.7 `src/domain/validators.ts`
-
-当前是**轻量基础校验**，不是完整 JSON Schema 运行时校验。
-
-职责：
-
-- 校验基本字段是否存在
-- 校验数字是否合法
-- 校验 `color` / `size` 是否落在受支持枚举中
-- 输出 `ValidationIssue[]`
-
-如果以后引入更严格校验，也应尽量保持 `ValidationIssue[]` 这层输出不变。
-
-### 4.8 `src/store/editorReducer.ts`
-
-这是当前状态中心。
-
-关键状态：
-
-- `track`
-- `selectedIds`
-- `activeTool`
-- `validationIssues`
-- `viewport`
-- `trackSelectionInput`
-
-后续扩展建议：
-
-- **Undo / Redo**：在 reducer 外再包一层 history
-- **批量修改**：直接复用 `selectedIds: EntityTargetId[]`
-- **多工具模式**：继续扩展 `activeTool`
-
-### 4.9 `src/store/useEditorStore.ts`
-
-这里现在不仅负责暴露 store，还负责：
-
-- 将 `editorReducer` 包装成带历史记录的 reducer
-- 维护 `past / present / future`
-- 暴露 `undo / redo / canUndo / canRedo`
-
-当前策略：
-
-- 只有**会修改赛道数据**的 action 进入历史栈
-- 纯 UI 行为（选中、切工具、改提示文案、改 viewport）不进入历史栈
-- 历史上限目前是 `100`
-- 拖拽移动不会逐帧入栈，而是通过 `beginBatch / endBatch` 合并成一次历史记录
-- 复制/粘贴作为数据修改操作会进入历史栈
-
-如果以后要扩展历史机制，优先保持这个分层：
-
-- `editorReducer`：只关心“当前状态如何变化”
-- `useEditorStore`：关心“这些变化是否进入历史”
-
-当前拖拽历史策略：
-
-- `Canvas.tsx` 在拖拽开始时调用 `onBeginMoveBatch()`
-- 拖拽过程中通过 `dispatchWithoutHistory(...)` 做实时预览
-- 拖拽结束时调用 `onEndMoveBatch()`，把整次移动作为一条历史记录提交
-
-这样做的目的：
-
-- 画面仍然保持实时更新
-- `Ctrl/Cmd + Z` 会按“整次拖拽”撤销
-- 不会出现一次移动要按很多次撤销的现象
-
-快捷键补充：
-
-- `Space` 当前用于把 `viewport` 重置为 `defaultViewport`
-- 这是一个纯 UI 操作，不进入历史栈
-
-### 4.10 `src/components/Canvas.tsx`
-
-职责：
-
-- SVG 渲染
-- 缩放/平移
-- 拖拽修改 xy
-- 点按新增 cone / mid_point
-- 网格吸附
-
-这里应该只处理：
-
-- 视图逻辑
-- 鼠标交互
-- 坐标变换
-
-不要把 JSON 文件 I/O 或复杂业务校验塞进这个组件。
-
-当前实现说明：
-
-- 点按新增会经过 `snapPoint(...)`
-- 默认吸附步长定义在 `src/utils/geometry.ts` 中的 `DEFAULT_GRID_SNAP_STEP`
-- 默认吸附开关为关闭
-- 默认网格大小是 **1 个世界单位**
-- 是否吸附由 `EditorState.gridSnapEnabled` 控制
-- 吸附步长由 `EditorState.gridSnapSize` 控制
-- cone 标签显示由 `EditorState.showConeLabels` 控制
-- 选择模式下支持框选多个 `cone / mid_point`
-- 框选对象受 `EditorState.selectionFilter` 控制
-- 按住 `Shift` 框选时，会把新框中的对象与现有选择做并集
-- 多选拖动统一走 `updateSelectionPositions`
-- 鼠标中键固定用于平移视图，不再依赖单独的“平移工具”按钮
-- 当前复制/粘贴使用编辑器内部剪贴板，不依赖系统剪贴板
-- 选中组旋转既支持属性面板角度输入，也支持画布上的旋转手柄交互
-- 选中组旋转通过 `rotateSelectedGroup` action 接入，底层调用 `domain/operations.ts` 中的 `rotateSelection(...)`
-
-拖拽吸附策略：
-
-- 拖拽开始时记录的是**原始世界坐标**，不先对指针位置做吸附
-- 拖拽过程中先计算原始位移 `deltaX / deltaY`
-- 开启吸附时，再基于拖拽锚点把位移吸附到网格上
-- 多选拖动时，整组对象共用同一个吸附位移，避免相对位置被破坏
-
-旋转手柄策略：
-
-- 选中对象后，画布上会根据包围盒绘制选择框与旋转手柄
-- 手柄拖动开始时记录 `baseTrack + selectedIds + origin + startAngle`
-- 拖动过程中通过 `rotateSelection(...)` 对快照做预览旋转
-- 松手后通过历史批处理把整次旋转合并成一次可撤销操作
-
-如果以后要扩展：
-
-- 可把吸附步长做成配置项
-- 可增加“按住某个修饰键临时关闭吸附”
-- 可区分主网格吸附和细分网格吸附
-- 可继续扩展 Shift 增量选择 / Ctrl 反选 / 批量属性编辑
-
-批量属性编辑说明：
-
-- 纯 cone 多选时，右侧属性面板支持批量修改 `color / size`
-- 纯 mid_point 多选时，右侧属性面板支持批量修改 `z`
-- 混合选择时，只显示摘要信息，不进入批量属性编辑模式
-
-### 4.11 `src/components/PropertyPanel.tsx`
-
-职责：
-
-- 根据当前选中对象显示对应表单
-- 编辑所有非 xy 字段
-
-如果将来支持批量编辑，可以在这里加一层“多选表单模式”，不需要重写画布。
-
-### 4.12 `src/components/TrackSelector.tsx`
-
-这是“combobox + 项目适配配置”入口。
-
-重点：
-
-- 它不直接扫描本地目录
-- 它只消费配置里的 `trackOptions`
-
-如果要支持别的项目，只改适配脚本或配置生成方式。
-
-### 4.13 `scripts/generate-project-config.mjs`
-
-这是“附加脚本”的关键。
-
-职责：
-
-1. 扫描项目目录中的赛道 JSON
-2. 复制到前端可访问的 `public/project-data/tracks/`
-3. 生成 `public/project-config.json`
-
-如果未来：
-
-- 赛道文件不叫 `*.track.json`
-- 目录结构变化
-- 需要附带更多元信息
-
-优先改这个脚本，而不是改 React 主逻辑。
-
-## 5. 配置机制
-
-### 5.1 默认配置
+### 8.1 默认配置
 
 文件：`public/config/default.json`
 
-提供工具级默认值，例如：
+提供工具级默认值（appTitle、inputDir、outputDir、defaultTrackId、trackOptions、notes）。
 
-- `appTitle`
-- `inputDir`
-- `outputDir`
-- `defaultTrackId`
-- `trackOptions`
-- `notes`
-
-### 5.2 项目配置
+### 8.2 项目配置
 
 文件：`public/project-config.json`
 
 用于覆盖默认配置，注入当前项目的赛道数据来源。
 
-### 5.3 合并方式
+### 8.3 合并方式
 
-在 `src/utils/config.ts` 中完成：
+在 `src/utils/config.ts` 中完成：先加载默认配置，再加载项目配置，后者覆盖前者。
 
-- 先加载默认配置
-- 再加载项目配置
-- 项目配置覆盖默认配置
-
-## 6. 当前能力边界
+## 9. 当前能力边界
 
 必须明确认识到以下限制是**有意设计**，不是 bug：
 
@@ -458,40 +427,45 @@ const moved = trackApi.transforms.translateTrack(rotated, {
    - 通过适配脚本生成 manifest
    - 通过文件选择器打开
    - 通过浏览器下载导出
+4. 可视化编辑仅覆盖 **xy 平面**；z / roll / pitch / yaw 通过属性面板编辑
+5. 编辑器仅接受包含 `path` 字段的 Phase 2 赛道格式；旧格式不在支持范围内
+6. 无运行时 JSON Schema 验证；校验由自定义轻量校验器完成
+7. 不提供 JSONC 解析支持；所有文件均为标准 JSON
+8. segment 渲染使用固定 32 采样点；不可配置
+9. 路径闭合不存储；由 order 端点推导
 
-如果未来想做“真正覆盖原文件保存”，需要额外引入：
+如果未来想做"真正覆盖原文件保存"，需要额外引入：
 
 - File System Access API（但 Firefox 支持弱）
 - 或本地桌面壳 / 后端桥接
 
-## 7. 推荐扩展顺序
+## 10. 推荐扩展顺序
 
-建议按这个顺序继续做，而不是同时铺太多功能：
+建议按这个顺序继续做：
 
 1. **Ctrl 反选 / 切换选中状态**
 2. **更强校验**
 3. **更丰富的导入导出格式**
 4. **项目 profile 切换**
 5. **命名 / 重编号接口层**
+6. **新 segment 类型**（如 hermite、nurbs）
 
-## 8. 未来可添加功能清单
+## 11. 未来可添加功能清单
 
-下面这份清单按主题分组，后续开发时建议优先做“低耦合、高收益”的项。
+### 11.1 快捷键
 
-### 8.1 快捷键
-
-- `Ctrl` 反选 / 切换选中状态
+- Ctrl 反选 / 切换选中状态
 - 更多工具快捷键自定义
 - 可配置快捷键映射
 
-### 8.2 批量操作
+### 11.2 批量操作
 
 - 多选后统一平移 / 旋转 / 镜像
 - 批量重命名（例如自动编号）
 - 批量复制后阵列化分布
 - 批量沿路径重排
 
-### 8.3 编辑体验
+### 11.3 编辑体验
 
 - 对齐辅助线
 - Duplicate 选中对象（独立于复制/粘贴）
@@ -500,34 +474,34 @@ const moved = trackApi.transforms.translateTrack(rotated, {
 - 旋转时角度吸附（如 15°）
 - 暂时禁用吸附的修饰键
 
-### 8.4 画布能力
+### 11.4 画布能力
 
 - 套索选择
 - 拖拽时显示实时坐标
 - start_pose 专用旋转手柄
 - 显示 cone 编号开关
-- 显示 / 隐藏 mid_points 开关
-- 图层显隐（起点 / cones / mid_points）
+- 显示 / 隐藏 path points 开关
+- 图层显隐（起点 / cones / path）
 - 旋转中心可视化与可拖动
+- path point 编号显示
 
-### 8.5 数据处理
+### 11.5 数据处理
 
 - 自动补全缺失字段
 - 自动修正非法值到默认值
-- JSON Schema 严格校验
 - 赛道名称与文件名一致性检查
 - cone 名称唯一性检查
 - 导出前格式化与排序
 
-### 8.6 导入导出
+### 11.6 导入导出
 
 - 导入 CSV 为 cones
 - 导出 CSV
-- 只导出 cones / 只导出 mid_points
+- 只导出 cones / 只导出 path
 - 导出简化调试版本 JSON
 - 导入其他项目格式后转换为 `*.track.json`
 
-### 8.7 项目适配能力
+### 11.7 项目适配能力
 
 - 支持多个 project-config 切换
 - 在 UI 中切换不同项目 profile
@@ -535,7 +509,7 @@ const moved = trackApi.transforms.translateTrack(rotated, {
 - 自动识别 schema 路径
 - 适配脚本附带更多元信息（标签、分组、备注）
 
-### 8.8 可视化增强
+### 11.8 可视化增强
 
 - 更明显的起点箭头与朝向角显示
 - cone 大小按真实尺寸缩放显示
@@ -544,17 +518,18 @@ const moved = trackApi.transforms.translateTrack(rotated, {
 - 测距工具
 - 中线预览
 
-### 8.9 适合优先做的功能
+### 11.9 适合优先做的功能
 
-如果以“最小改动、最大收益”为标准，建议优先顺序是：
+如果以"最小改动、最大收益"为标准，建议优先顺序是：
 
 1. **Ctrl 反选 / 切换选中状态**
 2. **缩放到全图 / 视图重置**
-3. **显示 / 隐藏 mid_points**
+3. **显示 / 隐藏 path points**
 4. **更强 JSON 校验**
 5. **命名 / 重编号接口层**
+6. **新 segment 类型接入**
 
-## 9. 本地开发命令
+## 12. 本地开发命令
 
 ```bash
 cd tools/track-editor
@@ -569,19 +544,20 @@ npm run dev
 npm run build
 ```
 
-## 10. 修改后必须同步更新文档（强制）
+## 13. 修改后必须同步更新文档（强制）
 
 这是本工具的硬规则：
 
-### 10.1 必须更新 `docs/USAGE.md` 的场景
+### 13.1 必须更新 `docs/USAGE.md` 的场景
 
 - 用户操作流程变化
 - 按钮或工具栏语义变化
 - 导入导出方式变化
 - 交互方式变化
 - 浏览器支持说明变化
+- 路径模型结构变化
 
-### 10.2 必须更新 `docs/DEVELOPMENT.md` 的场景
+### 13.2 必须更新 `docs/DEVELOPMENT.md` 的场景
 
 - 目录结构变化
 - store / reducer 结构变化
@@ -589,15 +565,18 @@ npm run build
 - 脚本行为变化
 - 新增核心模块
 - 扩展原则变化
+- Segment 注册表或几何算法变化
+- Schema 文件变化
 
-### 10.3 必须更新 `README.md` 的场景
+### 13.3 必须更新 `README.md` 的场景
 
 - 文档入口变化
 - 项目定位变化
 - 维护规则变化
 - 快速开始命令变化
+- 能力边界变化
 
-### 10.4 实际执行要求
+### 13.4 实际执行要求
 
 每次功能修改完成后，开发者或 agent 必须自查：
 
@@ -608,4 +587,4 @@ npm run build
 3. 工具和项目如何绑定？
 ```
 
-只要任一答案是“会影响”，对应文档就必须同步更新。
+只要任一答案是"会影响"，对应文档就必须同步更新。

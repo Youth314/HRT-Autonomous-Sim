@@ -1,6 +1,5 @@
-import { createDefaultCone, createDefaultMidPoint, createEmptyTrack } from './defaults';
-import { generateCircleTrack, generateStraightTrack } from './generators';
-import { addCone, addMidPoint, batchPatchCones, batchPatchMidPoints, cloneTrackData, copyEntities, moveEntities, pasteClipboard, patchCone, patchMidPoint, patchStartPose, removeEntities, rotateSelection, setTrackName } from './operations';
+import { createDefaultCone, createDefaultPathPoint, createEmptyTrack } from './defaults';
+import { addCone, addPathPoint, addPathSegment, batchPatchCones, batchPatchPathPoints, cloneTrackData, copyEntities, moveEntities, movePathOrder, pasteClipboard, patchCone, patchPathPoint, patchPathSegment, patchStartPose, removeEntities, removePathPoint, removePathSegment, renamePathPoint, rotateSelection, setTrackName } from './operations';
 import { mirrorTrack, rotateTrack, scaleTrack, translateTrack } from './transforms';
 import { coerceTrackData, validateTrack } from './validators';
 
@@ -8,7 +7,7 @@ export const trackApi = {
   defaults: {
     createEmptyTrack,
     createDefaultCone,
-    createDefaultMidPoint,
+    createDefaultPathPoint,
   },
   validators: {
     validateTrack,
@@ -18,11 +17,17 @@ export const trackApi = {
     setTrackName,
     patchStartPose,
     patchCone,
-    patchMidPoint,
+    patchPathPoint,
+    renamePathPoint,
     addCone,
-    addMidPoint,
+    addPathPoint,
+    removePathPoint,
+    patchPathSegment,
+    addPathSegment,
+    removePathSegment,
+    movePathOrder,
     batchPatchCones,
-    batchPatchMidPoints,
+    batchPatchPathPoints,
     cloneTrackData,
     copyEntities,
     moveEntities,
@@ -35,10 +40,6 @@ export const trackApi = {
     rotateTrack,
     scaleTrack,
     mirrorTrack,
-  },
-  generators: {
-    generateStraightTrack,
-    generateCircleTrack,
   },
 };
 

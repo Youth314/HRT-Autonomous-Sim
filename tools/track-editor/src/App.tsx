@@ -1,17 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Canvas } from './components/Canvas';
 import { ErrorPanel } from './components/ErrorPanel';
 import { PropertyPanel } from './components/PropertyPanel';
 import { Toolbar } from './components/Toolbar';
-import { TrackSelector } from './components/TrackSelector';
 import { createEmptyTrack } from './domain/defaults';
 import { copyEntities, pasteClipboard, type ClipboardSnapshot } from './domain/operations';
 import { coerceTrackData } from './domain/validators';
 import { useEditorStore } from './store/useEditorStore';
 import type { TrackData, ValidationIssue } from './types/track';
 import { loadEditorConfig } from './utils/config';
-import { createJsonFileInput, downloadTrackFile, readTextFile } from './utils/fileHandlers';
+import { downloadTrackFile, ensureWorkingDir, openTrackFile, pickAndSaveWorkingDir, saveAsNewFile, saveToFileHandle } from './utils/fileHandlers';
 import { defaultViewport } from './utils/geometry';
 
 function deriveTrackFileName(track: TrackData, fallback?: string): string {
@@ -46,8 +45,9 @@ async function loadTrackFromOption(relativePath?: string, embeddedTrack?: TrackD
 export default function App() {
   const { beginBatch, canRedo, canUndo, dispatch, dispatchWithoutHistory, endBatch, redo, selectedId, selectedIds, state, undo } = useEditorStore();
   const [clipboard, setClipboard] = useState<ClipboardSnapshot | null>(null);
-
+  const fileHandleRef = useRef<FileSystemFileHandle | null>(null);
   const createNewTrack = () => {
+    fileHandleRef.current = null;
     dispatch({ type: 'replaceTrack', track: createEmptyTrack(), currentFileName: 'untitled_track.track.json', currentSourceLabel: '新建文件' });
   };
 
@@ -80,17 +80,26 @@ export default function App() {
     };
   }, [dispatch]);
 
-  const openLocalFile = () => {
-    const input = createJsonFileInput(async (file) => {
+  const openLocalFile = async () => {
+    const workingDir = await ensureWorkingDir();
+    if (!workingDir) {
+      dispatch({ type: 'setStatusMessage', message: '未设置工作目录，或你取消了目录选择。' });
+      return;
+    }
+
+    const result = await openTrackFile(workingDir);
+    if (result) {
       try {
-        const text = await readTextFile(file);
-        const data = coerceTrackData(JSON.parse(text));
-        dispatch({ type: 'replaceTrack', track: data, currentFileName: file.name, currentSourceLabel: `本地文件：${file.name}` });
+        const data = coerceTrackData(JSON.parse(result.content));
+        fileHandleRef.current = result.handle;
+        dispatch({ type: 'replaceTrack', track: data, currentFileName: result.fileName, currentSourceLabel: `本地文件：${result.fileName}` });
+        dispatch({ type: 'setStatusMessage', message: `已打开 ${result.fileName}` });
       } catch (error) {
         dispatch({ type: 'setStatusMessage', message: `打开文件失败：${(error as Error).message}` });
       }
-    });
-    input.click();
+      return;
+    }
+    dispatch({ type: 'setStatusMessage', message: '未打开文件：浏览器不支持文件系统访问 API，或你取消了选择。' });
   };
 
   const saveTrack = () => {
@@ -99,19 +108,31 @@ export default function App() {
     dispatch({ type: 'setStatusMessage', message: `已导出 ${fileName}（浏览器下载）。` });
   };
 
-  const loadSelectedTrack = async () => {
-    const option = state.config.trackOptions.find((item) => item.id === state.trackSelectionInput || item.label === state.trackSelectionInput);
-    if (!option) {
-      dispatch({ type: 'setStatusMessage', message: '未找到对应赛道，请从下拉中选择或使用本地文件打开。' });
+  const saveInPlace = async () => {
+    const json = `${JSON.stringify(state.track, null, 2)}\n`;
+
+    if (fileHandleRef.current) {
+      try {
+        const ok = await saveToFileHandle(fileHandleRef.current, json);
+        if (ok) {
+          dispatch({ type: 'setStatusMessage', message: `已保存 ${fileHandleRef.current.name}` });
+          return;
+        }
+      } catch {
+        // fall through to save-as
+      }
+    }
+
+    const fileName = deriveTrackFileName(state.track, state.currentFileName);
+    const newHandle = await saveAsNewFile(json, fileName);
+    if (newHandle) {
+      fileHandleRef.current = newHandle;
+      dispatch({ type: 'setStatusMessage', message: `已保存到新文件：${newHandle.name}` });
       return;
     }
-    try {
-      const track = await loadTrackFromOption(option.relativePath, option.embeddedTrack);
-      dispatch({ type: 'replaceTrack', track, currentFileName: deriveTrackFileName(track, getRelativePathFileName(option.relativePath)), currentSourceLabel: `适配赛道：${option.label}` });
-      dispatch({ type: 'setTrackSelectionInput', value: '' });
-    } catch (error) {
-      dispatch({ type: 'setStatusMessage', message: (error as Error).message });
-    }
+
+    dispatch({ type: 'setStatusMessage', message: '保存被取消，将改为下载。' });
+    downloadTrackFile(state.track, fileName);
   };
 
   const handleSelectIssue = (issue: ValidationIssue) => {
@@ -125,7 +146,7 @@ export default function App() {
       return;
     }
     setClipboard(snapshot);
-    dispatch({ type: 'setStatusMessage', message: `已复制 ${snapshot.cones.length + snapshot.midPoints.length} 个对象。` });
+    dispatch({ type: 'setStatusMessage', message: `已复制 ${snapshot.cones.length + snapshot.pathPoints.length + snapshot.pathSegments.length} 个对象。` });
   };
 
   const pasteSelection = () => {
@@ -143,6 +164,15 @@ export default function App() {
     });
     dispatch({ type: 'selectEntities', entityIds: result.selectedIds });
     dispatch({ type: 'setStatusMessage', message: `已粘贴 ${result.selectedIds.length} 个对象。` });
+  };
+
+  const handleSetWorkingDir = async () => {
+    const workingDir = await pickAndSaveWorkingDir();
+    if (workingDir) {
+      dispatch({ type: 'setStatusMessage', message: `工作目录已设置：${workingDir.name}` });
+    } else {
+      dispatch({ type: 'setStatusMessage', message: '未设置工作目录，或你取消了目录选择。' });
+    }
   };
 
   useEffect(() => {
@@ -167,7 +197,7 @@ export default function App() {
 
       if (meta && key === 's') {
         event.preventDefault();
-        saveTrack();
+        saveInPlace();
         return;
       }
 
@@ -232,7 +262,7 @@ export default function App() {
 
       if (key === '3') {
         event.preventDefault();
-        dispatch({ type: 'setActiveTool', tool: 'add_mid_point' });
+        dispatch({ type: 'setActiveTool', tool: 'add_path_point' });
         return;
       }
     };
@@ -253,6 +283,8 @@ export default function App() {
         onCreateNew={createNewTrack}
         onOpenFile={openLocalFile}
         onSave={saveTrack}
+        onSaveInPlace={saveInPlace}
+        onSetWorkingDir={handleSetWorkingDir}
         onUndo={undo}
         onRedo={redo}
         onCopySelection={copySelection}
@@ -266,22 +298,17 @@ export default function App() {
         onToggleConeLabels={(enabled) => dispatch({ type: 'setShowConeLabels', enabled })}
         onDeleteSelected={() => dispatch({ type: 'deleteSelectedEntity' })}
         onAddCone={() => dispatch({ type: 'addCone' })}
-        onAddMidPoint={() => dispatch({ type: 'addMidPoint' })}
+        onAddPathPoint={() => dispatch({ type: 'addPathPoint' })}
+        onAddPathSegment={(segmentType) => {
+          const pointIds = selectedIds.filter((item): item is `path_point:${string}` => item.startsWith('path_point:')).map((item) => item.slice('path_point:'.length));
+          dispatch({ type: 'addPathSegment', segmentType, pointIds });
+        }}
         canUndo={canUndo}
         canRedo={canRedo}
         statusMessage={state.statusMessage}
       />
       <main className="layout-grid">
         <aside className="layout-grid__left">
-          <TrackSelector
-            inputValue={state.trackSelectionInput}
-            options={state.config.trackOptions}
-            inputDir={state.config.inputDir}
-            outputDir={state.config.outputDir}
-            onInputChange={(value) => dispatch({ type: 'setTrackSelectionInput', value })}
-            onLoadSelected={() => void loadSelectedTrack()}
-            onOpenFile={openLocalFile}
-          />
           <ErrorPanel issues={state.validationIssues} onSelectIssue={handleSelectIssue} />
         </aside>
         <Canvas
@@ -300,11 +327,11 @@ export default function App() {
           onSelectEntities={(entityIds) => dispatch({ type: 'selectEntities', entityIds })}
           onMoveStartPose={(x, y) => dispatchWithoutHistory({ type: 'updateStartPose', patch: { x, y } })}
           onMoveCone={(index, x, y) => dispatchWithoutHistory({ type: 'updateCone', index, patch: { x, y } })}
-          onMoveMidPoint={(index, x, y) => dispatchWithoutHistory({ type: 'updateMidPoint', index, patch: { x, y } })}
+          onMovePathPoint={(pointId, x, y) => dispatchWithoutHistory({ type: 'updatePathPoint', pointId, patch: { x, y } })}
           onMoveSelection={(updates) => dispatchWithoutHistory({ type: 'updateSelectionPositions', updates })}
           onPreviewTrack={(track) => dispatchWithoutHistory({ type: 'setTrackData', track })}
           onAddConeAt={(x, y) => dispatch({ type: 'addCone', position: { x, y, z: 0 } })}
-          onAddMidPointAt={(x, y) => dispatch({ type: 'addMidPoint', position: { x, y, z: 0 } })}
+          onAddPathPointAt={(x, y) => dispatch({ type: 'addPathPoint', position: { x, y, z: 0 } })}
         />
         <aside className="layout-grid__right">
           <PropertyPanel
@@ -315,9 +342,23 @@ export default function App() {
             onTrackNameChange={(value) => dispatch({ type: 'updateTrackName', value })}
             onStartPoseChange={(patch) => dispatch({ type: 'updateStartPose', patch })}
             onConeChange={(index, patch) => dispatch({ type: 'updateCone', index, patch })}
-            onMidPointChange={(index, patch) => dispatch({ type: 'updateMidPoint', index, patch })}
+            onPathPointChange={(pointId, patch) => dispatch({ type: 'updatePathPoint', pointId, patch })}
+            onRenamePathPoint={(oldId, newId) => dispatch({ type: 'renamePathPoint', oldId, newId })}
+            onPathSegmentChange={(segmentId, patch) => dispatch({ type: 'updatePathSegment', segmentId, patch })}
+            onMovePathOrder={(segmentId, target) => dispatch({ type: 'movePathOrder', segmentId, target })}
+            onRemovePathSegment={(segmentId) => {
+              dispatch({ type: 'selectEntity', entityId: `path_segment:${segmentId}` });
+              dispatch({ type: 'deleteSelectedEntity' });
+            }}
             onBatchConeChange={(patch) => dispatch({ type: 'batchPatchSelectedCones', patch })}
-            onBatchMidPointChange={(patch) => dispatch({ type: 'batchPatchSelectedMidPoints', patch })}
+            onBatchPathPointZChange={(z) => {
+              const pointIds = selectedIds
+                .filter((item): item is `path_point:${string}` => item.startsWith('path_point:'))
+                .map((item) => item.slice('path_point:'.length));
+              beginBatch();
+              pointIds.forEach((pointId) => dispatchWithoutHistory({ type: 'updatePathPoint', pointId, patch: { z } }));
+              endBatch();
+            }}
             onRotateSelectedGroup={(angleRad) => dispatch({ type: 'rotateSelectedGroup', angleRad })}
           />
         </aside>

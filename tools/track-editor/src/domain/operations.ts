@@ -1,13 +1,33 @@
-import type { Cone, EntityTargetId, Point3D, Pose3D, TrackData } from '../types/track';
-import { createDefaultCone, createDefaultMidPoint } from './defaults';
+import type { Cone, EntityTargetId, PathPoint, PathSegment, Pose3D, SegmentType, TrackData } from '../types/track';
+import { createDefaultCone, createDefaultPathPoint } from './defaults';
+import { validateSegmentPointCount } from './segments';
 
 export interface IndexedTrackResult {
   track: TrackData;
   index: number;
 }
 
+export interface PathPointTrackResult {
+  track: TrackData;
+  pointId: string;
+}
+
+export interface AddPathSegmentResult {
+  track: TrackData;
+  segmentId?: string;
+  added: boolean;
+  reason?: 'invalid-point-count' | 'missing-point';
+}
+
+export interface RemovePathPointResult {
+  track: TrackData;
+  removed: boolean;
+  reason?: 'point-not-found' | 'point-referenced';
+  referencingSegmentIds: string[];
+}
+
 export interface PositionUpdate {
-  targetId: 'start_pose' | `cone:${number}` | `mid_point:${number}`;
+  targetId: 'start_pose' | `cone:${number}` | `path_point:${string}`;
   x: number;
   y: number;
 }
@@ -18,7 +38,36 @@ export interface RotateSelectionParams {
   origin?: { x: number; y: number };
 }
 
-type RotatableTargetId = 'start_pose' | `cone:${number}` | `mid_point:${number}`;
+export interface ClipboardPathPoint {
+  id: string;
+  point: PathPoint;
+}
+
+export interface ClipboardPathSegment {
+  id: string;
+  segment: PathSegment;
+}
+
+export interface ClipboardSnapshot {
+  cones: Cone[];
+  pathPoints: ClipboardPathPoint[];
+  pathSegments: ClipboardPathSegment[];
+}
+
+export interface PasteClipboardResult {
+  track: TrackData;
+  selectedIds: EntityTargetId[];
+}
+
+export interface PasteClipboardParams {
+  clipboard: ClipboardSnapshot;
+  offsetX?: number;
+  offsetY?: number;
+}
+
+export type PathOrderMoveTarget = 'up' | 'down' | 'start' | 'end' | number;
+
+type RotatableTargetId = 'start_pose' | `cone:${number}` | `path_point:${string}` | `path_segment:${string}`;
 
 function normalizeAngle(angleRad: number): number {
   const twoPi = Math.PI * 2;
@@ -43,25 +92,107 @@ function rotateXY(x: number, y: number, angleRad: number, origin: { x: number; y
   };
 }
 
-function collectSelectedWorldPoints(track: TrackData, selectedIds: EntityTargetId[]): Array<{ targetId: RotatableTargetId; x: number; y: number }> {
-  const rotatableIds = selectedIds.filter((targetId): targetId is RotatableTargetId => targetId !== 'track');
+function copyPathPoint(point: PathPoint): PathPoint {
+  return point.z === undefined ? { x: point.x, y: point.y } : { x: point.x, y: point.y, z: point.z };
+}
 
-  return rotatableIds.flatMap((targetId): Array<{ targetId: RotatableTargetId; x: number; y: number }> => {
+function copyPathSegment(segment: PathSegment): PathSegment {
+  if (segment.type === 'line') {
+    return { type: segment.type, point_ids: [segment.point_ids[0], segment.point_ids[1]] };
+  }
+  if (segment.type === 'arc') {
+    return { type: segment.type, point_ids: [segment.point_ids[0], segment.point_ids[1], segment.point_ids[2]] };
+  }
+  return { type: segment.type, point_ids: [segment.point_ids[0], segment.point_ids[1], ...segment.point_ids.slice(2)] };
+}
+
+function generateSequentialId(existingIds: Iterable<string>, prefix: 'point' | 'segment'): string {
+  const existing = new Set(existingIds);
+  let index = 1;
+  let candidate = `${prefix}_${String(index).padStart(3, '0')}`;
+  while (existing.has(candidate)) {
+    index += 1;
+    candidate = `${prefix}_${String(index).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
+function hasSamePatchValue<T extends object>(current: T, patch: Partial<T>): boolean {
+  return !(Object.keys(patch) as Array<keyof T>).some((key) => patch[key] !== current[key]);
+}
+
+function segmentReferencesPoint(segment: PathSegment, pointId: string): boolean {
+  return segment.point_ids.includes(pointId);
+}
+
+function createPathSegment(type: SegmentType, pointIds: readonly string[]): PathSegment | undefined {
+  const ids = [...pointIds];
+  const pointCount = validateSegmentPointCount(type, ids.length);
+  if (!pointCount.valid) {
+    return undefined;
+  }
+
+  if (type === 'line') {
+    return { type, point_ids: [ids[0], ids[1]] };
+  }
+
+  if (type === 'arc') {
+    return { type, point_ids: [ids[0], ids[1], ids[2]] };
+  }
+
+  return { type, point_ids: [ids[0], ids[1], ...ids.slice(2)] };
+}
+
+function getMinimumPointCount(type: SegmentType): number {
+  return type === 'arc' ? 3 : 2;
+}
+
+function pathPointIdsForSelection(track: TrackData, selectedIds: Iterable<EntityTargetId>): Set<string> {
+  const pointIds = new Set<string>();
+  for (const targetId of selectedIds) {
+    if (targetId.startsWith('path_point:')) {
+      pointIds.add(targetId.slice('path_point:'.length));
+      continue;
+    }
+
+    if (targetId.startsWith('path_segment:')) {
+      const segmentId = targetId.slice('path_segment:'.length);
+      const segment = track.path.segments[segmentId];
+      segment?.point_ids.forEach((pointId) => pointIds.add(pointId));
+    }
+  }
+  return pointIds;
+}
+
+function collectSelectedWorldPoints(track: TrackData, selectedIds: EntityTargetId[]): Array<{ targetId: RotatableTargetId; x: number; y: number }> {
+  const selectedPathPointIds = pathPointIdsForSelection(track, selectedIds);
+  const selectedPoints: Array<{ targetId: RotatableTargetId; x: number; y: number }> = [];
+
+  selectedIds.forEach((targetId) => {
+    if (targetId === 'track') {
+      return;
+    }
     if (targetId === 'start_pose') {
-      return [{ targetId, x: track.start_pose.x, y: track.start_pose.y }];
+      selectedPoints.push({ targetId, x: track.start_pose.x, y: track.start_pose.y });
+      return;
     }
     if (targetId.startsWith('cone:')) {
       const index = Number(targetId.split(':')[1]);
       const cone = track.cones[index];
-      return cone ? [{ targetId, x: cone.x, y: cone.y }] : [];
+      if (cone) {
+        selectedPoints.push({ targetId, x: cone.x, y: cone.y });
+      }
     }
-    if (targetId.startsWith('mid_point:')) {
-      const index = Number(targetId.split(':')[1]);
-      const point = track.mid_points?.[index];
-      return point ? [{ targetId, x: point.x, y: point.y }] : [];
-    }
-    return [];
   });
+
+  selectedPathPointIds.forEach((pointId) => {
+    const point = track.path.points[pointId];
+    if (point) {
+      selectedPoints.push({ targetId: `path_point:${pointId}`, x: point.x, y: point.y });
+    }
+  });
+
+  return selectedPoints;
 }
 
 export function cloneTrackData(track: TrackData): TrackData {
@@ -69,51 +200,53 @@ export function cloneTrackData(track: TrackData): TrackData {
     ...track,
     start_pose: { ...track.start_pose },
     cones: track.cones.map((cone) => ({ ...cone })),
-    mid_points: track.mid_points?.map((point) => ({ ...point })),
+    end_point: track.end_point ? { ...track.end_point } : undefined,
+    path: {
+      points: Object.fromEntries(Object.entries(track.path.points).map(([pointId, point]) => [pointId, copyPathPoint(point)])),
+      segments: Object.fromEntries(Object.entries(track.path.segments).map(([segmentId, segment]) => [segmentId, copyPathSegment(segment)])),
+      order: [...track.path.order],
+    },
   };
-}
-
-export interface ClipboardSnapshot {
-  cones: Cone[];
-  midPoints: Point3D[];
-}
-
-export interface PasteClipboardResult {
-  track: TrackData;
-  selectedIds: EntityTargetId[];
-}
-
-export interface PasteClipboardParams {
-  clipboard: ClipboardSnapshot;
-  offsetX?: number;
-  offsetY?: number;
 }
 
 export function copyEntities(track: TrackData, selectedIds: EntityTargetId[]): ClipboardSnapshot | null {
   const coneIndexes = selectedIds
     .filter((item): item is `cone:${number}` => item.startsWith('cone:'))
     .map((item) => Number(item.split(':')[1]));
-  const midPointIndexes = selectedIds
-    .filter((item): item is `mid_point:${number}` => item.startsWith('mid_point:'))
-    .map((item) => Number(item.split(':')[1]));
+  const selectedSegmentIds = new Set(selectedIds.filter((item): item is `path_segment:${string}` => item.startsWith('path_segment:')).map((item) => item.slice('path_segment:'.length)));
+  const selectedPointIds = pathPointIdsForSelection(track, selectedIds);
 
   const cones = coneIndexes
     .map((index) => track.cones[index])
     .filter((cone): cone is Cone => Boolean(cone))
     .map((cone) => ({ ...cone }));
 
-  const midPoints = midPointIndexes
-    .map((index) => track.mid_points?.[index])
-    .filter((point): point is Point3D => Boolean(point))
-    .map((point) => ({ ...point }));
+  const pathPoints = [...selectedPointIds]
+    .map((pointId): ClipboardPathPoint | undefined => {
+      const point = track.path.points[pointId];
+      return point ? { id: pointId, point: copyPathPoint(point) } : undefined;
+    })
+    .filter((point): point is ClipboardPathPoint => Boolean(point));
 
-  if (cones.length === 0 && midPoints.length === 0) {
+  const orderedSegmentIds = [
+    ...track.path.order.filter((segmentId) => selectedSegmentIds.has(segmentId)),
+    ...[...selectedSegmentIds].filter((segmentId) => !track.path.order.includes(segmentId)),
+  ];
+  const pathSegments = orderedSegmentIds
+    .map((segmentId): ClipboardPathSegment | undefined => {
+      const segment = track.path.segments[segmentId];
+      return segment ? { id: segmentId, segment: copyPathSegment(segment) } : undefined;
+    })
+    .filter((segment): segment is ClipboardPathSegment => Boolean(segment));
+
+  if (cones.length === 0 && pathPoints.length === 0 && pathSegments.length === 0) {
     return null;
   }
 
   return {
     cones,
-    midPoints,
+    pathPoints,
+    pathSegments,
   };
 }
 
@@ -124,6 +257,7 @@ export function pasteClipboard(track: TrackData, params: PasteClipboardParams): 
 
   let nextTrack = track;
   const selectedIds: EntityTargetId[] = [];
+  const pointIdMap = new Map<string, string>();
 
   clipboard.cones.forEach((cone) => {
     const result = addCone(nextTrack, {
@@ -135,14 +269,28 @@ export function pasteClipboard(track: TrackData, params: PasteClipboardParams): 
     selectedIds.push(`cone:${result.index}`);
   });
 
-  clipboard.midPoints.forEach((point) => {
-    const result = addMidPoint(nextTrack, {
+  clipboard.pathPoints.forEach(({ id, point }) => {
+    const result = addPathPoint(nextTrack, {
       ...point,
       x: point.x + offsetX,
       y: point.y + offsetY,
     });
     nextTrack = result.track;
-    selectedIds.push(`mid_point:${result.index}`);
+    pointIdMap.set(id, result.pointId);
+    selectedIds.push(`path_point:${result.pointId}`);
+  });
+
+  clipboard.pathSegments.forEach(({ segment }) => {
+    const remappedPointIds = segment.point_ids.map((pointId) => pointIdMap.get(pointId)).filter((pointId): pointId is string => Boolean(pointId));
+    if (remappedPointIds.length !== segment.point_ids.length) {
+      return;
+    }
+
+    const result = addPathSegment(nextTrack, segment.type, remappedPointIds);
+    nextTrack = result.track;
+    if (result.segmentId) {
+      selectedIds.push(`path_segment:${result.segmentId}`);
+    }
   });
 
   return {
@@ -172,6 +320,7 @@ export function rotateSelection(track: TrackData, params: RotateSelectionParams)
   };
 
   const targetIds = new Set(selectedIds);
+  const selectedPathPointIds = pathPointIdsForSelection(track, selectedIds);
 
   return {
     ...track,
@@ -195,16 +344,17 @@ export function rotateSelection(track: TrackData, params: RotateSelectionParams)
         yaw: normalizeAngle(cone.yaw + angleRad),
       };
     }),
-    mid_points: track.mid_points?.map((point, index) => {
-      const targetId = `mid_point:${index}` as const;
-      if (!targetIds.has(targetId)) {
-        return point;
-      }
-      return {
-        ...point,
-        ...rotateXY(point.x, point.y, angleRad, origin),
-      };
-    }),
+    path: {
+      ...track.path,
+      points: Object.fromEntries(
+        Object.entries(track.path.points).map(([pointId, point]) => {
+          if (!selectedPathPointIds.has(pointId)) {
+            return [pointId, point];
+          }
+          return [pointId, { ...point, ...rotateXY(point.x, point.y, angleRad, origin) }];
+        }),
+      ),
+    },
   };
 }
 
@@ -226,23 +376,24 @@ export function batchPatchCones(track: TrackData, indexes: number[], patch: Part
   return changed ? { ...track, cones } : track;
 }
 
-export function batchPatchMidPoints(track: TrackData, indexes: number[], patch: Partial<Point3D>): TrackData {
-  if (indexes.length === 0) {
+export function batchPatchPathPoints(track: TrackData, pointIds: string[], patch: Partial<PathPoint>): TrackData {
+  if (pointIds.length === 0) {
     return track;
   }
-  const midPoints = track.mid_points ?? [];
-  const targetIndexes = new Set(indexes);
+  const targetPointIds = new Set(pointIds);
   let changed = false;
-  const nextMidPoints = midPoints.map((point, index) => {
-    if (!targetIndexes.has(index)) {
-      return point;
-    }
-    const nextPoint = { ...point, ...patch };
-    const currentChanged = (Object.keys(patch) as Array<keyof Point3D>).some((key) => nextPoint[key] !== point[key]);
-    changed ||= currentChanged;
-    return currentChanged ? nextPoint : point;
-  });
-  return changed ? { ...track, mid_points: nextMidPoints } : track;
+  const points = Object.fromEntries(
+    Object.entries(track.path.points).map(([pointId, point]) => {
+      if (!targetPointIds.has(pointId)) {
+        return [pointId, point];
+      }
+      const nextPoint = { ...point, ...patch };
+      const currentChanged = (Object.keys(patch) as Array<keyof PathPoint>).some((key) => nextPoint[key] !== point[key]);
+      changed ||= currentChanged;
+      return [pointId, currentChanged ? nextPoint : point];
+    }),
+  );
+  return changed ? { ...track, path: { ...track.path, points } } : track;
 }
 
 export function setTrackName(track: TrackData, trackName: string): TrackData {
@@ -269,12 +420,7 @@ export function patchStartPose(track: TrackData, patch: Partial<Pose3D>): TrackD
 
 export function patchCone(track: TrackData, index: number, patch: Partial<Cone>): TrackData {
   const currentCone = track.cones[index];
-  if (!currentCone) {
-    return track;
-  }
-
-  const changed = (Object.keys(patch) as Array<keyof Cone>).some((key) => patch[key] !== currentCone[key]);
-  if (!changed) {
+  if (!currentCone || hasSamePatchValue(currentCone, patch)) {
     return track;
   }
 
@@ -284,20 +430,44 @@ export function patchCone(track: TrackData, index: number, patch: Partial<Cone>)
   };
 }
 
-export function patchMidPoint(track: TrackData, index: number, patch: Partial<Point3D>): TrackData {
-  const currentPoint = track.mid_points?.[index];
-  if (!currentPoint) {
-    return track;
-  }
-
-  const changed = (Object.keys(patch) as Array<keyof Point3D>).some((key) => patch[key] !== currentPoint[key]);
-  if (!changed) {
+export function patchPathPoint(track: TrackData, pointId: string, patch: Partial<PathPoint>): TrackData {
+  const currentPoint = track.path.points[pointId];
+  if (!currentPoint || hasSamePatchValue(currentPoint, patch)) {
     return track;
   }
 
   return {
     ...track,
-    mid_points: (track.mid_points ?? []).map((point, pointIndex) => (pointIndex === index ? { ...point, ...patch } : point)),
+    path: {
+      ...track.path,
+      points: {
+        ...track.path.points,
+        [pointId]: { ...currentPoint, ...patch },
+      },
+    },
+  };
+}
+
+export function renamePathPoint(track: TrackData, oldId: string, newId: string): TrackData {
+  if (oldId === newId || newId.length === 0 || !track.path.points[oldId] || track.path.points[newId]) {
+    return track;
+  }
+
+  const points = Object.fromEntries(Object.entries(track.path.points).map(([pointId, point]) => [pointId === oldId ? newId : pointId, point]));
+  const segments = Object.fromEntries(
+    Object.entries(track.path.segments).map(([segmentId, segment]) => {
+      const pointIds = segment.point_ids.map((pointId) => (pointId === oldId ? newId : pointId));
+      return [segmentId, createPathSegment(segment.type, pointIds) ?? segment];
+    }),
+  );
+
+  return {
+    ...track,
+    path: {
+      ...track.path,
+      points,
+      segments,
+    },
   };
 }
 
@@ -316,18 +486,175 @@ export function addCone(track: TrackData, patch?: Partial<Cone>): IndexedTrackRe
   };
 }
 
-export function addMidPoint(track: TrackData, patch?: Partial<Point3D>): IndexedTrackResult {
-  const midPoints = track.mid_points ?? [];
-  const index = midPoints.length;
-  const point = {
-    ...createDefaultMidPoint(),
-    ...patch,
+export function addPathPoint(track: TrackData, point?: Partial<PathPoint>): PathPointTrackResult {
+  const pointId = generateSequentialId(Object.keys(track.path.points), 'point');
+  const nextPoint = {
+    ...createDefaultPathPoint(),
+    ...point,
   };
+
   return {
-    index,
+    pointId,
     track: {
       ...track,
-      mid_points: [...midPoints, point],
+      path: {
+        ...track.path,
+        points: {
+          ...track.path.points,
+          [pointId]: nextPoint,
+        },
+      },
+    },
+  };
+}
+
+export function removePathPoint(track: TrackData, pointId: string): RemovePathPointResult {
+  if (!track.path.points[pointId]) {
+    return { track, removed: false, reason: 'point-not-found', referencingSegmentIds: [] };
+  }
+
+  const referencingSegmentIds = Object.entries(track.path.segments)
+    .filter(([, segment]) => segmentReferencesPoint(segment, pointId))
+    .map(([segmentId]) => segmentId);
+  if (referencingSegmentIds.length > 0) {
+    return { track, removed: false, reason: 'point-referenced', referencingSegmentIds };
+  }
+
+  const { [pointId]: _removedPoint, ...points } = track.path.points;
+  return {
+    track: {
+      ...track,
+      path: {
+        ...track.path,
+        points,
+      },
+    },
+    removed: true,
+    referencingSegmentIds: [],
+  };
+}
+
+export function patchPathSegment(track: TrackData, segmentId: string, patch: Partial<PathSegment>): TrackData {
+  const currentSegment = track.path.segments[segmentId];
+  if (!currentSegment) {
+    return track;
+  }
+
+  const nextType = patch.type ?? currentSegment.type;
+  const nextPointIds = patch.point_ids ?? currentSegment.point_ids;
+  if (nextPointIds.some((pointId) => !track.path.points[pointId])) {
+    return track;
+  }
+
+  const nextSegment = createPathSegment(nextType, nextPointIds);
+  if (!nextSegment) {
+    return track;
+  }
+
+  const changed = nextSegment.type !== currentSegment.type || nextSegment.point_ids.length !== currentSegment.point_ids.length || nextSegment.point_ids.some((pointId, index) => pointId !== currentSegment.point_ids[index]);
+  if (!changed) {
+    return track;
+  }
+
+  return {
+    ...track,
+    path: {
+      ...track.path,
+      segments: {
+        ...track.path.segments,
+        [segmentId]: nextSegment,
+      },
+    },
+  };
+}
+
+export function addPathSegment(track: TrackData, type: SegmentType, pointIds?: readonly string[]): AddPathSegmentResult {
+  let nextTrack = track;
+  let segmentPointIds = pointIds ? [...pointIds] : [];
+
+  if (segmentPointIds.length === 0) {
+    const count = getMinimumPointCount(type);
+    for (let index = 0; index < count; index += 1) {
+      const result = addPathPoint(nextTrack);
+      nextTrack = result.track;
+      segmentPointIds.push(result.pointId);
+    }
+  }
+
+  if (segmentPointIds.some((pointId) => !nextTrack.path.points[pointId])) {
+    return { track, added: false, reason: 'missing-point' };
+  }
+
+  const segment = createPathSegment(type, segmentPointIds);
+  if (!segment) {
+    return { track, added: false, reason: 'invalid-point-count' };
+  }
+
+  const segmentId = generateSequentialId(Object.keys(nextTrack.path.segments), 'segment');
+  return {
+    track: {
+      ...nextTrack,
+      path: {
+        ...nextTrack.path,
+        segments: {
+          ...nextTrack.path.segments,
+          [segmentId]: segment,
+        },
+        order: [...nextTrack.path.order, segmentId],
+      },
+    },
+    segmentId,
+    added: true,
+  };
+}
+
+export function removePathSegment(track: TrackData, segmentId: string): TrackData {
+  if (!track.path.segments[segmentId]) {
+    return track;
+  }
+
+  const { [segmentId]: _removedSegment, ...segments } = track.path.segments;
+  return {
+    ...track,
+    path: {
+      ...track.path,
+      segments,
+      order: track.path.order.filter((orderedSegmentId) => orderedSegmentId !== segmentId),
+    },
+  };
+}
+
+export function movePathOrder(track: TrackData, segmentId: string, target: PathOrderMoveTarget): TrackData {
+  const currentIndex = track.path.order.indexOf(segmentId);
+  if (currentIndex < 0) {
+    return track;
+  }
+
+  const withoutSegment = track.path.order.filter((orderedSegmentId) => orderedSegmentId !== segmentId);
+  let targetIndex: number;
+  if (target === 'up') {
+    targetIndex = currentIndex - 1;
+  } else if (target === 'down') {
+    targetIndex = currentIndex + 1;
+  } else if (target === 'start') {
+    targetIndex = 0;
+  } else if (target === 'end') {
+    targetIndex = withoutSegment.length;
+  } else {
+    targetIndex = target;
+  }
+
+  const clampedIndex = Math.max(0, Math.min(withoutSegment.length, targetIndex));
+  if (clampedIndex === currentIndex) {
+    return track;
+  }
+
+  const order = [...withoutSegment.slice(0, clampedIndex), segmentId, ...withoutSegment.slice(clampedIndex)];
+  return {
+    ...track,
+    path: {
+      ...track.path,
+      order,
     },
   };
 }
@@ -347,9 +674,9 @@ export function moveEntities(track: TrackData, updates: PositionUpdate[]): Track
       return;
     }
 
-    if (update.targetId.startsWith('mid_point:')) {
-      const index = Number(update.targetId.split(':')[1]);
-      nextTrack = patchMidPoint(nextTrack, index, { x: update.x, y: update.y });
+    if (update.targetId.startsWith('path_point:')) {
+      const pointId = update.targetId.slice('path_point:'.length);
+      nextTrack = patchPathPoint(nextTrack, pointId, { x: update.x, y: update.y });
     }
   });
 
@@ -362,16 +689,22 @@ export function removeEntities(track: TrackData, selectedIds: EntityTargetId[]):
     return track;
   }
 
-  const coneIndexes = new Set(
-    targetIds.filter((item): item is `cone:${number}` => item.startsWith('cone:')).map((item) => Number(item.split(':')[1])),
-  );
-  const midPointIndexes = new Set(
-    targetIds.filter((item): item is `mid_point:${number}` => item.startsWith('mid_point:')).map((item) => Number(item.split(':')[1])),
-  );
+  const coneIndexes = new Set(targetIds.filter((item): item is `cone:${number}` => item.startsWith('cone:')).map((item) => Number(item.split(':')[1])));
+  const segmentIds = targetIds.filter((item): item is `path_segment:${string}` => item.startsWith('path_segment:')).map((item) => item.slice('path_segment:'.length));
+  const pointIds = targetIds.filter((item): item is `path_point:${string}` => item.startsWith('path_point:')).map((item) => item.slice('path_point:'.length));
 
-  return {
+  let nextTrack: TrackData = {
     ...track,
     cones: track.cones.filter((_, itemIndex) => !coneIndexes.has(itemIndex)),
-    mid_points: (track.mid_points ?? []).filter((_, itemIndex) => !midPointIndexes.has(itemIndex)),
   };
+
+  segmentIds.forEach((segmentId) => {
+    nextTrack = removePathSegment(nextTrack, segmentId);
+  });
+
+  pointIds.forEach((pointId) => {
+    nextTrack = removePathPoint(nextTrack, pointId).track;
+  });
+
+  return nextTrack;
 }

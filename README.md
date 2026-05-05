@@ -32,11 +32,6 @@
 sudo apt-get install ignition-fortress
 ```
 
-* Gazebo Fortress 开发包
-```bash
-
-```
-
 * ros_gz：ROS 2 Humble 版本的 ros_gz 包，安装命令如下：
 ```bash
  sudo apt install ros-humble-ros-gz

@@ -1,6 +1,6 @@
 import type { ConeColor, ConeSize, Point3D, TrackData } from '../types/track';
 import { createEmptyTrack } from './defaults';
-import { addCone, addMidPoint, patchStartPose, setTrackName } from './operations';
+import { addCone, addPathPoint, patchStartPose, setTrackName } from './operations';
 
 export interface StraightTrackParams {
   trackName: string;
@@ -13,7 +13,7 @@ export interface StraightTrackParams {
   leftColor?: ConeColor;
   rightColor?: ConeColor;
   coneSize?: ConeSize;
-  includeMidPoints?: boolean;
+  includePathPoints?: boolean;
 }
 
 export interface CircleTrackParams {
@@ -27,15 +27,15 @@ export interface CircleTrackParams {
   leftColor?: ConeColor;
   rightColor?: ConeColor;
   coneSize?: ConeSize;
-  includeMidPoints?: boolean;
+  includePathPoints?: boolean;
 }
 
 function sanitizePositive(value: number, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-function pushMidPoint(track: TrackData, point: Point3D): TrackData {
-  return addMidPoint(track, point).track;
+function pushPathPoint(track: TrackData, point: Point3D): TrackData {
+  return addPathPoint(track, { x: point.x, y: point.y, z: point.z }).track;
 }
 
 export function generateStraightTrack(params: StraightTrackParams): TrackData {
@@ -48,7 +48,7 @@ export function generateStraightTrack(params: StraightTrackParams): TrackData {
   const leftColor = params.leftColor ?? 'red';
   const rightColor = params.rightColor ?? 'blue';
   const coneSize = params.coneSize ?? 'small';
-  const includeMidPoints = params.includeMidPoints ?? true;
+  const includePathPoints = params.includePathPoints ?? true;
 
   let track = createEmptyTrack();
   track = setTrackName(track, params.trackName);
@@ -74,8 +74,8 @@ export function generateStraightTrack(params: StraightTrackParams): TrackData {
       y: startY - halfWidth,
     }).track;
 
-    if (includeMidPoints) {
-      track = pushMidPoint(track, { x, y: startY, z: 0 });
+    if (includePathPoints) {
+      track = pushPathPoint(track, { x, y: startY, z: 0 });
     }
   }
 
@@ -92,7 +92,7 @@ export function generateCircleTrack(params: CircleTrackParams): TrackData {
   const leftColor = params.leftColor ?? 'red';
   const rightColor = params.rightColor ?? 'blue';
   const coneSize = params.coneSize ?? 'small';
-  const includeMidPoints = params.includeMidPoints ?? true;
+  const includePathPoints = params.includePathPoints ?? true;
 
   let track = createEmptyTrack();
   track = setTrackName(track, params.trackName);
@@ -128,8 +128,8 @@ export function generateCircleTrack(params: CircleTrackParams): TrackData {
       yaw: theta,
     }).track;
 
-    if (includeMidPoints) {
-      track = pushMidPoint(track, {
+    if (includePathPoints) {
+      track = pushPathPoint(track, {
         x: centerX + cosTheta * radius,
         y: centerY + sinTheta * radius,
         z: 0,

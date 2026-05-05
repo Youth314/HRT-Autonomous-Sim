@@ -1,0 +1,101 @@
+{
+  // 当前是设计草案，所以保留 JSONC 注释。
+  // 正式落盘时建议转为 *.track.json，并由 schema 严格校验。
+
+  "track_id": "new",
+
+  "start_pose": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.24,
+    "roll": 0.0,
+    "pitch": 0.0,
+    "yaw": 0.0
+  },
+
+  // end_point 不参与 path 拓扑，只是留给其他模块做“终点判定”的附属语义。
+  "end_point": {
+    "x": -5.0,
+    "y": -5.0
+  },
+
+  "cones": [
+    {
+      "name": "cone_001",
+      "color": "red",
+      "size": "small",
+      "x": 1.0,
+      "y": -4.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "name": "cone_002",
+      "color": "blue",
+      "size": "small",
+      "x": 1.0,
+      "y": -1.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.57
+    },
+    {
+      "name": "cone_003",
+      "color": "yellow",
+      "size": "small",
+      "x": 1.0,
+      "y": 1.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 0.0
+    },
+    {
+      "name": "cone_004",
+      "color": "yellow",
+      "size": "big",
+      "x": 1.0,
+      "y": 4.5,
+      "z": 0.0,
+      "roll": 0.0,
+      "pitch": 0.0,
+      "yaw": 1.57
+    }
+  ],
+
+  "path": {
+    // points 是共享点表，point_ids 引用的就是这里的 key。
+    // 点名可以按实际作用命名，不要求机械编号。
+    "points": {
+      "start": { "x": 0.0, "y": 0.0 },
+      "line_end": { "x": 5.0, "y": 0.0 },
+      "arc_mid": { "x": 5.0, "y": 5.0 },
+      "arc_end": { "x": 0.0, "y": 5.0 },
+      "bezier_ctrl_1": { "x": -5.0, "y": 5.0 },
+      "bezier_ctrl_2": { "x": -5.0, "y": 0.0 },
+      "finish": { "x": -5.0, "y": -5.0 }
+    },
+
+    "segments": {
+      "first_segment": {
+        "type": "line",
+        "point_ids": ["start", "line_end"]
+      },
+      "second_segment": {
+        "type": "arc",
+        "point_ids": ["line_end", "arc_mid", "arc_end"]
+      },
+      "third_segment": {
+        "type": "bezier",
+        "point_ids": ["arc_end", "bezier_ctrl_1", "bezier_ctrl_2", "finish"]
+      }
+    },
+
+    // order 定义路径顺序。
+    // 是否闭环由顺序和端点连接关系推导，不单独存 closed 字段，避免双真相。
+    "order": ["first_segment", "second_segment", "third_segment"]
+  }
+}

@@ -8,9 +8,12 @@ Track Editor 是一个本地 Web 工具，用于可视化编辑 HPS 风格的 `*
 
 - 打开已有赛道
 - 新建空白赛道
-- 在 xy 平面拖拽编辑起点、cones、mid_points
+- 在 xy 平面拖拽编辑起点、cones、path points
+- 编辑 path segments（line / arc / bezier）及其 point_ids
+- 管理 segment order
 - 在右侧属性面板编辑所有字段
 - 通过浏览器下载导出 JSON
+- 实时校验并显示校验错误
 
 ## 2. 启动方式
 
@@ -43,24 +46,69 @@ npm run generate:project-config
 node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 ```
 
-## 4. 界面说明
+## 4. Phase 2 路径模型概述
 
-### 4.1 顶部工具栏
+Phase 2 使用 `path` 顶层字段组织路径数据。赛道文件顶层包含：
 
-- **新建**：创建一个空白赛道
+- `track_name` — 赛道名称
+- `start_pose` — 起点位姿
+- `cones` — 锥桶数组
+- `end_point` — 可选的终点坐标（辅助字段）
+- `path` — 路径数据，包含三个子部分：
+  - `path.points` — 路径点字典（keyed by id → `{ x, y, z? }`）
+  - `path.segments` — 路径段字典（keyed by id → `{ type, point_ids }`）
+  - `path.order` — 路径段排列顺序（segment id 数组）
+
+### 4.1 路径点（path points）
+
+- 每个 path point 有唯一 id（如 `start`、`line_end`、`arc_mid`）
+- 坐标：`x`、`y` 为必填，`z` 为可选
+- 在画布上可拖拽移动，移动后引用它的 segment 会实时重绘
+
+### 4.2 路径段（path segments）
+
+支持三种 segment 类型：
+
+| 类型   | 最少/最多点数 | 说明                       | 画布渲染算法              |
+|--------|--------------|---------------------------|--------------------------|
+| line   | 2 / 2       | 线段，连接两个点             | 直接直线                  |
+| arc    | 3 / 3       | 过三点的圆弧                 | 外接圆采样（32 点）       |
+| bezier | 2+ / 无上限  | 贝塞尔曲线，可多个控制点      | De Casteljau 采样（32 点）|
+
+每个 segment 通过 `point_ids` 数组引用 path points。例如：
+
+```json
+{
+  "type": "arc",
+  "point_ids": ["line_end", "arc_mid", "arc_end"]
+}
+```
+
+### 4.3 路径顺序（path.order）
+
+- 一个有序的 segment id 数组，决定路径的前进方向
+- 相邻 segment 必须首尾相连：前一个的 `end` 点必须等于后一个的 `start` 点
+- 路径闭合性由顺序中首尾 segment 的端点拓扑推导，**不存储** `closed` 字段
+- 可在属性面板中上下移动 segment 在 order 中的位置
+
+## 5. 界面说明
+
+### 5.1 顶部工具栏
+
+- **新建**：创建一个空白赛道（包含默认 line segment）
 - **打开 JSON**：通过本地文件选择器读取 `*.track.json`（也兼容手动选择 `.json`）
 - **导出 JSON**：将当前赛道以下载方式导出
 - **撤销 / 重做**：回退或恢复最近的赛道编辑操作
 - **复制选中 / 粘贴**：复制当前选中对象组，并在粘贴时自动生成带轻微偏移的新对象组
-- **选择 [1] / 点按加 Cone [2] / 点按加 MidPoint [3]**：切换操作模式
-- **新增 Cone / 新增 MidPoint**：直接在数据中追加对象
-- **删除选中**：删除当前选中的 cone 或 mid_point
+- **选择 [1] / 点按加 Cone [2] / 点按加 Path Point [3]**：切换操作模式
+- **新增 Cone / 新增 Path Point / 新增 Segment**：直接在数据中追加对象
+- **删除选中**：删除当前选中的对象
 - **网格吸附**：默认关闭；勾选后启用吸附，取消勾选后自由放置/拖拽
 - **网格大小**：控制吸附步长，单位是世界坐标单位
 - **显示 Cone 名称**：控制画布上 cone 标签是否显示，不影响底层数据
-- **框选过滤**：可切换为“全部 / 仅 cone / 仅 mid_point”，影响左键框选能选中的对象类型
+- **框选过滤**：可切换为 "全部 / 仅 cone / 仅 path_point / 仅 path_segment"，影响左键框选能选中的对象类型
 
-### 4.2 左侧面板
+### 5.2 左侧面板
 
 #### 赛道选择
 
@@ -69,74 +117,110 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 - 点击 **加载选中赛道** 加载适配清单中的赛道
 - 点击 **从本地文件打开** 读取任意 JSON
 
-#### 校验结果
+#### 校验结果（ErrorPanel）
 
-- 显示当前 JSON 的基础校验结果
+- 显示当前 JSON 的校验结果
 - 点击某条错误，会切换到对应对象（如果能定位）
+- 错误类型包括：
+  - 缺少必填字段（path、path.points、path.segments、path.order）
+  - segment type 非法
+  - segment 点数量不符（如 line 不是 2 个点）
+  - point_ids 引用了不存在的 path point
+  - path.order 中引用了不存在的 segment
+  - path.order 重复引用同一 segment
+  - 相邻 segment 不连通
+  - 存在 `closed` 字段（禁止存储）
 
-### 4.3 中间画布
+### 5.3 中间画布
 
-- 显示 `start_pose`、`cones`、`mid_points`
+- 显示 `start_pose`、`cones`、`path points`、`path segments`（line/arc/bezier 曲线）
 - 支持缩放、平移、拖拽修改 xy
 - 起点包含方向箭头，表示 `yaw`
+- path segments 以曲线形式渲染：line 为直线，arc 为圆弧，bezier 为贝塞尔曲线
+- segment 的点击目标为不可见的粗描边路径，便于选中
 
-### 4.4 右侧属性面板
+### 5.4 右侧属性面板
 
 根据当前选中对象显示对应字段：
 
-- 整体 / 起点：`track_name`、`start_pose.*`
-- cone：`name/color/size/x/y/z/roll/pitch/yaw`
-- mid_point：`x/y/z`
+- **整体 / 起点**：`track_name`、`start_pose.*`、`end_point.*`
+- **cone**：`name/color/size/x/y/z/roll/pitch/yaw`
+- **path_point**：`id`（可重命名）、`x/y/z`
+- **path_segment**：
+  - `type`（line / arc / bezier）
+  - `point_ids`（逗号分隔的 id 列表，可编辑）
+  - 在 path.order 中的位置（上移 / 下移）
+  - 删除 segment 按钮
+  - 显示当前 segment 的开闭状态
 
-## 5. 基本操作流程
+## 6. 基本操作流程
 
-### 5.1 编辑已有赛道
+### 6.1 编辑已有赛道
 
 1. 启动工具
 2. 在左侧 combobox 里选择赛道
 3. 点击 **加载选中赛道**
-4. 在画布中拖拽修改 xy
-5. 在右侧属性面板补充修改其他字段
-6. 点击 **导出 JSON**
+4. 在画布中拖拽修改 cones 和 path points 的 xy
+5. 点击 path segment 查看/编辑其 point_ids 和 type
+6. 在右侧属性面板补充修改其他字段
+7. 点击 **导出 JSON**
 
-### 5.2 打开本地文件编辑
+### 6.2 打开本地文件编辑
 
 1. 点击 **打开 JSON**
 2. 选择本地赛道文件
 3. 编辑内容
 4. 点击 **导出 JSON**
 
-### 5.3 新建空白赛道
+### 6.3 新建空白赛道
 
-1. 点击 **新建**
+1. 点击 **新建**（生成包含一个默认 line segment 的空白赛道）
 2. 修改 `track_name` 与 `start_pose`
-3. 添加 cones / mid_points
-4. 导出 JSON
+3. 添加 path points 和 segments
+4. 添加 cones
+5. 导出 JSON
 
-## 6. 交互说明
+### 6.4 创建路径段
 
-### 6.1 画布交互
+1. 切换到 **点按加 Path Point [3]** 模式，在画布上点击添加路径点
+2. 点击 **新增 Segment**，选择类型（line / arc / bezier）
+   - 如不提供 point_ids，工具会自动创建所需数量的新点
+   - 如提供 point_ids，段将引用已有路径点
+3. 在属性面板中调整 segment 的 `point_ids` 或 `type`
+4. 使用属性面板中的上下箭头调整 segment 在 `path.order` 中的位置
+
+### 6.5 路径段创建规则
+
+- **line segment**：必须恰好 2 个 point_ids
+- **arc segment**：必须恰好 3 个 point_ids；三点共线时渲染为直线回落并产生 warning
+- **bezier segment**：至少 2 个 point_ids
+- 相邻 segment 的端点必须连接（前一段的最后一个点须等于下一段的第一个点）
+- path.order 中的 id 不得重复，且必须全部存在于 path.segments 中
+
+## 7. 交互说明
+
+### 7.1 画布交互
 
 - **滚轮**：缩放
 - **鼠标中键拖拽**：平移视图
 - **拖拽对象**：修改其 xy
-- **网格吸附**：当顶部勾选项开启时，拖拽和点按新增会按当前“网格大小”进行吸附
+- **网格吸附**：当顶部勾选项开启时，拖拽和点按新增会按当前"网格大小"进行吸附
 - **鼠标左键框选**：在选择模式下，从空白处拖出矩形框可以一次选中多个对象
 - **Shift 增量框选**：按住 `Shift` 再框选，会保留已有选择，并把新框到的对象追加进去
 - **批量拖动**：框选后，拖动任一已选对象会整体移动选中组
 - **批量删除**：框选后按删除按钮或 `Delete / Backspace` 可一次删除所有选中对象
 - **批量属性修改**：当多选对象属于同一类时，右侧属性面板会显示批量编辑表单
-- **复制粘贴对象组**：单选或多选 cone / mid_point 后，可复制并粘贴为新对象组
+- **复制粘贴对象组**：单选或多选 cone / path_point / path_segment 后，可复制并粘贴为新对象组
 - **旋钮式旋转**：选中对象组后，画布上会出现包围框和旋转手柄，拖动手柄即可像绘图软件一样旋转整组
 - **选中组旋转**：多选后可在右侧属性面板输入角度，对整组对象做旋转
 
-### 6.2 工具模式
+### 7.2 工具模式
 
 - **选择**：选中对象、框选多个对象并拖拽
 - **点按加 Cone**：点击画布空白位置新增 cone
-- **点按加 MidPoint**：点击画布空白位置新增 mid_point
+- **点按加 Path Point**：点击画布空白位置新增 path point
 
-### 6.3 快捷键
+### 7.3 快捷键
 
 - `Ctrl/Cmd + O`：打开本地 JSON
 - `Ctrl/Cmd + S`：导出 JSON
@@ -149,14 +233,14 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 - `Esc`：切回选择模式
 - `Space`：视角回到原点 / 默认视图
 - `Shift + 框选`：增量追加到当前选择
-- `1 / 2 / 3`：切换到 选择 / 点按加 Cone / 点按加 MidPoint
+- `1 / 2 / 3`：切换到 选择 / 点按加 Cone / 点按加 Path Point
 
 说明：
 
 - 当焦点在输入框、下拉框、文本编辑区时，删除和数字工具切换快捷键不会误触。
 - `Ctrl/Cmd` 组合快捷键仍然生效，方便在编辑表单时直接保存或撤销。
 
-## 7. 导出说明
+## 8. 导出说明
 
 当前导出方式是**浏览器下载**，不是覆盖原文件。
 
@@ -167,16 +251,22 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 
 所以当前 `outputDir` 只是一个**导出提示配置**，帮助约定项目目标目录，而不是直接写盘。
 
-## 8. 当前已知限制
+导出后的 JSON 包含完整的 `path.points`、`path.segments`、`path.order`，不含 `closed` 字段。
+
+## 9. 当前已知限制
 
 1. 可视化拖拽仅覆盖 **xy 平面**
 2. `z/roll/pitch/yaw` 仍通过表单编辑
 3. 赛道下拉列表来自适配脚本生成的 manifest
 4. 暂不支持复制 `start_pose`
-5. 混合选择（cone + mid_point 同时存在）时，暂不支持批量属性编辑，但支持整组旋转
-6. 当前批量属性编辑范围仍有限：cone 主要支持 `color / size`，mid_point 主要支持 `z`
+5. 混合选择（cone + path_point 同时存在）时，暂不支持批量属性编辑，但支持整组旋转
+6. 当前批量属性编辑范围仍有限：cone 主要支持 `color / size`，path_point 主要支持 `z`
+7. 路径闭合性由 order 端点推导，不存储 `closed` 字段；JSON 中出现 `closed` 会触发校验错误
+8. 编辑器仅接受包含 `path` 字段的 Phase 2 赛道格式；旧格式不在支持范围内
+9. 不提供 JSON Schema 运行时校验（仅自定义轻量校验器）
+10. 不提供 JSONC（带注释 JSON）解析支持；所有文件须为标准 JSON
 
-## 9. 使用文档维护规则
+## 10. 使用文档维护规则
 
 如果修改了以下任一内容，必须同步更新本文件：
 
@@ -186,3 +276,4 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 - 画布交互方式
 - 配置生成命令
 - 已知限制
+- 路径模型结构（path.points / path.segments / path.order）
