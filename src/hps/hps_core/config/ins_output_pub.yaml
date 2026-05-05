@@ -1,0 +1,9 @@
+# /INSOutput geodetic mapping config (spherical Earth model)
+geodetic:
+  # Reference point (deg, deg, meters)
+  reference_latitude_deg: 35.0
+  reference_longitude_deg: 122.0
+  reference_altitude_m: 0.0
+
+  # Earth radius in meters (WGS84 mean radius ~6378137.0)
+  earth_radius_m: 6378137.0

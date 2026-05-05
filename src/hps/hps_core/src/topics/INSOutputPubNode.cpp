@@ -1,22 +1,22 @@
 #include "hps_core/topics/INSOutputPubNode.h"
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <chrono>
 #include <cctype>
 #include <cmath>
 
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
+#include <yaml-cpp/yaml.h>
 
 namespace hps
 {
 namespace
 {
 
-constexpr double kReferenceLatitudeDeg = 35.0;
-constexpr double kReferenceLongitudeDeg = 122.0;
-constexpr double kReferenceAltitudeM = 0.0;
-constexpr double kMetersPerDeg = 111319.5;
+constexpr double kDegToRad = M_PI / 180.0;
 constexpr double kRadToDeg = 180.0 / M_PI;
+constexpr double kMinCosLat = 1e-9;
 
 std::string NormalizePublishMode(const std::string& publish_mode_raw)
 {
@@ -68,6 +68,11 @@ INSOutputPubNode::INSOutputPubNode() : Node("ins_output_pub_node")
     {
         RCLCPP_WARN(this->get_logger(), "Invalid publish_mode, fallback to Timer.");
         publish_mode_ = "Timer";
+    }
+
+    if (!LoadGeodeticConfig())
+    {
+        RCLCPP_WARN(this->get_logger(), "Failed to load ins_output_pub.yaml, using defaults.");
     }
 
     // 创建 Odom 订阅者
@@ -155,17 +160,22 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     // 仅写 rpy_angle.yaw；roll/pitch 保持默认 0。
     ins_msg.rpy_angle.yaw = heading_deg;
 
-    // ENU 近似映射到地理坐标（y->lat, x->lon, z->alt）。
-    const double ref_lat_rad = kReferenceLatitudeDeg / kRadToDeg;
-    const double meters_per_deg_lon = kMetersPerDeg * std::cos(ref_lat_rad);
+    // ENU 近似映射到地理坐标（球体模型，y->lat, x->lon, z->alt）。
+    const double ref_lat_rad = reference_latitude_deg_ * kDegToRad;
+    const double cos_lat = std::cos(ref_lat_rad);
 
-    ins_msg.latitude = kReferenceLatitudeDeg + (msg->pose.pose.position.y / kMetersPerDeg);
-    if (std::abs(meters_per_deg_lon) > 1e-9) {
-        ins_msg.longitude = kReferenceLongitudeDeg + (msg->pose.pose.position.x / meters_per_deg_lon);
-    } else {
-        ins_msg.longitude = kReferenceLongitudeDeg;
+    ins_msg.latitude = reference_latitude_deg_ +
+        (msg->pose.pose.position.y / earth_radius_m_) * kRadToDeg;
+    if (std::abs(cos_lat) > kMinCosLat)
+    {
+        ins_msg.longitude = reference_longitude_deg_ +
+            (msg->pose.pose.position.x / (earth_radius_m_ * cos_lat)) * kRadToDeg;
     }
-    ins_msg.altitude = kReferenceAltitudeM + msg->pose.pose.position.z;
+    else
+    {
+        ins_msg.longitude = reference_longitude_deg_;
+    }
+    ins_msg.altitude = reference_altitude_m_ + msg->pose.pose.position.z;
 
     // gnss_* 直接复用当前地理解算结果。
     ins_msg.gnss_latitude = ins_msg.latitude;
@@ -180,6 +190,66 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.ins_status = 2;
 
     ins_output_publisher_->publish(ins_msg);
+}
+
+bool INSOutputPubNode::LoadGeodeticConfig()
+{
+    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
+    const std::string config_path = package_share + "/config/ins_output_pub.yaml";
+
+    YAML::Node root;
+    try
+    {
+        root = YAML::LoadFile(config_path);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(this->get_logger(), "Failed to load %s: %s", config_path.c_str(), e.what());
+        return false;
+    }
+
+    if (!root["geodetic"])
+    {
+        RCLCPP_ERROR(this->get_logger(), "%s missing key: geodetic", config_path.c_str());
+        return false;
+    }
+
+    const auto geodetic = root["geodetic"];
+    if (geodetic["reference_latitude_deg"])
+    {
+        reference_latitude_deg_ = geodetic["reference_latitude_deg"].as<double>();
+    }
+    if (geodetic["reference_longitude_deg"])
+    {
+        reference_longitude_deg_ = geodetic["reference_longitude_deg"].as<double>();
+    }
+    if (geodetic["reference_altitude_m"])
+    {
+        reference_altitude_m_ = geodetic["reference_altitude_m"].as<double>();
+    }
+    if (geodetic["earth_radius_m"])
+    {
+        earth_radius_m_ = geodetic["earth_radius_m"].as<double>();
+    }
+
+    if (reference_latitude_deg_ < -90.0 || reference_latitude_deg_ > 90.0)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid reference_latitude_deg=%.6f, fallback to 35.0.",
+            reference_latitude_deg_);
+        reference_latitude_deg_ = 35.0;
+    }
+    if (earth_radius_m_ <= 0.0)
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid earth_radius_m=%.3f, fallback to 6378137.0.",
+            earth_radius_m_);
+        earth_radius_m_ = 6378137.0;
+    }
+
+    RCLCPP_INFO(this->get_logger(),
+        "Loaded ins_output_pub geodetic config: lat=%.6f, lon=%.6f, alt=%.2f, R=%.1f",
+        reference_latitude_deg_, reference_longitude_deg_, reference_altitude_m_, earth_radius_m_);
+    return true;
 }
 
 } // namespace hps

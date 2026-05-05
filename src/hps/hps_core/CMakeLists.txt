@@ -203,11 +203,17 @@ target_include_directories(ins_output_pub_node PUBLIC
   include
 )
 
+target_link_libraries(ins_output_pub_node
+  yaml-cpp
+)
+
 ament_target_dependencies(ins_output_pub_node
   rclcpp
   tf2
   nav_msgs
   ins_msgs
+  ament_index_cpp
+  yaml-cpp
 )
 
 install(TARGETS
