@@ -116,15 +116,15 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.header.stamp = msg->header.stamp;
     ins_msg.header.frame_id = "base_link";
 
-    // 角速度、线速度按输出坐标系重映射：输出为 前=y, 右=x, 上=z
+    // 角速度、线速度按输出坐标系重映射：使用反向旋转（-90°）的映射
     // ROS (msg) 为 x: forward, y: left, z: up
-    // 我们希望输出 x_out = -y_ros (right), y_out = x_ros (front), z_out = z_ros (up)
-    ins_msg.angular_velocity.x = -msg->twist.twist.angular.y;
-    ins_msg.angular_velocity.y = msg->twist.twist.angular.x;
+    // 反向映射: x_out = y_ros, y_out = -x_ros, z_out = z_ros
+    ins_msg.angular_velocity.x = msg->twist.twist.angular.y;
+    ins_msg.angular_velocity.y = -msg->twist.twist.angular.x;
     ins_msg.angular_velocity.z = msg->twist.twist.angular.z;
 
-    ins_msg.liner_velocity.x = -msg->twist.twist.linear.y;
-    ins_msg.liner_velocity.y = msg->twist.twist.linear.x;
+    ins_msg.liner_velocity.x = msg->twist.twist.linear.y;
+    ins_msg.liner_velocity.y = -msg->twist.twist.linear.x;
     ins_msg.liner_velocity.z = msg->twist.twist.linear.z;
 
     // x/y 为 0，z 为重力加速度 9.81。
@@ -150,7 +150,7 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
 
     tf2::Matrix3x3 R_ros(q);
     // C maps ROS components to output components: [x_out; y_out; z_out] = C * [x_ros; y_ros; z_ros]
-    tf2::Matrix3x3 C(0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    tf2::Matrix3x3 C(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
 
     tf2::Matrix3x3 R_target = C * R_ros * C.transpose();
     R_target.getRPY(roll_rad, pitch_rad, yaw_rad);
@@ -168,8 +168,8 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     const double ref_lat_rad = reference_latitude_deg_ * kDegToRad;
     const double cos_lat = std::cos(ref_lat_rad);
 
-    const double north_m = msg->pose.pose.position.x; // x_ros -> forward -> north (y_out)
-    const double east_m = -msg->pose.pose.position.y; // -y_ros -> right -> east (x_out)
+    const double north_m = msg->pose.pose.position.y; // use y_ros as north
+    const double east_m = msg->pose.pose.position.x;  // use x_ros as east
 
     ins_msg.latitude = reference_latitude_deg_ + (north_m / earth_radius_m_) * kRadToDeg;
     if (std::abs(cos_lat) > kMinCosLat) {
