@@ -9,11 +9,11 @@ ros_topics:
   /sense_cone_bbox:
     enabled: false
     pub_mode: "Timer"
-    pub_rate: 10
+    pub_rate: 20
   /INSOutput:
     enabled: false
     pub_mode: "Timer"
-    pub_rate: 10
+    pub_rate: 100
   /current_pose:
     enabled: false
     pub_mode: "Timer"
