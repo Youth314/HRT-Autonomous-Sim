@@ -3,7 +3,9 @@
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_msgs/msg/tf_message.hpp>
 #include <yaml-cpp/yaml.h>
+#include <nav_msgs/msg/odometry.hpp>
 #include <string>
+#include <mutex>
 
 namespace hps {
 
@@ -24,6 +26,13 @@ private:
   rclcpp::Publisher<tf2_msgs::msg::TFMessage>::SharedPtr tf_static_pub_;
   void publishTFStatic();
 
+  // 订阅 /sim/odom 话题，获取车辆位姿用于计算 map->lidar 变换
+  rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_subscription_;
+  void onOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
+  std::mutex odom_mutex_;
+  nav_msgs::msg::Odometry::SharedPtr latest_odom_msg_;
+  bool has_odom_data_ = false;
+
   void onTimer();
 
   // YAML 配置相关
@@ -34,6 +43,7 @@ private:
   bool loadTFConfig(const std::string& config_path);
   void appendTransform(const YAML::Node& transform_config, tf2_msgs::msg::TFMessage& tf_msg, bool is_static);
   bool appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg);
+  bool appendMapToLidarFromOdom(tf2_msgs::msg::TFMessage& tf_msg);
 };
 
 } // namespace hps

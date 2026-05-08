@@ -79,6 +79,7 @@ ament_target_dependencies(tf_pub_node
   rclcpp
   tf2
   tf2_msgs
+  nav_msgs
   geometry_msgs
   ament_index_cpp
 )

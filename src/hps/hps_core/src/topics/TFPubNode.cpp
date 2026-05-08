@@ -20,6 +20,11 @@ TFPubNode::TFPubNode() : rclcpp::Node("tf_pub_node")
     auto tf_static_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     tf_static_pub_ = this->create_publisher<tf2_msgs::msg::TFMessage>("/tf_static", tf_static_qos);
 
+    // 订阅 /sim/odom 话题，获取车辆位姿用于计算 map->lidar 变换
+    odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
+        "/sim/odom", 10,
+        std::bind(&TFPubNode::onOdom, this, std::placeholders::_1));
+
     // 获取 tf.yaml 配置文件路径
     try {
         std::string package_share_dir = ament_index_cpp::get_package_share_directory("hps_core");
@@ -31,7 +36,7 @@ TFPubNode::TFPubNode() : rclcpp::Node("tf_pub_node")
             publishTFStatic();
             publishTF();
             publish_timer_ = this->create_wall_timer(
-                std::chrono::milliseconds(100),
+                std::chrono::milliseconds(10),
                 std::bind(&TFPubNode::onTimer, this));
         }
     } catch (const std::exception& e) {
@@ -92,6 +97,9 @@ void TFPubNode::publishTF()
                 appendTransform(item, *tf_msg, false);
             }
         }
+
+        // 添加 map->lidar 变换（从 /sim/odom 获取）
+        appendMapToLidarFromOdom(*tf_msg);
 
         if (!tf_msg->transforms.empty()) {
             tf_pub_->publish(*tf_msg);
@@ -244,6 +252,55 @@ bool TFPubNode::appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg)
         RCLCPP_ERROR(this->get_logger(), "Failed to parse launch.yaml from HPS_CONFIG_DIR: %s", e.what());
     } catch (const std::exception& e) {
         RCLCPP_ERROR(this->get_logger(), "Failed to append world->map static TF: %s", e.what());
+    }
+
+    return false;
+}
+
+void TFPubNode::onOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
+{
+    std::lock_guard<std::mutex> lock(odom_mutex_);
+    latest_odom_msg_ = msg;
+    has_odom_data_ = true;
+}
+
+bool TFPubNode::appendMapToLidarFromOdom(tf2_msgs::msg::TFMessage& tf_msg)
+{
+    std::lock_guard<std::mutex> lock(odom_mutex_);
+
+    if (!has_odom_data_ || !latest_odom_msg_) {
+        RCLCPP_DEBUG(this->get_logger(), "No /sim/odom data available yet, skip map->lidar dynamic TF");
+        return false;
+    }
+
+    try {
+        // 从 /sim/odom 获取位姿信息
+        // /sim/odom 提供的是 world 坐标系下的车辆位姿
+        // 我们需要将其转换为 map->lidar 的变换
+
+        const auto& pose = latest_odom_msg_->pose.pose;
+
+        // 发布 map -> lidar 变换
+        geometry_msgs::msg::TransformStamped transform_map_to_lidar;
+        transform_map_to_lidar.header.stamp = this->get_clock()->now();
+        transform_map_to_lidar.header.frame_id = "map";
+        transform_map_to_lidar.child_frame_id = "lidar";
+
+        // 使用 /sim/odom 中的位置作为平移
+        transform_map_to_lidar.transform.translation.x = pose.position.x;
+        transform_map_to_lidar.transform.translation.y = pose.position.y;
+        transform_map_to_lidar.transform.translation.z = pose.position.z;
+
+        // 使用 /sim/odom 中的方向作为旋转（四元数）
+        transform_map_to_lidar.transform.rotation = pose.orientation;
+
+        tf_msg.transforms.push_back(transform_map_to_lidar);
+
+        RCLCPP_DEBUG(this->get_logger(), "Published dynamic TF 'map_to_lidar': map -> lidar");
+        return true;
+
+    } catch (const std::exception& e) {
+        RCLCPP_ERROR(this->get_logger(), "Error appending map->lidar dynamic TF from /sim/odom: %s", e.what());
     }
 
     return false;

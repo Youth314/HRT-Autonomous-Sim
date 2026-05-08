@@ -88,7 +88,8 @@ void SenseConeBBoxMarkerNode::OnSenseConeBBox(const vision_msgs::msg::Detection3
 
         // bbox 立方体 marker
         visualization_msgs::msg::Marker bbox_marker;
-        bbox_marker.header = msg->header;
+        bbox_marker.header.stamp = msg->header.stamp;
+        bbox_marker.header.frame_id = "lidar";
         bbox_marker.ns = "sense_cone_bbox_box";
         bbox_marker.id = marker_base_id * 2;
         bbox_marker.type = visualization_msgs::msg::Marker::CUBE;
@@ -102,7 +103,8 @@ void SenseConeBBoxMarkerNode::OnSenseConeBBox(const vision_msgs::msg::Detection3
 
         // 文本 marker，显示 id / class / score
         visualization_msgs::msg::Marker text_marker;
-        text_marker.header = msg->header;
+        text_marker.header.stamp = msg->header.stamp;
+        text_marker.header.frame_id = "lidar";
         text_marker.ns = "sense_cone_bbox_text";
         text_marker.id = marker_base_id * 2 + 1;
         text_marker.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
@@ -128,14 +130,16 @@ void SenseConeBBoxMarkerNode::OnSenseConeBBox(const vision_msgs::msg::Detection3
         }
 
         visualization_msgs::msg::Marker delete_bbox;
-        delete_bbox.header = msg->header;
+        delete_bbox.header.stamp = msg->header.stamp;
+        delete_bbox.header.frame_id = "lidar";
         delete_bbox.ns = "sense_cone_bbox_box";
         delete_bbox.id = old_base_id * 2;
         delete_bbox.action = visualization_msgs::msg::Marker::DELETE;
         marker_array.markers.push_back(delete_bbox);
 
         visualization_msgs::msg::Marker delete_text;
-        delete_text.header = msg->header;
+        delete_text.header.stamp = msg->header.stamp;
+        delete_text.header.frame_id = "lidar";
         delete_text.ns = "sense_cone_bbox_text";
         delete_text.id = old_base_id * 2 + 1;
         delete_text.action = visualization_msgs::msg::Marker::DELETE;

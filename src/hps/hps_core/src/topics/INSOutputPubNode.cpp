@@ -116,29 +116,11 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.header.stamp = msg->header.stamp;
     ins_msg.header.frame_id = "base_link";
 
-    // 角速度、线速度按输出坐标系重映射：使用反向旋转（-90°）的映射
-    // ROS (msg) 为 x: forward, y: left, z: up
-    // 反向映射: x_out = y_ros, y_out = -x_ros, z_out = z_ros
-    ins_msg.angular_velocity.x = msg->twist.twist.angular.y;
-    ins_msg.angular_velocity.y = -msg->twist.twist.angular.x;
-    ins_msg.angular_velocity.z = msg->twist.twist.angular.z;
+    // 获取位置和姿态信息
+    double odom_x = msg->pose.pose.position.x;
+    double odom_y = msg->pose.pose.position.y;
+    double odom_z = msg->pose.pose.position.z;
 
-    ins_msg.liner_velocity.x = msg->twist.twist.linear.y;
-    ins_msg.liner_velocity.y = -msg->twist.twist.linear.x;
-    ins_msg.liner_velocity.z = msg->twist.twist.linear.z;
-
-    // x/y 为 0，z 为重力加速度 9.81。
-    ins_msg.liner_acceleration.x = 0.0;
-    ins_msg.liner_acceleration.y = 0.0;
-    ins_msg.liner_acceleration.z = 9.81;
-
-    // 当前实现将该字段写为线速度值，而非精度统计量。
-    ins_msg.liner_velocity_accuracy = ins_msg.liner_velocity;
-
-    // 姿态四元数转 RPY，heading/pitch 以角度（deg）输出，并约束到 [-180, 180]。
-    // 姿态需根据输出坐标系（前y 右x 上z）做基坐标变换。
-    // 通过旋转矩阵变换：C 将 ROS 坐标分量映射到目标坐标系分量：
-    // x_out = -y_ros, y_out = x_ros, z_out = z_ros
     tf2::Quaternion q(msg->pose.pose.orientation.x,
                       msg->pose.pose.orientation.y,
                       msg->pose.pose.orientation.z,
@@ -149,27 +131,23 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     double yaw_rad = 0.0;
 
     tf2::Matrix3x3 R_ros(q);
-    // C maps ROS components to output components: [x_out; y_out; z_out] = C * [x_ros; y_ros; z_ros]
-    tf2::Matrix3x3 C(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    R_ros.getRPY(roll_rad, pitch_rad, yaw_rad);
 
-    tf2::Matrix3x3 R_target = C * R_ros * C.transpose();
-    R_target.getRPY(roll_rad, pitch_rad, yaw_rad);
+    // 根据Subscriber的GNSS2Car逻辑反向映射
+    // Subscriber期望的坐标系：前y, 右x, 上z
+    // Odometry坐标系：x forward, y left, z up
+    // 需要的映射：odom_x -> north(y), odom_y -> -east(x)
+    const double north_m = odom_x;    // odom_x为前向，对应地理north
+    const double east_m = -odom_y;    // odom_y为左向，取反为右向east
+    const double up_m = odom_z;       // odom_z为上向
 
-    const double heading_deg = -WrapTo180(yaw_rad * kRadToDeg);
-    const double pitch_deg = WrapTo180(pitch_rad * kRadToDeg);
-
-    // 仅写 rpy_angle.yaw；roll/pitch 保持默认 0。
-    ins_msg.rpy_angle.yaw = heading_deg;
-
-    // ENU 近似映射到地理坐标（球体模型）。
-    // 由于输出坐标系为 前=y, 右=x, 上=z，映射到地理时使用：
-    // north (lat) <- y_out = x_ros
-    // east  (lon) <- x_out = -y_ros
+    // 反向映射：地理坐标 -> 经纬度
+    // plane_x = (R + alt) * cos(lat) * (lon - lon_ref)  -> east
+    // plane_y = (R + alt) * (lat - lat_ref)             -> north
     const double ref_lat_rad = reference_latitude_deg_ * kDegToRad;
     const double cos_lat = std::cos(ref_lat_rad);
 
-    const double north_m = msg->pose.pose.position.y; // use y_ros as north
-    const double east_m = msg->pose.pose.position.x;  // use x_ros as east
+    ins_msg.altitude = reference_altitude_m_ + up_m;
 
     ins_msg.latitude = reference_latitude_deg_ + (north_m / earth_radius_m_) * kRadToDeg;
     if (std::abs(cos_lat) > kMinCosLat) {
@@ -178,7 +156,48 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     } else {
         ins_msg.longitude = reference_longitude_deg_;
     }
-    ins_msg.altitude = reference_altitude_m_ + msg->pose.pose.position.z;
+
+    // 角速度、线速度按照车体坐标系映射
+    // ROS Odometry: x forward, y left, z up
+    // Subscriber期望: x right, y forward, z up
+    // 映射关系: x_out = -y_ros, y_out = x_ros, z_out = z_ros
+    ins_msg.angular_velocity.x = -msg->twist.twist.angular.y;
+    ins_msg.angular_velocity.y = msg->twist.twist.angular.x;
+    ins_msg.angular_velocity.z = msg->twist.twist.angular.z;
+
+    ins_msg.liner_velocity.x = -msg->twist.twist.linear.y;
+    ins_msg.liner_velocity.y = msg->twist.twist.linear.x;
+    ins_msg.liner_velocity.z = msg->twist.twist.linear.z;
+
+    // x/y 为 0，z 为重力加速度 9.81。
+    ins_msg.liner_acceleration.x = 0.0;
+    ins_msg.liner_acceleration.y = 0.0;
+    ins_msg.liner_acceleration.z = 9.81;
+
+    // 当前实现将该字段写为线速度值，而非精度统计量。
+    ins_msg.liner_velocity_accuracy = ins_msg.liner_velocity;
+
+    // 姿态转换：根据Subscriber的期望坐标系转换RPY
+    // Subscriber期望坐标系: 前y, 右x, 上z
+    // roll对应绕y轴旋转，右倾为正
+    // pitch对应绕x轴旋转，抬头为正
+    // yaw对应z轴旋转，正北顺时针为正
+    // ROS坐标系需要转换为车体坐标系: x->y, y->-x, z->z
+    tf2::Matrix3x3 C(0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+    tf2::Matrix3x3 R_target = C * R_ros * C.transpose();
+
+    double roll_out = 0.0;
+    double pitch_out = 0.0;
+    double yaw_out = 0.0;
+    R_target.getRPY(roll_out, pitch_out, yaw_out);
+
+    const double heading_deg = WrapTo180(yaw_out * kRadToDeg);
+    const double pitch_deg = WrapTo180(pitch_out * kRadToDeg);
+
+    // 仅写 rpy_angle.yaw；roll/pitch 保持默认 0。
+    ins_msg.rpy_angle.yaw = -heading_deg;
+    ins_msg.rpy_angle.roll = 0.0;
+    ins_msg.rpy_angle.pitch = 0.0;
 
     // gnss_* 直接复用当前地理解算结果。
     ins_msg.gnss_latitude = ins_msg.latitude;
@@ -187,6 +206,7 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.gnss_heading = heading_deg;
     ins_msg.gnss_pitch = pitch_deg;
 
+    // 状态值：与Subscriber的检查条件保持一致
     ins_msg.satellite_position_status = 50;
     ins_msg.satellite_orientation_status = ins_msgs::msg::INSOutput::STATUS_NARROW_INT; // 50
 
