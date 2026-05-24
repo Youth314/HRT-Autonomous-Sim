@@ -11,6 +11,11 @@ racecar:
   type: racecar
 
 core_plugin:
+  # 控制器模式：
+  # - classic: 传统 Executor -> Tire -> Dynamics 链路
+  # - neural-model: 神经模型控制器骨架（当前仅完成模式分流与状态容器）
+  controller_mode: classic #neural-model
+
   # ==================== 核心模型选择 ====================
   # 执行器模型
   executor_model: BicycleExecutorModel
@@ -19,6 +24,14 @@ core_plugin:
   # 动力学模型
   dynamics_model: DefaultDynamicsModel
   # dynamics_model: GazeboPhysicsDynamicsModel
+
+  # ==================== Neural Model 参数 ====================
+  # 仅在 controller_mode=neural-model 时生效
+  neural_bundle_dir: "/home/youth/HRT/Simulation/HPS_ws/src/hps/hps_gazebo/neural_dynamics/artifacts/export/run_20260511_231123"
+  neural_model_path: ""
+  neural_model_config_path: ""
+  neural_python_executable: /home/youth/anaconda3/envs/neural-dynamics/bin/python
+  neural_history_length: 10
 
   # ==================== 几何参数 ====================
   # 质心到前轴距离（m）

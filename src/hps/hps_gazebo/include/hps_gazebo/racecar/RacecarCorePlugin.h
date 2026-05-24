@@ -19,7 +19,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "hps_gazebo/racecar/RacecarData.hpp"
-#include "hps_gazebo/racecar/control/RacecarController.h"
+#include "hps_gazebo/racecar/control/IRacecarController.h"
 #include "hps_gazebo/racecar/control/DebugSnapshotWriter.h"
 
 class RacecarCorePlugin : public gz::sim::System,
@@ -70,9 +70,10 @@ private:
     void InitializeNode();
     
     // ========== 车辆控制器（持有状态、参数、命令、动力学模型） =========
-    std::unique_ptr<RacecarController> controller;
+    std::unique_ptr<IRacecarController> controller;
     mutable std::mutex controllerMutex_; // 保护 controller 的并发访问
     RacecarDynamics initialDynamics; // 车辆的初始状态
+    std::string controllerMode_{"classic"}; // 控制器模式：classic / neural-model
     std::string dynamicsModelType_{"DefaultDynamicsModel"}; // 当前动力学模型类型
     bool physicsDynamicsEnabled_{false}; // 是否启用 Gazebo 物理动力学后端
     gz::sim::Entity physicsLinkEntity_{gz::sim::kNullEntity}; // 物理动力学施力目标 link

@@ -1,4 +1,7 @@
 #include "hps_gazebo/racecar/RacecarCorePlugin.h"
+
+#include "hps_gazebo/racecar/control/NeuralModelController.h"
+#include "hps_gazebo/racecar/control/RacecarController.h"
 #include "hps_gazebo/racecar/control/RacecarModelFactory.h"
 
 #include <gz/common/Console.hh>
@@ -250,34 +253,80 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     params.tire_pacejka_d                  = sdf_->Get<double>("tire_pacejka_d",          params.tire_pacejka_d).first;
     params.tire_pacejka_e                  = sdf_->Get<double>("tire_pacejka_e",          params.tire_pacejka_e).first;
     
-    this->controller = std::make_unique<RacecarController>();
+    this->controllerMode_ = this->sdf_->Get<std::string>("controller_mode", "classic").first;
 
-    // 按 controller 的调用约定：Init -> SetModels -> Update
-    this->controller->Init(params, this->initialDynamics);
+    // classic 模式保留现有 Executor -> Tire -> Dynamics 链路。
+    if(this->controllerMode_ == "classic")
+    {
+        auto classicController = std::make_unique<RacecarController>();
 
-    // 2、创建并注入执行器模型
-    const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
-    this->controller->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
+        classicController->Init(params, this->initialDynamics);
 
-    // 3、创建并注入轮胎模型
-    const std::string tireType = this->sdf_->Get<std::string>("tire_model", "DefaultTireModel").first;
-    this->controller->SetTireModel(RacecarModelFactory::CreateTireModel(tireType));
+        const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
+        classicController->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
 
-    // 4、设置车辆初始位姿
-    this->controller->Reset(this->initialDynamics);
-    // 将模型位姿设置为初始状态
-    SetPose(ecm, model_.Entity(), initialDynamics);
+        const std::string tireType = this->sdf_->Get<std::string>("tire_model", "DefaultTireModel").first;
+        classicController->SetTireModel(RacecarModelFactory::CreateTireModel(tireType));
 
-    // 5、创建并注入动力学模型
-    this->dynamicsModelType_ = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
-    this->physicsDynamicsEnabled_ = (this->dynamicsModelType_ == "GazeboPhysicsDynamicsModel");
-    this->controller->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
+        classicController->Reset(this->initialDynamics);
+        SetPose(ecm, model_.Entity(), initialDynamics);
 
-    // 默认注册位姿写回回调，物理模式下会在后续显式关闭。
-    this->controller->SetPoseWritebackFunc(
-        std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+        this->dynamicsModelType_ = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
+        this->physicsDynamicsEnabled_ = (this->dynamicsModelType_ == "GazeboPhysicsDynamicsModel");
+        classicController->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
 
-    // Gazebo 物理动力学模式：在初始化时定位施力目标 link，并启用速度检查。
+        classicController->SetPoseWritebackFunc(
+            std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+
+        this->controller = std::move(classicController);
+    }
+    else if(this->controllerMode_ == "neural-model")
+    {
+        this->physicsDynamicsEnabled_ = false;
+        this->dynamicsModelType_ = "neural-model";
+
+        NeuralModelController::Options options;
+        options.bundle_dir = this->sdf_->Get<std::string>("neural_bundle_dir", "").first;
+        options.model_path = this->sdf_->Get<std::string>("neural_model_path", "").first;
+        options.config_path = this->sdf_->Get<std::string>("neural_model_config_path", "").first;
+        options.python_executable = this->sdf_->Get<std::string>("neural_python_executable", "python3").first;
+        options.history_length = this->sdf_->Get<unsigned int>("neural_history_length", 10u).first;
+
+        auto neuralController = std::make_unique<NeuralModelController>(options);
+        neuralController->Init(params, this->initialDynamics);
+        neuralController->Reset(this->initialDynamics);
+        neuralController->SetPoseWritebackFunc(
+            std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+        this->controller = std::move(neuralController);
+
+        SetPose(ecm, model_.Entity(), initialDynamics);
+    }
+    else
+    {
+        ignwarn << "Unknown controller_mode: " << this->controllerMode_
+                << ", falling back to classic." << std::endl;
+        this->controllerMode_ = "classic";
+        auto classicController = std::make_unique<RacecarController>();
+        classicController->Init(params, this->initialDynamics);
+
+        const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
+        classicController->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
+
+        const std::string tireType = this->sdf_->Get<std::string>("tire_model", "DefaultTireModel").first;
+        classicController->SetTireModel(RacecarModelFactory::CreateTireModel(tireType));
+
+        classicController->Reset(this->initialDynamics);
+        SetPose(ecm, model_.Entity(), initialDynamics);
+
+        this->dynamicsModelType_ = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
+        this->physicsDynamicsEnabled_ = (this->dynamicsModelType_ == "GazeboPhysicsDynamicsModel");
+        classicController->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
+        classicController->SetPoseWritebackFunc(
+            std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+        this->controller = std::move(classicController);
+    }
+
+    // Gazebo 物理动力学模式仅 classic controller 支持。
     if(this->physicsDynamicsEnabled_)
     {
         this->physicsLinkEntity_ = this->model_.CanonicalLink(ecm);
@@ -297,7 +346,7 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
             physicsLink.EnableVelocityChecks(ecm, true);
 
             // 物理模式下禁用强写位姿，避免与物理引擎积分冲突。
-            this->controller->SetPoseWritebackFunc(RacecarController::SetPoseFunc{});
+            this->controller->SetPoseWritebackFunc(IRacecarController::SetPoseFunc{});
 
             // 物理动力学回调一次性注册：Step 内按需调用。
             this->controller->SetDynamicsRuntimeCallbacks(

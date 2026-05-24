@@ -7,12 +7,18 @@
 
     <!-- 核心插件 -->
     <plugin name='RacecarCorePlugin' filename='libracecar_core_plugin.so'>
+      <controller_mode>classic</controller_mode>
       <!-- 执行器模型 -->
       <executor_model>BicycleExecutorModel</executor_model>
       <!-- 轮胎模型 -->
       <tire_model>DefaultTireModel</tire_model>
       <!-- 动力学模型 -->
       <dynamics_model>DefaultDynamicsModel</dynamics_model>
+      <neural_bundle_dir></neural_bundle_dir>
+      <neural_model_path></neural_model_path>
+      <neural_model_config_path></neural_model_config_path>
+      <neural_python_executable>python3</neural_python_executable>
+      <neural_history_length>10</neural_history_length>
 
       <!-- 几何参数 -->
       <COG_to_front_axle>0.819</COG_to_front_axle> <!-- 质心到前轴距离 -->

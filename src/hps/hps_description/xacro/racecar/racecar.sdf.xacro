@@ -19,10 +19,16 @@
 
     <!-- 核心车辆插件 -->
     <plugin name="RacecarCorePlugin" filename="libracecar_core_plugin.so">
+      <controller_mode>${cfg['core_plugin']['controller_mode']}</controller_mode>
       <!-- 执行器/轮胎/动力学模型选择 -->
       <executor_model>${cfg['core_plugin']['executor_model']}</executor_model>
       <tire_model>${cfg['core_plugin']['tire_model']}</tire_model>
       <dynamics_model>${cfg['core_plugin']['dynamics_model']}</dynamics_model>
+      <neural_bundle_dir>${cfg['core_plugin']['neural_bundle_dir']}</neural_bundle_dir>
+      <neural_model_path>${cfg['core_plugin']['neural_model_path']}</neural_model_path>
+      <neural_model_config_path>${cfg['core_plugin']['neural_model_config_path']}</neural_model_config_path>
+      <neural_python_executable>${cfg['core_plugin']['neural_python_executable']}</neural_python_executable>
+      <neural_history_length>${cfg['core_plugin']['neural_history_length']}</neural_history_length>
 
       <!-- 几何参数 -->
       <COG_to_front_axle>${cfg['core_plugin']['cog_to_front_axle']}</COG_to_front_axle>

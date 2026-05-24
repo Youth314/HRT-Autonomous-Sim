@@ -35,6 +35,7 @@ install(TARGETS odom_pub_plugin
 # racecar core plugin
 add_library(racecar_core_plugin SHARED
   src/racecar/RacecarCorePlugin.cpp
+  src/racecar/control/NeuralModelController.cpp
   src/racecar/control/RacecarController.cpp
   src/racecar/control/DebugSnapshotWriter.cpp
   src/racecar/control/RacecarModelFactory.cpp
