@@ -36,6 +36,8 @@ private:
         double command_min_target_distance_m = 1.0;
         double command_min_speed_mps = 0.0;
         double command_max_speed_mps = 10.0;
+        double set_pose_turn_speed_limit_rad = 0.15;
+        double set_pose_straight_acceleration_limit_mps2 = 0.15;
     };
 
     struct WaypointTarget
@@ -74,6 +76,10 @@ private:
 
     bool StartTrajectoryFromPose(const geometry_msgs::msg::Pose& start_pose, geometry_msgs::msg::Pose& pose_to_publish);
     void StopTrajectory();
+    bool SelectSetPoseTargetFromCurrentPose(const geometry_msgs::msg::Pose& current_pose);
+    bool AdvanceSetPoseFromOdom(const geometry_msgs::msg::Pose& current_pose, geometry_msgs::msg::Pose& pose_to_publish);
+    geometry_msgs::msg::Pose InterpolateSetPoseStep(const geometry_msgs::msg::Pose& current_pose,
+        const WaypointTarget& target_waypoint) const;
     void PublishPose(const geometry_msgs::msg::Pose &pose);
     void PublishCommand(const autoware_msgs::msg::Command &command);
 

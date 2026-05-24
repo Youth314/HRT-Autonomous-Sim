@@ -20,6 +20,7 @@ namespace
 
 constexpr double kRadToDeg = 180.0 / 3.14159265358979323846;
 constexpr double kTwoPi = 2.0 * 3.14159265358979323846;
+constexpr double kSetPoseReachThreshold = 0.01;
 
 double NormalizeAngle(double angle)
 {
@@ -130,6 +131,16 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
         motion_config_.move_interval_s = motion["move_interval_s"].as<double>();
         motion_config_.command_min_target_distance_m =
             motion["command_min_target_distance_m"].as<double>();
+        if (motion["set_pose_turn_speed_limit_rad"])
+        {
+            motion_config_.set_pose_turn_speed_limit_rad =
+                motion["set_pose_turn_speed_limit_rad"].as<double>();
+        }
+        if (motion["set_pose_straight_acceleration_limit_mps2"])
+        {
+            motion_config_.set_pose_straight_acceleration_limit_mps2 =
+                motion["set_pose_straight_acceleration_limit_mps2"].as<double>();
+        }
         if (motion["command_min_speed_mps"])
         {
             motion_config_.command_min_speed_mps =
@@ -181,6 +192,20 @@ bool FinalWaypointsSubNode::LoadMotionConfig()
             motion_config_.command_min_speed_mps,
             motion_config_.command_max_speed_mps);
         motion_config_.command_min_speed_mps = motion_config_.command_max_speed_mps;
+    }
+    if (motion_config_.set_pose_turn_speed_limit_rad < 0.0)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid set_pose_turn_speed_limit_rad=%.3f, fallback to 0.15 rad.",
+            motion_config_.set_pose_turn_speed_limit_rad);
+        motion_config_.set_pose_turn_speed_limit_rad = 0.15;
+    }
+    if (motion_config_.set_pose_straight_acceleration_limit_mps2 < 0.0)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Invalid set_pose_straight_acceleration_limit_mps2=%.3f, fallback to 0.15 m.",
+            motion_config_.set_pose_straight_acceleration_limit_mps2);
+        motion_config_.set_pose_straight_acceleration_limit_mps2 = 0.15;
     }
 
     RCLCPP_INFO(this->get_logger(), "Loaded motion config from %s", config_path.c_str());
@@ -420,29 +445,12 @@ void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
         new_targets.push_back(target);
     }
 
-    geometry_msgs::msg::Pose reference_pose;
-    bool has_reference_pose = false;
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         target_waypoints_ = std::move(new_targets);
         next_waypoint_index_ = 0;
         has_active_trajectory_ = false;
-        waiting_for_start_pose_ = false;
-
-        if (has_latest_sim_pose_)
-        {
-            reference_pose = latest_sim_pose_;
-            has_reference_pose = true;
-        }
-        else if (has_current_motion_pose_)
-        {
-            reference_pose = current_motion_pose_;
-            has_reference_pose = true;
-        }
-        else
-        {
-            waiting_for_start_pose_ = true;
-        }
+        waiting_for_start_pose_ = (motion_config_.tracking_mode == TrackingMode::SetPose);
     }
 
     RCLCPP_INFO(this->get_logger(), "Received /final_waypoints with %zu points.", msg->waypoints.size());
@@ -452,33 +460,31 @@ void FinalWaypointsSubNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
         RCLCPP_ERROR(this->get_logger(), "world<-map transform is unavailable, ignore /final_waypoints.");
         return;
     }
+}
 
-    if (!has_reference_pose)
+void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
+{
     {
-        RCLCPP_WARN(this->get_logger(),
-            "No current world pose is available yet, wait for /sim/odom before selecting the nearest waypoint.");
-        return;
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        latest_sim_pose_ = msg->pose.pose;
+        has_latest_sim_pose_ = true;
     }
 
     if (motion_config_.tracking_mode == TrackingMode::SetPose)
     {
         geometry_msgs::msg::Pose pose_to_publish;
-        if (StartTrajectoryFromPose(reference_pose, pose_to_publish))
+        if (AdvanceSetPoseFromOdom(msg->pose.pose, pose_to_publish))
         {
             PublishPose(pose_to_publish);
         }
+        return;
     }
-}
 
-void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
-{
     bool should_start = false;
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
-        latest_sim_pose_ = msg->pose.pose;
-        has_latest_sim_pose_ = true;
         should_start = waiting_for_start_pose_ && !target_waypoints_.empty();
-        if (motion_config_.tracking_mode == TrackingMode::Command && should_start)
+        if (should_start)
         {
             waiting_for_start_pose_ = false;
         }
@@ -487,16 +493,6 @@ void FinalWaypointsSubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr m
     if (!should_start)
     {
         return;
-    }
-
-    if (motion_config_.tracking_mode == TrackingMode::SetPose)
-    {
-        geometry_msgs::msg::Pose pose_to_publish;
-        if (StartTrajectoryFromPose(msg->pose.pose, pose_to_publish))
-        {
-            PublishPose(pose_to_publish);
-            RCLCPP_INFO(this->get_logger(), "Selected the nearest waypoint after receiving /sim/odom.");
-        }
     }
 }
 
@@ -549,15 +545,133 @@ void FinalWaypointsSubNode::StopTrajectory()
     waiting_for_start_pose_ = false;
 }
 
+bool FinalWaypointsSubNode::SelectSetPoseTargetFromCurrentPose(const geometry_msgs::msg::Pose& current_pose)
+{
+    if (!has_world_to_map_transform_)
+    {
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (target_waypoints_.empty())
+    {
+        has_active_trajectory_ = false;
+        waiting_for_start_pose_ = false;
+        return false;
+    }
+
+    double current_x_map = 0.0;
+    double current_y_map = 0.0;
+    double current_yaw_map = 0.0;
+    ConvertWorldPoseToMapPose(current_pose, current_x_map, current_y_map, current_yaw_map);
+
+    next_waypoint_index_ = FindNearestWaypointIndex(current_x_map, current_y_map);
+    has_active_trajectory_ = true;
+    waiting_for_start_pose_ = false;
+    return true;
+}
+
+bool FinalWaypointsSubNode::AdvanceSetPoseFromOdom(const geometry_msgs::msg::Pose& current_pose,
+    geometry_msgs::msg::Pose& pose_to_publish)
+{
+    if (!has_world_to_map_transform_)
+    {
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (target_waypoints_.empty())
+    {
+        has_active_trajectory_ = false;
+        waiting_for_start_pose_ = false;
+        return false;
+    }
+
+    if (!has_active_trajectory_)
+    {
+        double init_x_map = 0.0;
+        double init_y_map = 0.0;
+        double init_yaw_map = 0.0;
+        ConvertWorldPoseToMapPose(current_pose, init_x_map, init_y_map, init_yaw_map);
+
+        next_waypoint_index_ = FindNearestWaypointIndex(init_x_map, init_y_map);
+        has_active_trajectory_ = true;
+        waiting_for_start_pose_ = false;
+    }
+
+    double current_x_map = 0.0;
+    double current_y_map = 0.0;
+    double current_yaw_map = 0.0;
+    ConvertWorldPoseToMapPose(current_pose, current_x_map, current_y_map, current_yaw_map);
+
+    while (has_active_trajectory_ && next_waypoint_index_ < target_waypoints_.size())
+    {
+        const WaypointTarget& target = target_waypoints_[next_waypoint_index_];
+        const double dx = target.x - current_x_map;
+        const double dy = target.y - current_y_map;
+        if (std::hypot(dx, dy) > kSetPoseReachThreshold)
+        {
+            break;
+        }
+
+        ++next_waypoint_index_;
+        if (next_waypoint_index_ >= target_waypoints_.size())
+        {
+            has_active_trajectory_ = false;
+            waiting_for_start_pose_ = false;
+            return false;
+        }
+    }
+
+    if (!has_active_trajectory_ || next_waypoint_index_ >= target_waypoints_.size())
+    {
+        return false;
+    }
+
+    pose_to_publish = InterpolateSetPoseStep(current_pose, target_waypoints_[next_waypoint_index_]);
+    current_motion_pose_ = pose_to_publish;
+    has_current_motion_pose_ = true;
+    return true;
+}
+
+geometry_msgs::msg::Pose FinalWaypointsSubNode::InterpolateSetPoseStep(
+    const geometry_msgs::msg::Pose& current_pose, const WaypointTarget& target_waypoint) const
+{
+    double current_x_map = 0.0;
+    double current_y_map = 0.0;
+    double current_yaw_map = 0.0;
+    ConvertWorldPoseToMapPose(current_pose, current_x_map, current_y_map, current_yaw_map);
+
+    const double dx = target_waypoint.x - current_x_map;
+    const double dy = target_waypoint.y - current_y_map;
+    const double distance = std::hypot(dx, dy);
+    if (distance <= kSetPoseReachThreshold)
+    {
+        return ConvertMapPoseToWorldPose(target_waypoint.x, target_waypoint.y, current_yaw_map);
+    }
+
+    const double desired_yaw_map = std::atan2(dy, dx);
+    const double yaw_delta = NormalizeAngle(desired_yaw_map - current_yaw_map);
+    const double yaw_step = std::clamp(
+        yaw_delta,
+        -motion_config_.set_pose_turn_speed_limit_rad,
+        motion_config_.set_pose_turn_speed_limit_rad);
+    const double next_yaw_map = current_yaw_map + yaw_step;
+
+    const double forward_step = std::min(distance, motion_config_.set_pose_straight_acceleration_limit_mps2);
+    const double step_ratio = forward_step / distance;
+    const double next_x_map = current_x_map + dx * step_ratio;
+    const double next_y_map = current_y_map + dy * step_ratio;
+
+    return ConvertMapPoseToWorldPose(next_x_map, next_y_map, next_yaw_map);
+}
+
 void FinalWaypointsSubNode::OnMotionTimer()
 {
     if (motion_config_.tracking_mode == TrackingMode::Command)
     {
         OnCommandTimer();
-        return;
     }
-
-    OnSetPoseTimer();
 }
 
 void FinalWaypointsSubNode::OnSetPoseTimer()
