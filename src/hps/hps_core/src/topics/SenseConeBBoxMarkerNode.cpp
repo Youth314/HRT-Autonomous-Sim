@@ -12,17 +12,17 @@ SenseConeBBoxMarkerNode::SenseConeBBoxMarkerNode()
 
     marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/sense_cone_bbox/markers", 10);
 
-    cone_bbox_sub_ = this->create_subscription<vision_msgs::msg::Detection3DArray>(
+    cone_bbox_sub_ = this->create_subscription<jsk_recognition_msgs::msg::BoundingBoxArray>(
         "/sense_cone_bbox", 10,
         std::bind(&SenseConeBBoxMarkerNode::OnSenseConeBBox, this, std::placeholders::_1));
 }
 
-std_msgs::msg::ColorRGBA SenseConeBBoxMarkerNode::ResolveColor(const std::string& class_id) const
+std_msgs::msg::ColorRGBA SenseConeBBoxMarkerNode::ResolveColor(uint32_t label) const
 {
     std_msgs::msg::ColorRGBA color;
     color.a = 0.85F;
 
-    if (class_id == "0")
+    if (label == 0)
     {
         // red_cone
         color.r = 1.0F;
@@ -30,7 +30,7 @@ std_msgs::msg::ColorRGBA SenseConeBBoxMarkerNode::ResolveColor(const std::string
         color.b = 0.1F;
         return color;
     }
-    if (class_id == "1")
+    if (label == 1)
     {
         // blue_cone
         color.r = 0.1F;
@@ -38,7 +38,7 @@ std_msgs::msg::ColorRGBA SenseConeBBoxMarkerNode::ResolveColor(const std::string
         color.b = 1.0F;
         return color;
     }
-    if (class_id == "2")
+    if (label == 2)
     {
         // yellow_cone
         color.r = 1.0F;
@@ -54,37 +54,23 @@ std_msgs::msg::ColorRGBA SenseConeBBoxMarkerNode::ResolveColor(const std::string
     return color;
 }
 
-int SenseConeBBoxMarkerNode::ResolveMarkerBaseId(const vision_msgs::msg::Detection3D& detection, size_t fallback_index) const
+int SenseConeBBoxMarkerNode::ResolveMarkerBaseId(
+    const jsk_recognition_msgs::msg::BoundingBox& box, size_t fallback_index) const
 {
-    // 优先复用 detection.id，保证同一目标在跨帧时 marker id 尽量稳定
-    try
-    {
-        return std::stoi(detection.id);
-    }
-    catch (...)
-    {
-        return static_cast<int>(fallback_index);
-    }
+    int id = static_cast<int>(box.value);
+    return (id > 0) ? id : static_cast<int>(fallback_index);
 }
 
-void SenseConeBBoxMarkerNode::OnSenseConeBBox(const vision_msgs::msg::Detection3DArray::SharedPtr msg)
+void SenseConeBBoxMarkerNode::OnSenseConeBBox(const jsk_recognition_msgs::msg::BoundingBoxArray::SharedPtr msg)
 {
     visualization_msgs::msg::MarkerArray marker_array;
     std::unordered_set<int> current_base_ids;
 
-    for (size_t i = 0; i < msg->detections.size(); ++i)
+    for (size_t i = 0; i < msg->boxes.size(); ++i)
     {
-        const auto& detection = msg->detections[i];
-        const int marker_base_id = ResolveMarkerBaseId(detection, i);
+        const auto& box = msg->boxes[i];
+        const int marker_base_id = ResolveMarkerBaseId(box, i);
         current_base_ids.insert(marker_base_id);
-
-        std::string class_id = "100";
-        double score = 0.0;
-        if (!detection.results.empty())
-        {
-            class_id = detection.results[0].hypothesis.class_id;
-            score = detection.results[0].hypothesis.score;
-        }
 
         // bbox 立方体 marker
         visualization_msgs::msg::Marker bbox_marker;
@@ -94,14 +80,14 @@ void SenseConeBBoxMarkerNode::OnSenseConeBBox(const vision_msgs::msg::Detection3
         bbox_marker.id = marker_base_id * 2;
         bbox_marker.type = visualization_msgs::msg::Marker::CUBE;
         bbox_marker.action = visualization_msgs::msg::Marker::ADD;
-        bbox_marker.pose = detection.bbox.center;
-        bbox_marker.scale = detection.bbox.size;
-        bbox_marker.color = ResolveColor(class_id);
+        bbox_marker.pose = box.pose;
+        bbox_marker.scale = box.dimensions;
+        bbox_marker.color = ResolveColor(box.label);
         // 防止上游短时丢帧时 marker 长时间残留
         bbox_marker.lifetime = rclcpp::Duration::from_seconds(0.3);
         marker_array.markers.push_back(bbox_marker);
 
-        // 文本 marker，显示 id / class / score
+        // 文本 marker，显示 id / class
         visualization_msgs::msg::Marker text_marker;
         text_marker.header.stamp = msg->header.stamp;
         text_marker.header.frame_id = "lidar";
@@ -109,14 +95,14 @@ void SenseConeBBoxMarkerNode::OnSenseConeBBox(const vision_msgs::msg::Detection3
         text_marker.id = marker_base_id * 2 + 1;
         text_marker.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
         text_marker.action = visualization_msgs::msg::Marker::ADD;
-        text_marker.pose = detection.bbox.center;
+        text_marker.pose = box.pose;
         text_marker.pose.position.z += 0.5;
         text_marker.scale.z = 0.25;
         text_marker.color.r = 1.0F;
         text_marker.color.g = 1.0F;
         text_marker.color.b = 1.0F;
         text_marker.color.a = 0.95F;
-        text_marker.text = "id=" + detection.id + " cls=" + class_id + " score=" + std::to_string(score);
+        text_marker.text = "id=" + std::to_string(static_cast<int>(box.value)) + " cls=" + std::to_string(box.label);
         text_marker.lifetime = rclcpp::Duration::from_seconds(0.3);
         marker_array.markers.push_back(text_marker);
     }

@@ -11,7 +11,7 @@
 #include <string>
 
 #include <tf2/LinearMath/Quaternion.h>
-#include <vision_msgs/msg/object_hypothesis_with_pose.hpp>
+#include <jsk_recognition_msgs/msg/bounding_box.hpp>
 #include <yaml-cpp/yaml.h>
 
 namespace hps
@@ -93,7 +93,8 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         "/sim/odom", 10,
         std::bind(&SenseConeBBoxPubNode::OnSimOdom, this, std::placeholders::_1));
 
-    sense_cone_bbox_pub_ = this->create_publisher<vision_msgs::msg::Detection3DArray>("/sense_cone_bbox", 10);
+    sense_cone_bbox_pub_ = this->create_publisher<jsk_recognition_msgs::msg::BoundingBoxArray>(
+        "/sense_cone_bbox", rclcpp::QoS(10).best_effort());
     publish_timer_ = this->create_wall_timer(
         std::chrono::milliseconds(1000 / publish_rate_hz_),
         std::bind(&SenseConeBBoxPubNode::OnPublishTimer, this));
@@ -315,23 +316,22 @@ bool SenseConeBBoxPubNode::ApplyPendingOps()
 
 void SenseConeBBoxPubNode::RefreshHeaderStamp(const rclcpp::Time& stamp)
 {
-    cached_detection_msg_.header.frame_id = "map";
-    cached_detection_msg_.header.stamp = stamp;
+    cached_output_msg_.header.frame_id = "map";
+    cached_output_msg_.header.stamp = stamp;
 
-    for (auto& detection : cached_detection_msg_.detections)
+    for (auto& box : cached_output_msg_.boxes)
     {
-        detection.header = cached_detection_msg_.header;
+        box.header = cached_output_msg_.header;
     }
 }
 
 void SenseConeBBoxPubNode::RebuildCachedOutput(const rclcpp::Time& stamp)
 {
-    cached_detection_msg_ = vision_msgs::msg::Detection3DArray{};
-    cached_detection_msg_.header.frame_id = "map";
-    cached_detection_msg_.header.stamp = stamp;
-    cached_detection_msg_.detections.reserve(publish_order_.size());
+    cached_output_msg_ = jsk_recognition_msgs::msg::BoundingBoxArray{};
+    cached_output_msg_.header.frame_id = "map";
+    cached_output_msg_.header.stamp = stamp;
+    cached_output_msg_.boxes.reserve(publish_order_.size());
 
-    size_t detection_index = 0;
     for (const uint32_t id : publish_order_)
     {
         const auto it = detection_table_.find(id);
@@ -341,19 +341,13 @@ void SenseConeBBoxPubNode::RebuildCachedOutput(const rclcpp::Time& stamp)
         }
 
         const sense_cone_bbox_pub::DetectionRecord& record = it->second;
-        vision_msgs::msg::Detection3D detection;
-        detection.header = cached_detection_msg_.header;
-        detection.id = std::to_string(detection_index++);
-        detection.bbox.center = record.cone.pose;
-        detection.bbox.size = record.cone.size;
-
-        vision_msgs::msg::ObjectHypothesisWithPose hypothesis;
-        hypothesis.hypothesis.class_id = ResolveClassIdFromLabel(record.cone.label);
-        hypothesis.hypothesis.score = record.detection.score;
-        hypothesis.pose.pose = detection.bbox.center;
-        detection.results.push_back(hypothesis);
-
-        cached_detection_msg_.detections.push_back(detection);
+        jsk_recognition_msgs::msg::BoundingBox box;
+        box.header = cached_output_msg_.header;
+        box.pose = record.cone.pose;
+        box.dimensions = record.cone.size;
+        box.label = static_cast<uint32_t>(record.cone.label);
+        box.value = static_cast<float>(record.cone.id);
+        cached_output_msg_.boxes.push_back(box);
     }
 
     dirty_ = false;
@@ -361,7 +355,7 @@ void SenseConeBBoxPubNode::RebuildCachedOutput(const rclcpp::Time& stamp)
 
 void SenseConeBBoxPubNode::OnPublishTimer()
 {
-    vision_msgs::msg::Detection3DArray msg_to_publish;
+    jsk_recognition_msgs::msg::BoundingBoxArray msg_to_publish;
     tf2::Transform t_world_map;
     tf2::Transform t_world_vehicle;
     rclcpp::Time output_stamp;
@@ -421,7 +415,7 @@ void SenseConeBBoxPubNode::OnPublishTimer()
             RefreshHeaderStamp(output_stamp);
         }
 
-        msg_to_publish = cached_detection_msg_;
+        msg_to_publish = cached_output_msg_;
     }
 
     sense_cone_bbox_pub_->publish(msg_to_publish);

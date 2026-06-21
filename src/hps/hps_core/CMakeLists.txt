@@ -24,7 +24,6 @@ find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
-find_package(vision_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
@@ -151,15 +150,15 @@ target_include_directories(sense_cone_bbox_pub_node PUBLIC
 )
 
 ament_target_dependencies(sense_cone_bbox_pub_node
+  ament_index_cpp
+  geometry_msgs
+  jsk_recognition_msgs
+  nav_msgs
+  nlohmann_json
   rclcpp
   sensor_msgs
-  nav_msgs
-  geometry_msgs
-  tf2_msgs
-  vision_msgs
   tf2
-  ament_index_cpp
-  nlohmann_json
+  tf2_msgs
   yaml-cpp
 )
 
@@ -183,9 +182,9 @@ target_include_directories(sense_cone_bbox_marker_node PUBLIC
 )
 
 ament_target_dependencies(sense_cone_bbox_marker_node
+  jsk_recognition_msgs
   rclcpp
   std_msgs
-  vision_msgs
   visualization_msgs
 )
 

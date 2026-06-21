@@ -14,7 +14,7 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "tf2_msgs/msg/tf_message.hpp"
-#include "vision_msgs/msg/detection3_d_array.hpp"
+#include <jsk_recognition_msgs/msg/bounding_box_array.hpp>
 
 #include <tf2/LinearMath/Transform.h>
 
@@ -41,7 +41,7 @@ private:
     void OnPublishTimer();
     bool ApplyPendingOps(); // 应用所有待处理的增量修改，返回是否有改动
     void RebuildCachedOutput(const rclcpp::Time& stamp); // 从 detection_table_ 重建发布缓存
-    void RefreshHeaderStamp(const rclcpp::Time& stamp); // 仅更新 cached_detection_msg_ 的 header.stamp
+    void RefreshHeaderStamp(const rclcpp::Time& stamp); // 仅更新 cached_output_msg_ 的 header.stamp
     static std::string ResolveClassIdFromLabel(int label);
 
     int publish_rate_hz_ = 10; // 发布 /sense_cone_bbox 的频率
@@ -66,10 +66,10 @@ private:
     // 增量修改请求队列：发布前统一应用。
     std::vector<sense_cone_bbox_pub::UpdateOp> pending_ops_;
     // 已构建好的发布缓存：无改动时直接复用。
-    vision_msgs::msg::Detection3DArray cached_detection_msg_;
+    jsk_recognition_msgs::msg::BoundingBoxArray cached_output_msg_;
 
     rclcpp::TimerBase::SharedPtr publish_timer_;
-    rclcpp::Publisher<vision_msgs::msg::Detection3DArray>::SharedPtr sense_cone_bbox_pub_;
+    rclcpp::Publisher<jsk_recognition_msgs::msg::BoundingBoxArray>::SharedPtr sense_cone_bbox_pub_;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr lidar_points_sub_;
     rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr tf_static_sub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sim_odom_sub_;
