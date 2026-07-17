@@ -67,7 +67,7 @@ def launch_gazebo_func(context, *args, **kwargs):
     # 但之后如果需要在Gazebo之外运行其他逻辑，就要对这里进行修改。可以考虑使用 ExecuteProcess 来单独启动 Gazebo 。
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(ros_gz_launch),
-        launch_arguments={'gz_args': ' '.join(gz_args_list)}.items()
+        launch_arguments={'gz_args': ' '.join(gz_args_list), 'on_exit_shutdown': 'true'}.items()
     )
 
     return [gazebo]
