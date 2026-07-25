@@ -178,6 +178,17 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
+    # ecu_msg_pub_node
+    if bool(get_config_value('ros_topics./ECU_msg.enabled', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='ecu_msg_pub_node',
+                name='ecu_msg_pub_node',
+                output='screen'
+            )
+        )
+
     # launch_foxglove_bridge
     if bool(get_config_value('foxglove_bridge', False)):
         actions.append(

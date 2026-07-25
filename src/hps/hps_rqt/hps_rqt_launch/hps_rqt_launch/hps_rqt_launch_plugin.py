@@ -52,6 +52,7 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
         self._ui.FinalWaypointsSubNodeCheckBox.toggled.connect(self.on_FinalWaypointsSubNodeCheckBox_toggled)
+        self._ui.AutoResGoCheckBox.toggled.connect(self.on_AutoResGoCheckBox_toggled)
         self._ui.GlobalMapPubCheckBox.toggled.connect(self.on_GlobalMapPubCheckBox_toggled)
         # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
@@ -152,6 +153,10 @@ class HpsRqtLaunchPlugin(Plugin):
         final_waypoints_sub_node = start_config.get('final_waypoints_sub_node', False)
         self._ui.FinalWaypointsSubNodeCheckBox.setChecked(final_waypoints_sub_node)
 
+        # ============= 加载 ECU_msg 自动发布设置 =============
+        auto_res_go = start_config.get('ros_topics', {}).get('/ECU_msg', {}).get('enabled', False)
+        self._ui.AutoResGoCheckBox.setChecked(auto_res_go)
+
         # ============= 加载话题设置 =============
         ros_topics = start_config.get('ros_topics', {})
         self._ui.SenseConeBBoxCheckBox.setChecked(ros_topics.get('/sense_cone_bbox', False).get('enabled', False))
@@ -212,6 +217,9 @@ class HpsRqtLaunchPlugin(Plugin):
                     'enabled': self._ui.LidarOutputCheckBox.isChecked(),
                     'pub_mode': self._ui.LidarOutputPubModeComboBox.currentText(),
                     'pub_rate': self._ui.LidarOutputPubRateSpinBox.value()
+                },
+                '/ECU_msg': {
+                    'enabled': self._ui.AutoResGoCheckBox.isChecked(),
                 },
                 '/core/global_map': {
                     'enabled': self._ui.GlobalMapPubCheckBox.isChecked(),
@@ -393,6 +401,11 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_FinalWaypointsSubNodeCheckBox_toggled(self, checked):
         """处理 Final Waypoints Sub Node 复选框切换事件的回调函数"""
         self.current_config['final_waypoints_sub_node'] = checked
+        self.save_config_to_yaml(self.hps_core_config_path)
+
+    def on_AutoResGoCheckBox_toggled(self, checked):
+        """处理自动发布 ECU_msg 的复选框切换事件的回调函数"""
+        self.current_config['ros_topics']['/ECU_msg']['enabled'] = checked
         self.save_config_to_yaml(self.hps_core_config_path)
 
     def on_SenseConeBBoxCheckBox_toggled(self, checked):

@@ -352,6 +352,13 @@
            </widget>
           </item>
           <item>
+           <widget class="QCheckBox" name="AutoResGoCheckBox">
+            <property name="text">
+             <string>自动res_go</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="FoxgloveBridgeCheckBox">
             <property name="text">
              <string>启动 foxglove_bridge</string>

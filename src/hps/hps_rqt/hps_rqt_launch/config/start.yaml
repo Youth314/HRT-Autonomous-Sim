@@ -22,5 +22,7 @@ ros_topics:
     enabled: false
     pub_mode: "Timer"
     pub_rate: 10
+  /ECU_msg:
+    enabled: false
   /core/global_map:
     enabled: false

@@ -31,6 +31,7 @@ find_package(autoware_msgs REQUIRED)
 find_package(jsk_recognition_msgs REQUIRED)
 find_package(ins_msgs REQUIRED)
 find_package(lidar_msgs REQUIRED)
+find_package(can_msgs REQUIRED)
 # ros_gz 相关包
 find_package(ros_gz REQUIRED)
 find_package(ros_gz_bridge REQUIRED)
@@ -374,6 +375,27 @@ ament_target_dependencies(racecar_state_node
 
 install(TARGETS
   racecar_state_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# ecu_msg_pub_node
+add_executable(ecu_msg_pub_node
+  app/EcuMsgPubNodeMain.cpp
+  src/racecar/EcuMsgPubNode.cpp
+)
+
+target_include_directories(ecu_msg_pub_node PUBLIC
+  include
+)
+
+ament_target_dependencies(ecu_msg_pub_node
+  rclcpp
+  std_msgs
+  can_msgs
+)
+
+install(TARGETS
+  ecu_msg_pub_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
