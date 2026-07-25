@@ -283,17 +283,6 @@ def generate_launch_description():
     )
     ld.add_action(bridge)
 
-    # load_track
-    load_track = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            PathJoinSubstitution([
-                FindPackageShare('hps_description'),
-                'launch/load_track.launch.py'
-            ])
-        )
-    )
-    ld.add_action(load_track)
-
     # load_racecar
     load_racecar = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(

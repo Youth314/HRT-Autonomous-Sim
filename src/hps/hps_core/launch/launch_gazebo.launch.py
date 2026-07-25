@@ -1,37 +1,79 @@
 from launch import LaunchDescription
 from launch.actions import OpaqueFunction, IncludeLaunchDescription
-from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.substitutions import FindPackageShare
 import os
+import re
+import subprocess
+import sys
 import yaml
 
+
+TRACK_NAME_PATTERN = re.compile(r'^/(?P<scope>default|user)/(?P<track_id>[A-Za-z0-9_-]+)$')
+
+
+def _parse_track_locator(track_name: str) -> tuple[str, str]:
+    normalized = str(track_name).strip()
+    if not normalized:
+        return ('default', 'example')
+
+    match = TRACK_NAME_PATTERN.fullmatch(normalized)
+    if match:
+        return (match.group('scope'), match.group('track_id'))
+
+    if normalized.endswith('_track'):
+        normalized = normalized[:-len('_track')]
+    return ('default', normalized)
+
+
+def _load_track_name_from_workspace(default_track_name: str = 'example') -> str:
+    candidate_paths = []
+    legacy_config_dir = os.getenv('HPS_CONFIG_DIR')
+    if legacy_config_dir:
+        candidate_paths.append(os.path.join(legacy_config_dir, 'launch.yaml'))
+    ws_path = os.getenv('HPS_WS_PATH')
+    if ws_path:
+        candidate_paths.append(os.path.join(ws_path, '.config', 'launch.yaml'))
+        candidate_paths.append(os.path.join(ws_path, 'config', 'launch.yaml'))
+
+    launch_config_path = next((p for p in candidate_paths if os.path.exists(p)), None)
+    if launch_config_path is None:
+        print(f'[WARN] 未找到 launch.yaml，使用默认赛道: {default_track_name}', flush=True)
+        return default_track_name
+
+    try:
+        with open(launch_config_path, 'r', encoding='utf-8') as f:
+            launch_config = yaml.safe_load(f) or {}
+            track = launch_config.get('track', {}) or {}
+            track_name = track.get('name', default_track_name)
+            return str(track_name).strip()
+    except Exception as e:
+        print(f'[WARN] 读取 {launch_config_path} 失败，使用默认赛道 {default_track_name}: {e}', flush=True)
+        return default_track_name
+
+
+def _resolve_track_config(description_share: str) -> str:
+    if not description_share:
+        return ''
+
+    track_name = _load_track_name_from_workspace(default_track_name='example')
+    track_scope, track_id = _parse_track_locator(track_name)
+    track_config = os.path.join(description_share, 'tracks', track_scope, f'{track_id}.yaml')
+
+    if not os.path.exists(track_config):
+        print(f'[ERROR] 赛道参数文件不存在: {track_config}', flush=True)
+        return ''
+
+    return track_config
+
+
 def launch_gazebo_func(context, *args, **kwargs):
-    # 获取工作空间路径
     ws_path = os.getenv('HPS_WS_PATH')
     if not ws_path:
         print("[ERROR] HPS_WS_PATH 未设置，请先运行 source scripts/setup_envs.sh", flush=True)
-        import sys; sys.exit(1)
+        sys.exit(1)
 
-    # 加载 world 文件配置
-    gazebo_yaml = os.path.join(
-        FindPackageShare('hps_core').find('hps_core'),
-        'config',
-        'gazebo.yaml'
-    )
-    try:
-        with open(gazebo_yaml, 'r') as f:
-            config = yaml.safe_load(f)
-            world_file = config.get('world', 'base.sdf')
-            world_file_path = os.path.join(
-                FindPackageShare('hps_gazebo').find('hps_gazebo'),
-                'worlds',
-                world_file
-            )
-            # print(f"[INFO] 使用 Gazebo world 文件: {world_file_path}", flush=True)
-    except Exception as e:
-        print(f"[ERROR] 读取 {gazebo_yaml} 出错: {e}", flush=True)
-        import sys; sys.exit(1)
+    description_share = FindPackageShare('hps_description').find('hps_description')
 
     # 加载日志输出程度（优先 HPS_CONFIG_DIR，其次兼容旧路径）
     launch_yaml_candidates = []
@@ -50,8 +92,49 @@ def launch_gazebo_func(context, *args, **kwargs):
     except Exception as e:
         print(f"[WARN] 读取 {launch_yaml} 出错: {e}", flush=True)
 
+    # 解析 track config 路径
+    track_config = _resolve_track_config(description_share)
+
+    # xacro 生成 world SDF
+    xacro_file = os.path.join(description_share, 'worlds', 'base.sdf.xacro')
+    if not os.path.exists(xacro_file):
+        print(f'[ERROR] xacro 文件不存在: {xacro_file}', flush=True)
+        sys.exit(1)
+
+    xacro_cmd = ['xacro', xacro_file]
+    if track_config and os.path.isfile(track_config):
+        xacro_cmd.append(f'track_config:={track_config}')
+    else:
+        print(f'[WARN] track config 未找到，跳过锥桶生成: {track_config}', flush=True)
+
+    try:
+        xacro_result = subprocess.run(
+            xacro_cmd,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as e:
+        print('[ERROR] xacro 生成 World SDF 失败', flush=True)
+        if e.stderr:
+            print(e.stderr, flush=True)
+        sys.exit(1)
+
+    generated_sdf = xacro_result.stdout.strip()
+    if not generated_sdf:
+        print('[ERROR] xacro 输出为空，无法加载 World', flush=True)
+        sys.exit(1)
+
+    # 写临时 world 文件
+    log_dir = os.getenv('HPS_LOG_DIR', os.path.join(ws_path, '.sim_log'))
+    os.makedirs(log_dir, exist_ok=True)
+    temp_world_path = os.path.join(log_dir, 'generated_world.sdf')
+    with open(temp_world_path, 'w') as f:
+        f.write(generated_sdf)
+    print(f'[INFO] 已生成 world 文件: {temp_world_path}', flush=True)
+
     # 构建 gz_args 列表
-    gz_args_list = [world_file_path, '-v', '4' if gazebo_log else '1']
+    gz_args_list = [temp_world_path, '-v', '4' if gazebo_log else '1']
 
     # 找到 ros_gz_sim 的 launch 文件
     ros_gz_launch = os.path.join(
@@ -59,12 +142,6 @@ def launch_gazebo_func(context, *args, **kwargs):
         'launch',
         'gz_sim.launch.py'
     )
-    # 用 ros_gz_sim 的 launch 文件来启动 Gazebo 仿真环境
-    # 由于 ros_gz_sim 的 launch 文件中有 Gazebo 关闭即发送关闭信号的逻辑
-    # 而 IncludeLaunchDescription 实际上是将子 launch 文件的 actions 组合进来
-    # 所以这个关闭信号会被传递到整个 launch 系统，导致整个 launch 被关闭
-    # 这里我们借用了这个特性，将仿真系统的生命周期和 Gazebo 绑定在一起。
-    # 但之后如果需要在Gazebo之外运行其他逻辑，就要对这里进行修改。可以考虑使用 ExecuteProcess 来单独启动 Gazebo 。
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(ros_gz_launch),
         launch_arguments={'gz_args': ' '.join(gz_args_list), 'on_exit_shutdown': 'true'}.items()

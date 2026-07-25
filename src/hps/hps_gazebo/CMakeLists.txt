@@ -59,53 +59,6 @@ install(TARGETS racecar_core_plugin
   LIBRARY DESTINATION lib
 )
 
-# cone core plugin
-add_library(cone_core_plugin SHARED
-  src/cone/ConeCorePlugin.cpp
-)
-
-target_include_directories(cone_core_plugin PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
-ament_target_dependencies(cone_core_plugin
-  ignition-gazebo6
-  ignition-plugin1
-  ignition-common4
-)
-
-target_link_libraries(cone_core_plugin
-  yaml-cpp
-)
-
-install(TARGETS cone_core_plugin
-  LIBRARY DESTINATION lib
-)
-
-# world core plugin
-add_library(world_core_plugin SHARED
-  src/world/WorldCorePlugin.cpp
-)
-
-target_include_directories(world_core_plugin PRIVATE
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
-ament_target_dependencies(world_core_plugin
-  ignition-gazebo6
-  ignition-plugin1
-  ignition-common4
-)
-
-install(TARGETS world_core_plugin
-  LIBRARY DESTINATION lib
-)
-
-# 安装世界文件
-install(DIRECTORY worlds
-  DESTINATION share/${PROJECT_NAME}
-)
-
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights

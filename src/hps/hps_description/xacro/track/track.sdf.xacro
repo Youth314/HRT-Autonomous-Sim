@@ -24,14 +24,10 @@
     </xacro:if>
   </xacro:macro>
 
-  <!-- 原赛道主模型（已废弃：改为独立顶级模型，每个 cone 不再嵌套在 track 内） -->
-  <!--
+  <!-- 赛道主模型 -->
   <model name="${cfg.get('track_name', 'track')}">
     <static>true</static>
     <type>track</type>
-  -->
     <xacro:emit_cones cones="${cfg.get('cones', [])}"/>
-  <!--
   </model>
-  -->
 </sdf>
