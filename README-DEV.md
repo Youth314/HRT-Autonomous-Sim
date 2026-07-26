@@ -119,6 +119,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 - [碰撞调试指南](docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
 - [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
+- [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
 
 新增文档请同步更新 `docs/README.md` 索引与本节链接。
 
