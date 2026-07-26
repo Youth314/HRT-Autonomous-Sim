@@ -1,9 +1,12 @@
 #include "hps_gazebo/racecar/topics/ConeContactPlugin.h"
 
 #include <gz/sim/Util.hh>
+#include <gz/sim/components/AngularVelocityCmd.hh>
+#include <gz/sim/components/LinearVelocityCmd.hh>
+#include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
-
-#include <ignition/msgs/stringmsg.pb.h>
+#include <gz/sim/components/Pose.hh>
+#include <gz/sim/components/PoseCmd.hh>
 
 void ConeContactPlugin::Configure(const gz::sim::Entity &entity,
                                   const std::shared_ptr<const sdf::Element> &sdf,
@@ -37,8 +40,91 @@ void ConeContactPlugin::Configure(const gz::sim::Entity &entity,
     // 订阅 contact sensor 的接触数据
     this->node_->Subscribe(this->contactTopic, &ConeContactPlugin::OnContactsMsg, this);
 
-    // 订阅位姿命令：车辆被重置时清零统计
-    this->node_->Subscribe("/core/set_pose", &ConeContactPlugin::OnSetPoseMsg, this);
+    // 订阅车辆事件：INITIALIZED 表示车辆已复位到起点（含首次启动与 RESET 后），
+    // 以其作为"新一轮开始"的重置信号。
+    // 注意不能使用 /core/set_pose：它是通用位姿指令，FinalWaypointsSubNode
+    // 回放模式下会被高频连续发布，不具备"重置"语义。
+    this->node_->Subscribe("/sim/racecar_event", &ConeContactPlugin::OnRacecarEventMsg, this);
+}
+
+void ConeContactPlugin::PreUpdate(const gz::sim::UpdateInfo &info,
+                                  gz::sim::EntityComponentManager &ecm)
+{
+    (void) info;
+
+    // 首个仿真步记录锥桶初始位姿（此时世界中的锥桶均已加载完成）
+    if (!this->conePosesCaptured_) {
+        CaptureConeInitialPoses(ecm);
+        this->conePosesCaptured_ = true;
+        return;
+    }
+
+    // 上一步复位时下发的一次性速度清零命令，在本步移除，避免锥桶速度被永久钉死
+    if (this->velocityCmdCleanupPending_) {
+        for (const auto &[cone_entity, pose] : this->coneInitialPoses_) {
+            (void) pose;
+            const gz::sim::Model cone_model(cone_entity);
+            const auto link_entity = cone_model.CanonicalLink(ecm);
+            if (link_entity != gz::sim::kNullEntity) {
+                ecm.RemoveComponent<gz::sim::components::LinearVelocityCmd>(link_entity);
+                ecm.RemoveComponent<gz::sim::components::AngularVelocityCmd>(link_entity);
+            }
+        }
+        this->velocityCmdCleanupPending_ = false;
+    }
+
+    // 消费重置请求（exchange 保证仅执行一次）
+    if (this->resetRequested_.exchange(false)) {
+        ResetCones(ecm);
+    }
+}
+
+void ConeContactPlugin::CaptureConeInitialPoses(gz::sim::EntityComponentManager &ecm)
+{
+    ecm.Each<gz::sim::components::Model,
+             gz::sim::components::Name,
+             gz::sim::components::Pose>(
+        [&](const gz::sim::Entity &model_entity,
+            const gz::sim::components::Model *,
+            const gz::sim::components::Name *name,
+            const gz::sim::components::Pose *pose) -> bool
+        {
+            if (name->Data().rfind(this->coneNamePrefix, 0) == 0) {
+                this->coneInitialPoses_[model_entity] = pose->Data();
+            }
+            return true;
+        });
+}
+
+void ConeContactPlugin::ResetCones(gz::sim::EntityComponentManager &ecm)
+{
+    using gz::sim::components::WorldPoseCmd;
+    using gz::sim::ComponentState;
+
+    // 清零碰撞统计
+    {
+        std::lock_guard<std::mutex> lock(this->mutex_);
+        this->hitCones_.clear();
+    }
+
+    // 将所有锥桶复位到初始位姿，并通过一次性速度命令清零残余速度（防止漂移延续）
+    const gz::math::Vector3d zero_vec(0.0, 0.0, 0.0);
+    for (const auto &[cone_entity, initial_pose] : this->coneInitialPoses_) {
+        if (auto *cmd = ecm.Component<WorldPoseCmd>(cone_entity)) {
+            cmd->Data() = initial_pose;
+        } else {
+            ecm.CreateComponent(cone_entity, WorldPoseCmd(initial_pose));
+        }
+        ecm.SetChanged(cone_entity, WorldPoseCmd::typeId, ComponentState::OneTimeChange);
+
+        const gz::sim::Model cone_model(cone_entity);
+        const auto link_entity = cone_model.CanonicalLink(ecm);
+        if (link_entity != gz::sim::kNullEntity) {
+            ecm.CreateComponent(link_entity, gz::sim::components::LinearVelocityCmd(zero_vec));
+            ecm.CreateComponent(link_entity, gz::sim::components::AngularVelocityCmd(zero_vec));
+        }
+    }
+    this->velocityCmdCleanupPending_ = true;
 }
 
 void ConeContactPlugin::OnContactsMsg(const gz::msgs::Contacts &msg)
@@ -68,11 +154,10 @@ void ConeContactPlugin::OnContactsMsg(const gz::msgs::Contacts &msg)
     }
 }
 
-void ConeContactPlugin::OnSetPoseMsg(const gz::msgs::Pose &msg)
+void ConeContactPlugin::OnRacecarEventMsg(const gz::msgs::StringMsg &msg)
 {
-    (void) msg;
-
-    // 车辆被传送（重置）时清空已碰撞集合，重新开始统计
-    std::lock_guard<std::mutex> lock(this->mutex_);
-    this->hitCones_.clear();
+    // INITIALIZED 在车辆回到起点后发布（首次启动与每次 RESET 后各一次）
+    if (msg.data() == "INITIALIZED") {
+        this->resetRequested_ = true;
+    }
 }

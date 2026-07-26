@@ -4,18 +4,22 @@
 #include <gz/plugin/Register.hh>
 
 #include <gz/sim/Model.hh>
+#include <gz/math/Pose3.hh>
 #include <gz/transport.hh>
 
 #include <ignition/msgs/contacts.pb.h>
-#include <ignition/msgs/pose.pb.h>
+#include <ignition/msgs/stringmsg.pb.h>
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <string>
+#include <unordered_map>
 
 class ConeContactPlugin : public gz::sim::System,
-                          public gz::sim::ISystemConfigure
+                          public gz::sim::ISystemConfigure,
+                          public gz::sim::ISystemPreUpdate
 {
 public:
     ~ConeContactPlugin() override = default;
@@ -25,12 +29,21 @@ public:
                    gz::sim::EntityComponentManager &ecm, // 实体的组件管理器
                    gz::sim::EventManager &eventMgr) override; // 事件管理器
 
+    void PreUpdate(const gz::sim::UpdateInfo &info,
+                   gz::sim::EntityComponentManager &ecm) override;
+
 private:
     // contact sensor 消息回调：筛选锥桶接触，去重后发布碰撞事件
     void OnContactsMsg(const gz::msgs::Contacts &msg);
 
-    // 车辆重置（set_pose 传送）回调：清零已碰撞锥桶统计
-    void OnSetPoseMsg(const gz::msgs::Pose &msg);
+    // 车辆事件回调：收到 INITIALIZED（车辆已回到起点）时请求重置
+    void OnRacecarEventMsg(const gz::msgs::StringMsg &msg);
+
+    // 首个仿真步记录所有锥桶的初始位姿，作为重置基准
+    void CaptureConeInitialPoses(gz::sim::EntityComponentManager &ecm);
+
+    // 清零碰撞统计，并将所有锥桶复位到初始位姿（速度清零）
+    void ResetCones(gz::sim::EntityComponentManager &ecm);
 
     std::shared_ptr<gz::transport::Node> node_;
     gz::transport::Node::Publisher cone_collision_pub_;
@@ -45,11 +58,18 @@ private:
 
     std::mutex mutex_;               // 保护 hitCones_（transport 回调可能并发触发）
     std::set<std::string> hitCones_; // 已统计过碰撞的锥桶模型名集合
+
+    // 重置管理：回调线程仅置标志位，副作用统一由 PreUpdate（仿真主线程）执行
+    std::atomic<bool> resetRequested_{false};
+    bool conePosesCaptured_{false};
+    bool velocityCmdCleanupPending_{false}; // 复位下一步移除一次性的速度清零命令
+    std::unordered_map<gz::sim::Entity, gz::math::Pose3d> coneInitialPoses_; // 锥桶实体 -> 初始位姿
 };
 
 // 用于注册插件的宏
 IGNITION_ADD_PLUGIN(
     ConeContactPlugin,
     gz::sim::System,
-    gz::sim::ISystemConfigure
+    gz::sim::ISystemConfigure,
+    gz::sim::ISystemPreUpdate
 )
