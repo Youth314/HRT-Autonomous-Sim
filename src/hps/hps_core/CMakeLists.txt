@@ -424,6 +424,14 @@ install(DIRECTORY
 )
 
 if(BUILD_TESTING)
+  # PathSampler 黄金向量回放测试（曲线数学纯函数，项目首批单元测试）
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(path_sampler_test test/PathSamplerTest.cpp)
+  target_include_directories(path_sampler_test PUBLIC include)
+  target_compile_definitions(path_sampler_test PRIVATE
+    PATH_GOLDEN_JSON="${CMAKE_CURRENT_SOURCE_DIR}/schemas/testdata/path_golden.json")
+  ament_target_dependencies(path_sampler_test nlohmann_json)
+
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
   # comment the line when a copyright and license is added to all source files

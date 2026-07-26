@@ -38,9 +38,11 @@ common::TrackProvider track;
 auto [ok, err] = track.Load();          // launch.yaml + track.json，一次加载全部缓存
 track.GetCones(common::Frame::World);   // 指定坐标系的锥桶（返回缓存引用）
 track.GetStartPose(common::Frame::Map);
-track.GetMidPoints(common::Frame::Track);
 track.GetTransform(common::Frame::World, common::Frame::Map);
 track.GetConeNames();                   // 蓝图主键名单（碰撞检测启动绑定用）
+track.SampleCenterLine(2.0, common::Frame::Map);  // 中线等弧长采样：{x,y,z,yaw,s}+closed，
+                                                  // spacing 由消费者自定（放各自系统配置）
+track.GetMidPoints(common::Frame::Track);         // 遗留字段访问（新代码用 SampleCenterLine）
 
 common::LaunchConfig launch;
 launch.Load();
@@ -54,6 +56,8 @@ launch.Has({"track", "start_pose"});
   POD 几何类型（布局镜像 geometry_msgs）、四元数/刚体变换运算
 - `MapTypesRos.hpp` — POD ↔ ROS 消息转换（`ToRosPose` / `ToRosVector3`），仅 ROS 节点 include
 - `LaunchConfig.hpp` — launch.yaml 定位 + 解析 + 类型安全取值
+- `PathSampler.hpp` — 中线曲线求值与等弧长采样（权威实现；契约见
+  `schemas/track_path_spec.md`，gtest 以黄金向量锁定）
 - `TrackProvider.hpp` — 赛道信息门面（本目录的主角）
 
 ## 约定备注

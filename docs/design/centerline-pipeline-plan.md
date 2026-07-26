@@ -64,12 +64,14 @@
     新增 `path_sampler.py`（Python 参考采样实现，黄金向量生成器）
   - 删除 fsd 1–9 的自动生成 mid_points（共 700 点；figure8/example 暂留并有警告提示）
   - editor 独立性审计通过：src/ 无跨工作区引用（唯一关联收敛在适配脚本）
-- [ ] **第 2 期：TrackProvider 曲线采样（权威实现）**
-  - 零依赖曲线求值：line / arc / De Casteljau（任意阶 bezier）+ 密集打平 + 等弧长行走
-  - `SampleCenterLine(spacing, Frame)` → `{x, y, z, yaw, s}` 点列 + closed；
-    无 path 时降级消费遗留 mid_points
-  - **gtest 单元测试落地**（曲线数学是纯函数，此前搁置的测试项在此启动），
-    黄金测试向量作为用例
+- [x] **第 2 期：TrackProvider 曲线采样（权威实现）** ✅ 2026-07-26
+  - 零依赖曲线求值落地 `common/PathSampler.hpp`：line / arc / De Casteljau（任意阶）+
+    N=64 打平 + 等弧长行走；`TrackProvider::ParsePathSpec` 解析 path（id→下标、
+    连通性校验、闭环结构推导，违规即 Load 失败）
+  - `SampleCenterLine(spacing, Frame)` → `{x, y, z, yaw, s}` + closed；path 为 stub
+    （总长 <10 m）且有遗留 mid_points 时降级采样其折线（闭环启发式：首末距 <3×平均点距）
+  - **gtest 落地**（项目首批单元测试）：黄金向量回放（1e-6 容差全过）+ 共线 arc 退化用例；
+    14 条真实赛道 path 解析验证通过
 - [ ] **第 3 期：editor 中线制作体验（主菜）**
   - 拼接点 smooth/corner 属性与 G1 切线联动（见 §6 平滑性契约）
   - **草稿生成器**：L/R 锥桶配对中点 → Catmull-Rom → 闭式转 bezier 链（天然 G1）——

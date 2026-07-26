@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -14,6 +15,7 @@
 
 #include "hps_core/common/LaunchConfig.hpp"
 #include "hps_core/common/MapTypes.hpp"
+#include "hps_core/common/PathSampler.hpp"
 
 namespace hps
 {
@@ -140,6 +142,68 @@ public:
     Transform GetTransform(Frame from, Frame to) const
     {
         return Compose(Inverse(WorldTransformOf(to)), WorldTransformOf(from));
+    }
+
+    // 中线等弧长采样（数学契约见 schemas/track_path_spec.md，spacing 由各消费者
+    // 按自身需求传入并放各自的系统配置）。
+    // path 为占位 stub（总弧长 < 10 m）且存在遗留 mid_points 时，降级采样
+    // mid_points 折线（闭环启发式：首末点距 < 3 倍平均点距）。
+    // 无可用中线时返回空点列（消费者应优雅降级，见 common/README.md）。
+    CenterLine SampleCenterLine(double spacing, Frame frame) const
+    {
+        constexpr double kStubPathLengthM = 10.0;
+
+        CenterLine sampled;
+        const std::vector<Vec3> flattened = FlattenPath(path_spec_);
+        double path_length = 0.0;
+        for (size_t i = 0; i + 1 < flattened.size(); ++i)
+        {
+            const Vec3& p = flattened[i];
+            const Vec3& q = flattened[i + 1];
+            path_length += std::sqrt((q.x - p.x) * (q.x - p.x) +
+                                     (q.y - p.y) * (q.y - p.y) +
+                                     (q.z - p.z) * (q.z - p.z));
+        }
+
+        const auto& legacy_points = mid_points_by_frame_[static_cast<size_t>(Frame::Track)];
+        if (path_length >= kStubPathLengthM || legacy_points.size() < 2)
+        {
+            sampled = SamplePolyline(flattened, path_spec_.closed, spacing);
+        }
+        else
+        {
+            // 遗留降级：mid_points 直接作为折线采样。
+            double avg_gap = 0.0;
+            for (size_t i = 0; i + 1 < legacy_points.size(); ++i)
+            {
+                const Vec3& p = legacy_points[i];
+                const Vec3& q = legacy_points[i + 1];
+                avg_gap += std::sqrt((q.x - p.x) * (q.x - p.x) +
+                                     (q.y - p.y) * (q.y - p.y) +
+                                     (q.z - p.z) * (q.z - p.z));
+            }
+            avg_gap /= static_cast<double>(legacy_points.size() - 1);
+            const Vec3& first = legacy_points.front();
+            const Vec3& last = legacy_points.back();
+            const double closure_gap = std::sqrt((last.x - first.x) * (last.x - first.x) +
+                                                 (last.y - first.y) * (last.y - first.y) +
+                                                 (last.z - first.z) * (last.z - first.z));
+            const bool legacy_closed = closure_gap < 3.0 * avg_gap;
+            sampled = SamplePolyline(legacy_points, legacy_closed, spacing);
+        }
+
+        // 蓝图系 -> 目标坐标系
+        const Transform t = GetTransform(Frame::Track, frame);
+        for (auto& point : sampled.points)
+        {
+            const Vec3 position = Apply(t, Vec3{point.x, point.y, point.z});
+            const Vec3 direction = QuatRotate(t.rotation, Vec3{std::cos(point.yaw), std::sin(point.yaw), 0.0});
+            point.x = position.x;
+            point.y = position.y;
+            point.z = position.z;
+            point.yaw = std::atan2(direction.y, direction.x);
+        }
+        return sampled;
     }
 
     // 全部锥桶名（蓝图主键，与 world 实体名一致；供碰撞检测做启动时实体绑定）。
@@ -325,7 +389,7 @@ private:
             }
         }
 
-        // mid_points（可选）。
+        // mid_points（遗留可选字段，仅作 path 为 stub 时的降级数据源）。
         auto& mid_points = mid_points_by_frame_[static_cast<size_t>(Frame::Track)];
         if (root.contains("mid_points") && root["mid_points"].is_array())
         {
@@ -345,6 +409,142 @@ private:
             }
         }
 
+        // path（必需，中线唯一权威源；契约见 schemas/track_path_spec.md）。
+        {
+            const auto [ok, error] = ParsePathSpec(root);
+            if (!ok)
+            {
+                return {false, error};
+            }
+        }
+
+        return {true, ""};
+    }
+
+    // 解析 path 为 TrackPathSpec（点 id -> 下标、order 展开、闭环结构性推导）。
+    std::pair<bool, std::string> ParsePathSpec(const nlohmann::json& root)
+    {
+        if (!root.contains("path") || !root["path"].is_object())
+        {
+            return {false, "missing required key: path (authored centerline)"};
+        }
+        const auto& path = root["path"];
+        if (path.contains("closed"))
+        {
+            return {false, "path.closed must not be stored; closure is derived from endpoint ids"};
+        }
+        if (!path.contains("points") || !path["points"].is_object() ||
+            !path.contains("segments") || !path["segments"].is_object() ||
+            !path.contains("order") || !path["order"].is_array() || path["order"].empty())
+        {
+            return {false, "path must contain points, segments and non-empty order"};
+        }
+
+        TrackPathSpec spec;
+        std::unordered_map<std::string, size_t> point_index;
+        for (const auto& [point_id, item] : path["points"].items())
+        {
+            Vec3 point;
+            if (!item.is_object() ||
+                !TryReadDouble(item, "x", point.x) ||
+                !TryReadDouble(item, "y", point.y))
+            {
+                return {false, "invalid path point: " + point_id};
+            }
+            if (item.contains("z") && !TryReadDouble(item, "z", point.z))
+            {
+                return {false, "invalid path point z: " + point_id};
+            }
+            point_index[point_id] = spec.points.size();
+            spec.points.push_back(point);
+        }
+
+        std::string first_start_id;
+        std::string last_end_id;
+        for (size_t i = 0; i < path["order"].size(); ++i)
+        {
+            const auto& seg_id_json = path["order"][i];
+            if (!seg_id_json.is_string())
+            {
+                return {false, "path.order entries must be segment id strings"};
+            }
+            const std::string seg_id = seg_id_json.get<std::string>();
+            if (!path["segments"].contains(seg_id) || !path["segments"][seg_id].is_object())
+            {
+                return {false, "path.order references missing segment: " + seg_id};
+            }
+            const auto& seg = path["segments"][seg_id];
+            const std::string seg_type = seg.value("type", "");
+            if (!seg.contains("point_ids") || !seg["point_ids"].is_array())
+            {
+                return {false, "path segment missing point_ids: " + seg_id};
+            }
+
+            PathSegmentSpec segment;
+            if (seg_type == "line")
+            {
+                segment.type = PathSegmentType::Line;
+            }
+            else if (seg_type == "arc")
+            {
+                segment.type = PathSegmentType::Arc;
+            }
+            else if (seg_type == "bezier")
+            {
+                segment.type = PathSegmentType::Bezier;
+            }
+            else
+            {
+                return {false, "unsupported path segment type: " + seg_type + " (" + seg_id + ")"};
+            }
+
+            const size_t count = seg["point_ids"].size();
+            const bool count_ok =
+                (segment.type == PathSegmentType::Line && count == 2) ||
+                (segment.type == PathSegmentType::Arc && count == 3) ||
+                (segment.type == PathSegmentType::Bezier && count >= 2);
+            if (!count_ok)
+            {
+                return {false, "invalid point count for path segment: " + seg_id};
+            }
+
+            std::string start_id;
+            std::string end_id;
+            for (const auto& pid_json : seg["point_ids"])
+            {
+                if (!pid_json.is_string())
+                {
+                    return {false, "path segment point_ids must be strings: " + seg_id};
+                }
+                const std::string pid = pid_json.get<std::string>();
+                const auto it = point_index.find(pid);
+                if (it == point_index.end())
+                {
+                    return {false, "path segment references missing point: " + pid + " (" + seg_id + ")"};
+                }
+                if (start_id.empty())
+                {
+                    start_id = pid;
+                }
+                end_id = pid;
+                segment.point_indices.push_back(it->second);
+            }
+
+            // 链式连续：前段终点 id == 后段起点 id
+            if (!last_end_id.empty() && last_end_id != start_id)
+            {
+                return {false, "path.order adjacent segments not connected at: " + seg_id};
+            }
+            if (first_start_id.empty())
+            {
+                first_start_id = start_id;
+            }
+            last_end_id = end_id;
+            spec.segments.push_back(std::move(segment));
+        }
+
+        spec.closed = (last_end_id == first_start_id);
+        path_spec_ = std::move(spec);
         return {true, ""};
     }
 
@@ -437,6 +637,9 @@ private:
     // 各坐标系的数据缓存，下标为 static_cast<size_t>(Frame)。
     std::array<std::vector<ConeRecord>, 3> cones_by_frame_;
     std::array<std::vector<Vec3>, 3> mid_points_by_frame_;
+
+    // 解析后的中线曲线（蓝图系；采样经 SampleCenterLine 按需进行）。
+    TrackPathSpec path_spec_;
 
     // 坐标系变换（T_world<-track 当前恒等，见 Load 注释）。
     Transform t_world_track_;
