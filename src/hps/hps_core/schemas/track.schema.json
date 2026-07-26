@@ -8,7 +8,8 @@
   "required": [
     "track_name",
     "start_pose",
-    "cones"
+    "cones",
+    "path"
   ],
   "properties": {
     "track_name": {
@@ -31,7 +32,15 @@
       "items": {
         "$ref": "#/$defs/point3d"
       },
-      "description": "Optional centerline points used by tracks that provide a reference path."
+      "description": "DEPRECATED legacy centerline points. Only consumed as fallback when path is a stub; new tracks must author path instead. See track_path_spec.md.",
+      "deprecated": true
+    },
+    "path": {
+      "$ref": "#/$defs/path"
+    },
+    "end_point": {
+      "$ref": "#/$defs/point3d",
+      "description": "Optional end point marker used by track-editor."
     }
   },
   "$defs": {
@@ -143,6 +152,121 @@
           "$ref": "#/$defs/number"
         }
       }
+    },
+    "path_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/number"
+        },
+        "y": {
+          "$ref": "#/$defs/number"
+        },
+        "z": {
+          "$ref": "#/$defs/number"
+        }
+      },
+      "description": "Path control point; z is optional and defaults to 0."
+    },
+    "path_segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "point_ids"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "line",
+            "arc",
+            "bezier"
+          ]
+        },
+        "point_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 2
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "line"
+            },
+            "point_ids": {
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "arc"
+            },
+            "point_ids": {
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "description": "Arc through three points (start, mid, end); circumcircle, see track_path_spec.md."
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "bezier"
+            },
+            "point_ids": {
+              "minItems": 2
+            }
+          }
+        }
+      ],
+      "description": "Centerline segment. Math contract: track_path_spec.md."
+    },
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "points",
+        "segments",
+        "order"
+      ],
+      "properties": {
+        "points": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/path_point"
+          }
+        },
+        "segments": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/path_segment"
+          }
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "description": "Segment ids in driving direction; adjacent segments must share endpoint ids. Closure is derived (last end id == first start id); a stored 'closed' field is forbidden."
+        }
+      },
+      "description": "Authored centerline (single source of truth). Sampling happens at runtime in TrackProvider; math contract in track_path_spec.md."
     }
   }
 }

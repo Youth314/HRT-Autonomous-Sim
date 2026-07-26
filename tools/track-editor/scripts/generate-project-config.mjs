@@ -19,7 +19,28 @@ function toTrackOptionId(dirPath, fileName) {
   return trackId;
 }
 
+// schema / 规格 / 黄金测试向量的唯一源在 hps_core，此处单向拷贝进 editor
+// （editor 源码不得直接引用工作区路径，同步只经本适配脚本）。
+async function syncSchemaFromHpsCore() {
+  const schemaSourceDir = path.resolve(workspaceRoot, 'src/hps/hps_core/schemas');
+  const schemaTargetDir = path.resolve(toolRoot, 'src/schema');
+  const syncFiles = ['track.schema.json', 'track_path_spec.md', 'testdata/path_golden.json'];
+
+  for (const relative of syncFiles) {
+    const source = path.join(schemaSourceDir, relative);
+    const target = path.join(schemaTargetDir, relative);
+    try {
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.copyFile(source, target);
+      console.log(`Synced schema asset: ${relative}`);
+    } catch (error) {
+      console.warn(`[WARN] failed to sync ${relative}: ${error.message}`);
+    }
+  }
+}
+
 async function main() {
+  await syncSchemaFromHpsCore();
   await fs.mkdir(publicTrackDir, { recursive: true });
   const entries = await fs.readdir(inputDir, { withFileTypes: true });
   const trackOptions = [];

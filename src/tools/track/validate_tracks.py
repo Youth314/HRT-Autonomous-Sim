@@ -17,6 +17,9 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from path_sampler import flatten_path  # noqa: E402  Python 参考采样实现（规格见 track_path_spec.md）
+
 WS_ROOT = Path(__file__).resolve().parents[3]
 TRACKS_DIR = WS_ROOT / "src" / "hps" / "hps_description" / "tracks"
 SCHEMA_PATH = WS_ROOT / "src" / "hps" / "hps_core" / "schemas" / "track.schema.json"
@@ -24,6 +27,9 @@ SCHEMA_PATH = WS_ROOT / "src" / "hps" / "hps_core" / "schemas" / "track.schema.j
 VALID_COLORS = {"blue", "red", "yellow"}
 VALID_SIZES = {"big", "small"}
 POSE_KEYS = ("x", "y", "z", "roll", "pitch", "yaw")
+SEGMENT_POINT_COUNTS = {"line": (2, 2), "arc": (3, 3), "bezier": (2, None)}
+# path 总弧长低于该值且锥桶较多时，视为占位 stub（中线缺失的显式状态）
+STUB_PATH_LENGTH_M = 10.0
 
 
 def load_schema_validator():
@@ -99,6 +105,88 @@ def semantic_check(data: dict, json_path: Path, errors: list[str], warnings: lis
             warnings.append(f"cones[{i}] ({name}) has z < 0: {z}")
 
 
+def path_structure_check(data: dict, errors: list[str], warnings: list[str]) -> None:
+    """path 曲线结构校验（契约见 track_path_spec.md）。"""
+    path = data.get("path")
+    if not isinstance(path, dict):
+        errors.append("missing required key: path (authored centerline, see track_path_spec.md)")
+        return
+
+    if "closed" in path:
+        errors.append("path.closed must not be stored; closure is derived from endpoint ids")
+
+    points = path.get("points")
+    segments = path.get("segments")
+    order = path.get("order")
+    if not isinstance(points, dict) or not isinstance(segments, dict) or not isinstance(order, list) or not order:
+        errors.append("path must contain points (object), segments (object) and non-empty order (array)")
+        return
+
+    # 逐段检查：类型、点数、点 id 可解析
+    for seg_id, seg in segments.items():
+        if not isinstance(seg, dict):
+            errors.append(f"path.segments[{seg_id}] must be an object")
+            continue
+        seg_type = seg.get("type")
+        bounds = SEGMENT_POINT_COUNTS.get(seg_type)
+        point_ids = seg.get("point_ids")
+        if bounds is None:
+            errors.append(f"path.segments[{seg_id}].type invalid: {seg_type!r}")
+            continue
+        if not isinstance(point_ids, list) or not all(isinstance(p, str) and p for p in point_ids):
+            errors.append(f"path.segments[{seg_id}].point_ids must be an array of point ids")
+            continue
+        lo, hi = bounds
+        if len(point_ids) < lo or (hi is not None and len(point_ids) > hi):
+            expected = f"{lo}" if hi == lo else f"{lo}+"
+            errors.append(f"path.segments[{seg_id}]: {seg_type} expects {expected} points, got {len(point_ids)}")
+        for pid in point_ids:
+            if pid not in points:
+                errors.append(f"path.segments[{seg_id}] references missing point: {pid}")
+
+    # order 检查：引用存在、不重复、相邻连通
+    seen_seg_ids: set[str] = set()
+    for i, seg_id in enumerate(order):
+        if seg_id in seen_seg_ids:
+            errors.append(f"path.order[{i}] duplicated segment reference: {seg_id}")
+        seen_seg_ids.add(seg_id)
+        if seg_id not in segments:
+            errors.append(f"path.order[{i}] references missing segment: {seg_id}")
+
+    if errors:
+        return
+
+    for i in range(len(order) - 1):
+        cur = segments[order[i]]["point_ids"]
+        nxt = segments[order[i + 1]]["point_ids"]
+        if cur[-1] != nxt[0]:
+            errors.append(
+                f"path.order adjacent segments not connected: {order[i]} ends at {cur[-1]!r}, "
+                f"{order[i + 1]} starts at {nxt[0]!r}")
+
+    if errors:
+        return
+
+    # stub 判定：可打平且总弧长过短 → 中线缺失的显式状态（警告，不断构建）
+    try:
+        polyline, _closed = flatten_path(path)
+        total = sum(
+            ((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2) ** 0.5
+            for p, q in zip(polyline[:-1], polyline[1:]))
+        if total < STUB_PATH_LENGTH_M and len(data.get("cones", [])) > 10:
+            warnings.append(
+                f"path total length {total:.1f} m looks like a placeholder stub; "
+                "centerline is effectively missing (author it in track-editor)")
+    except Exception as exc:
+        errors.append(f"path flattening failed: {exc}")
+
+    # 遗留 mid_points 提示
+    if data.get("mid_points"):
+        warnings.append(
+            f"legacy mid_points present ({len(data['mid_points'])} points); "
+            "consumers prefer path — consider re-authoring and removing them")
+
+
 def validate_file(json_path: Path, schema_validator) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -120,6 +208,7 @@ def validate_file(json_path: Path, schema_validator) -> tuple[list[str], list[st
         builtin_structural_check(data, errors)
 
     semantic_check(data, json_path, errors, warnings)
+    path_structure_check(data, errors, warnings)
     return errors, warnings
 
 

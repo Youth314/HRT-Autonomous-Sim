@@ -121,6 +121,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 - [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
 - [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
 - [TrackProvider 设计与实施计划](docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
+- [赛道中线流水线计划](docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
 
 新增文档请同步更新 `docs/README.md` 索引与本节链接。
 
