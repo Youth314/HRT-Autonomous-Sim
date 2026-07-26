@@ -3,8 +3,11 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -79,6 +82,10 @@ public:
                 return {false, error};
             }
         }
+
+        // 兜底告警：构建产物 YAML 比 JSON 旧说明改了蓝图没有重新 hps build，
+        // Gazebo 世界（吃 YAML）与本类提供的数据（吃 JSON）可能已经错位。
+        WarnIfYamlStale(package_share, track_scope, track_id);
 
         // 摆放变换：第 2 期恒等；未来从 launch.yaml 的 track.placement 读取。
         t_world_track_ = Transform{};
@@ -250,7 +257,12 @@ private:
             cone.id = static_cast<uint32_t>(i + 1);
 
             // name 是蓝图主键，与 world 中的实体名一致（供碰撞检测等做关联）。
+            // 非空且唯一是名单绑定的前提，违反即 fail-fast。
             cone.name = item.value("name", "");
+            if (cone.name.empty())
+            {
+                return {false, "cone name missing or empty at index " + std::to_string(i)};
+            }
 
             cone.color = ResolveColorFromString(item.value("color", ""));
 
@@ -281,6 +293,18 @@ private:
             ResolveDimensionsFromSize(item.value("size", "small"), cone.size.x, cone.size.y, cone.size.z);
 
             loaded.push_back(cone);
+        }
+
+        // 名单唯一性校验（重名会让实体绑定与去重统计静默吞事件）。
+        {
+            std::unordered_set<std::string> seen_names;
+            for (const auto& cone : loaded)
+            {
+                if (!seen_names.insert(cone.name).second)
+                {
+                    return {false, "duplicated cone name: " + cone.name};
+                }
+            }
         }
 
         cones_by_frame_[static_cast<size_t>(Frame::Track)] = std::move(loaded);
@@ -328,6 +352,31 @@ private:
         }
 
         return {true, ""};
+    }
+
+    // 比较蓝图 JSON 与构建产物 YAML 的修改时间，YAML 过期时打印醒目告警。
+    static void WarnIfYamlStale(const std::string& package_share,
+                                const std::string& track_scope,
+                                const std::string& track_id)
+    {
+        namespace fs = std::filesystem;
+        const fs::path json_path = fs::path(package_share) / "tracks" / track_scope / (track_id + ".track.json");
+        const fs::path yaml_path = fs::path(package_share) / "tracks" / track_scope / (track_id + ".yaml");
+
+        std::error_code ec;
+        const auto json_time = fs::last_write_time(json_path, ec);
+        if (ec)
+        {
+            return;
+        }
+        const auto yaml_time = fs::last_write_time(yaml_path, ec);
+        if (ec || yaml_time < json_time)
+        {
+            std::cerr << "[TrackProvider][WARN] track YAML artifact is missing or older than "
+                      << json_path.filename().string()
+                      << "; Gazebo world may be out of sync with track data. Run `hps build`."
+                      << std::endl;
+        }
     }
 
     static ConeColor ResolveColorFromString(const std::string& color_raw)

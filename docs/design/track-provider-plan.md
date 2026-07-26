@@ -64,9 +64,12 @@ TrackProvider
     GlobalMapMarkerNode 直接改用 `GetCones(Frame::Map)`，整个手写变换层删除；
     RacecarCorePlugin 的 control_snapshot 一并迁移到 LaunchConfig（yamlConfig 成员移除）；
     ConeContactPlugin 绑定数不足时启动告警（暴露 JSON/world 错位）；headless 冒烟通过
-- [ ] **第 4 期：schema 硬性落地**
+- [x] **第 4 期：schema 硬性落地** ✅ 2026-07-26
   - 构建期：`hps build` 跑 jsonschema 校验 + 语义校验（锥桶 name 全局唯一、track_name == 文件名、坐标合理性）
   - 运行期：TrackProvider 结构校验（手写字段检查）；JSON/YAML mtime 过期告警兜底
+  - 实现记录：`src/tools/track/validate_tracks.py`（jsonschema 未安装时退化为内置结构检查并提示，
+    语义校验始终执行；现有 14 条赛道全部通过）；TrackProvider 增加 name 非空/唯一 fail-fast
+    与 YAML 过期 stderr 告警（已实测触发与消退）
 - [ ] **后续（另行讨论后启动）**
   - placement 摆放变换（world 侧用 SDF `<frame name="track_origin">` + `pose relative_to` 实现，与 TrackProvider 共读 launch.yaml）
   - mask 噪声层；TrackProvider 单元测试（gtest，坐标变换/优先级裁决用例）
