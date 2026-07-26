@@ -1,5 +1,8 @@
 #include "hps_gazebo/racecar/RacecarCorePlugin.h"
 
+#include <hps_core/common/LaunchConfig.hpp>
+#include <hps_core/common/TrackProvider.hpp>
+
 #include "hps_gazebo/racecar/control/NeuralModelController.h"
 #include "hps_gazebo/racecar/control/RacecarController.h"
 #include "hps_gazebo/racecar/control/RacecarModelFactory.h"
@@ -43,17 +46,25 @@ void RacecarCorePlugin::InitializeNode()
 
 void RacecarCorePlugin::LoadInitialDynamics()
 {
-    // 读取初始位姿
-    double start_y = yamlConfig["track"]["start_pose"]["y"].as<double>();
-    double start_x = yamlConfig["track"]["start_pose"]["x"].as<double>();
-    double start_z = yamlConfig["track"]["start_pose"]["z"].as<double>();
-    double start_roll = yamlConfig["track"]["start_pose"]["roll"].as<double>();
-    double start_pitch = yamlConfig["track"]["start_pose"]["pitch"].as<double>();
-    double start_yaw = yamlConfig["track"]["start_pose"]["yaw"].as<double>();
+    // 初始位姿统一经 TrackProvider 获取（world 系，start_pose 优先级见 hps_core common/README.md）
+    hps::common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
+    if (!ok)
+    {
+        ignerr << "Failed to load track data for initial pose: " << error << std::endl;
+        return;
+    }
+
+    const hps::common::Pose start_pose = track_provider.GetStartPose(hps::common::Frame::World);
+    double start_roll = 0.0;
+    double start_pitch = 0.0;
+    double start_yaw = 0.0;
+    hps::common::RPYFromQuat(start_pose.orientation, start_roll, start_pitch, start_yaw);
+
     // 给 controller 设置初始状态
-    this->initialDynamics.x = start_x;
-    this->initialDynamics.y = start_y;
-    this->initialDynamics.z = start_z;
+    this->initialDynamics.x = start_pose.position.x;
+    this->initialDynamics.y = start_pose.position.y;
+    this->initialDynamics.z = start_pose.position.z;
     this->initialDynamics.roll = start_roll;
     this->initialDynamics.pitch = start_pitch;
     this->initialDynamics.yaw = start_yaw;
@@ -61,25 +72,24 @@ void RacecarCorePlugin::LoadInitialDynamics()
 
 bool RacecarCorePlugin::GetDebugSnapshotEnabledFromLaunch() const
 {
-    // 直接读取 launch.yaml 的 control_snapshot 作为开关。
-    if(!this->yamlConfig || !this->yamlConfig["control_snapshot"])
+    // 经 LaunchConfig 读取 launch.yaml 的 control_snapshot 开关。
+    hps::common::LaunchConfig launch;
+    const auto [ok, error] = launch.Load();
+    if(!ok)
+    {
+        ignwarn << "Failed to load launch.yaml (" << error
+                << "), debug snapshot disabled." << std::endl;
+        return false;
+    }
+
+    if(!launch.Has({"control_snapshot"}))
     {
         ignwarn << "'control_snapshot' not found in launch.yaml, debug snapshot disabled."
                 << std::endl;
         return false;
     }
 
-    try
-    {
-        return this->yamlConfig["control_snapshot"].as<bool>();
-    }
-    catch(const YAML::Exception &e)
-    {
-        ignwarn << "Invalid 'control_snapshot' in launch.yaml: " << e.what()
-                << ", debug snapshot disabled." << std::endl;
-    }
-
-    return false;
+    return launch.ValueOr<bool>({"control_snapshot"}, false);
 }
 
 void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
@@ -99,14 +109,8 @@ void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
     // 初始化仿真时间
     this->lastSimTime = std::chrono::steady_clock::duration{-1};
 
-    // 从环境变量读取配置文件目录参数并将配置文件加载到 YAML Node中
-    const char* config_dir_env = std::getenv("HPS_CONFIG_DIR");
-    if (config_dir_env) {
-        this->config_dir = std::string(config_dir_env);
-        std::string launch_config_path = this->config_dir + std::string("/launch.yaml");
-        ignmsg << "Loading launch configuration from: " << launch_config_path << std::endl;
-        yamlConfig = YAML::LoadFile(launch_config_path);
-    } else {
+    // 校验配置目录环境变量（launch.yaml 的具体解析由 hps_core 的 LaunchConfig / TrackProvider 完成）
+    if (std::getenv("HPS_CONFIG_DIR") == nullptr) {
         ignwarn << "Environment variable HPS_CONFIG_DIR not set." << std::endl;
     }
 

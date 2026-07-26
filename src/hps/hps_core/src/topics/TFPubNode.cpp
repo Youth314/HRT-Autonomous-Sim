@@ -1,4 +1,5 @@
 #include "hps_core/topics/TFPubNode.h"
+#include "hps_core/common/TrackProvider.hpp"
 #include <chrono>
 #include <cstdlib>
 #include <memory>
@@ -206,44 +207,28 @@ void TFPubNode::appendTransform(const YAML::Node& transform_config, tf2_msgs::ms
 
 bool TFPubNode::appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg)
 {
-    const char* config_dir = std::getenv("HPS_CONFIG_DIR");
-    if (config_dir == nullptr) {
-        RCLCPP_WARN(this->get_logger(), "HPS_CONFIG_DIR is not set, skip world->map static TF");
-        return false;
-    }
-
     try {
-        const std::string launch_yaml_path = std::string(config_dir) + "/launch.yaml";
-        YAML::Node launch_config = YAML::LoadFile(launch_yaml_path);
-
-        if (!launch_config["track"] || !launch_config["track"]["start_pose"]) {
-            RCLCPP_WARN(this->get_logger(), "launch.yaml missing track.start_pose, skip world->map static TF");
+        // world<-map 变换由 TrackProvider 统一提供（start_pose 优先级见 common/README.md）。
+        common::TrackProvider track_provider;
+        const auto [ok, error] = track_provider.Load();
+        if (!ok) {
+            RCLCPP_WARN(this->get_logger(), "Failed to load track data (%s), skip world->map static TF", error.c_str());
             return false;
         }
 
-        const YAML::Node start_pose = launch_config["track"]["start_pose"];
-
-        const double x = start_pose["x"] ? start_pose["x"].as<double>() : 0.0;
-        const double y = start_pose["y"] ? start_pose["y"].as<double>() : 0.0;
-        const double z = start_pose["z"] ? start_pose["z"].as<double>() : 0.0;
-        const double roll = start_pose["roll"] ? start_pose["roll"].as<double>() : 0.0;
-        const double pitch = start_pose["pitch"] ? start_pose["pitch"].as<double>() : 0.0;
-        const double yaw = start_pose["yaw"] ? start_pose["yaw"].as<double>() : 0.0;
-
-        tf2::Quaternion q;
-        q.setRPY(roll, pitch, yaw);
+        const common::Transform t = track_provider.GetTransform(common::Frame::Map, common::Frame::World);
 
         geometry_msgs::msg::TransformStamped transform;
         transform.header.stamp = rclcpp::Time(0);
         transform.header.frame_id = "world";
         transform.child_frame_id = "map";
-        transform.transform.translation.x = x;
-        transform.transform.translation.y = y;
-        transform.transform.translation.z = z;
-        transform.transform.rotation.x = q.x();
-        transform.transform.rotation.y = q.y();
-        transform.transform.rotation.z = q.z();
-        transform.transform.rotation.w = q.w();
+        transform.transform.translation.x = t.translation.x;
+        transform.transform.translation.y = t.translation.y;
+        transform.transform.translation.z = t.translation.z;
+        transform.transform.rotation.x = t.rotation.x;
+        transform.transform.rotation.y = t.rotation.y;
+        transform.transform.rotation.z = t.rotation.z;
+        transform.transform.rotation.w = t.rotation.w;
 
         tf_msg.transforms.push_back(transform);
         RCLCPP_INFO(this->get_logger(), "Prepared static TF 'start_pose_world_map': world -> map");

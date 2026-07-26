@@ -1,8 +1,13 @@
 #include "hps_gazebo/racecar/topics/ConeContactPlugin.h"
 
+#include <hps_core/common/TrackProvider.hpp>
+
+#include <gz/common/Console.hh>
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/AngularVelocityCmd.hh>
+#include <gz/sim/components/Collision.hh>
 #include <gz/sim/components/LinearVelocityCmd.hh>
+#include <gz/sim/components/Link.hh>
 #include <gz/sim/components/Model.hh>
 #include <gz/sim/components/Name.hh>
 #include <gz/sim/components/Pose.hh>
@@ -28,8 +33,22 @@ void ConeContactPlugin::Configure(const gz::sim::Entity &entity,
         this->contactTopic = "/world/" + world_name + "/model/" + this->model_.Name(ecm) +
                              "/link/chassis/sensor/cone_contact_sensor/contact";
     }
-    if (sdf && sdf->HasElement("cone_name_prefix")) {
-        this->coneNamePrefix = sdf->Get<std::string>("cone_name_prefix");
+
+    // 从 TrackProvider 获取蓝图锥桶名单（类型的权威来源，不依赖命名约定）。
+    // fail-fast：加载失败则名单为空，检测停用并在日志中醒目报错。
+    {
+        hps::common::TrackProvider track_provider;
+        const auto [ok, error] = track_provider.Load();
+        if (!ok)
+        {
+            ignerr << "ConeContactPlugin: failed to load track data, "
+                   << "cone collision detection is DISABLED: " << error << std::endl;
+        }
+        else
+        {
+            const auto names = track_provider.GetConeNames();
+            this->coneNames_.insert(names.begin(), names.end());
+        }
     }
 
     this->node_ = std::make_shared<gz::transport::Node>();
@@ -52,10 +71,10 @@ void ConeContactPlugin::PreUpdate(const gz::sim::UpdateInfo &info,
 {
     (void) info;
 
-    // 首个仿真步记录锥桶初始位姿（此时世界中的锥桶均已加载完成）
-    if (!this->conePosesCaptured_) {
-        CaptureConeInitialPoses(ecm);
-        this->conePosesCaptured_ = true;
+    // 首个仿真步做实体绑定（此时世界中的锥桶均已加载完成）
+    if (!this->coneEntitiesBound_) {
+        BindConeEntities(ecm);
+        this->coneEntitiesBound_ = true;
         return;
     }
 
@@ -79,8 +98,10 @@ void ConeContactPlugin::PreUpdate(const gz::sim::UpdateInfo &info,
     }
 }
 
-void ConeContactPlugin::CaptureConeInitialPoses(gz::sim::EntityComponentManager &ecm)
+void ConeContactPlugin::BindConeEntities(gz::sim::EntityComponentManager &ecm)
 {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+
     ecm.Each<gz::sim::components::Model,
              gz::sim::components::Name,
              gz::sim::components::Pose>(
@@ -89,11 +110,31 @@ void ConeContactPlugin::CaptureConeInitialPoses(gz::sim::EntityComponentManager 
             const gz::sim::components::Name *name,
             const gz::sim::components::Pose *pose) -> bool
         {
-            if (name->Data().rfind(this->coneNamePrefix, 0) == 0) {
-                this->coneInitialPoses_[model_entity] = pose->Data();
+            if (this->coneNames_.count(name->Data()) == 0) {
+                return true; // 不在蓝图名单中，非锥桶
+            }
+
+            this->coneInitialPoses_[model_entity] = pose->Data();
+
+            // 该模型下所有 link 的所有 collision 实体 -> 锥桶名，
+            // 供接触消息按实体 ID 直接判定（此后不再解析字符串）
+            for (const auto &link_entity :
+                 ecm.ChildrenByComponents(model_entity, gz::sim::components::Link())) {
+                for (const auto &collision_entity :
+                     ecm.ChildrenByComponents(link_entity, gz::sim::components::Collision())) {
+                    this->collisionToCone_[collision_entity] = name->Data();
+                }
             }
             return true;
         });
+
+    // 绑定数不足 = 蓝图与 world 不一致（如忘记 hps build），启动即暴露
+    if (this->coneInitialPoses_.size() != this->coneNames_.size()) {
+        ignwarn << "ConeContactPlugin: bound " << this->coneInitialPoses_.size()
+                << " of " << this->coneNames_.size()
+                << " cones from track blueprint; world and track json may be out of sync."
+                << std::endl;
+    }
 }
 
 void ConeContactPlugin::ResetCones(gz::sim::EntityComponentManager &ecm)
@@ -129,26 +170,27 @@ void ConeContactPlugin::ResetCones(gz::sim::EntityComponentManager &ecm)
 
 void ConeContactPlugin::OnContactsMsg(const gz::msgs::Contacts &msg)
 {
-    // 流程：遍历所有接触对 -> 从实体名中取出模型名 -> 前缀筛选锥桶 -> 去重 -> 首次碰撞发布事件
+    // 流程：遍历所有接触对 -> 按碰撞实体 ID 查绑定表 -> 去重 -> 首次碰撞发布事件
     for (int i = 0; i < msg.contact_size(); ++i) {
         const auto &contact = msg.contact(i);
 
-        // 接触双方实体名格式为 "模型名::链接名::碰撞体名"，两侧都检查（锥桶可能在任意一侧）
-        for (const std::string &scopedName : {contact.collision1().name(), contact.collision2().name()}) {
-            const std::string modelName = scopedName.substr(0, scopedName.find("::"));
-            if (modelName.rfind(this->coneNamePrefix, 0) != 0) {
-                continue; // 非锥桶模型
-            }
-
+        // 接触双方都检查（锥桶可能在任意一侧）
+        for (const uint64_t collision_id : {contact.collision1().id(), contact.collision2().id()}) {
+            std::string cone_name;
             {
                 std::lock_guard<std::mutex> lock(this->mutex_);
-                if (!this->hitCones_.insert(modelName).second) {
+                const auto it = this->collisionToCone_.find(collision_id);
+                if (it == this->collisionToCone_.end()) {
+                    continue; // 非锥桶碰撞体
+                }
+                if (!this->hitCones_.insert(it->second).second) {
                     continue; // 该锥桶已统计过
                 }
+                cone_name = it->second;
             }
 
             gz::msgs::StringMsg eventMsg;
-            eventMsg.set_data(modelName);
+            eventMsg.set_data(cone_name);
             this->cone_collision_pub_.Publish(eventMsg);
         }
     }

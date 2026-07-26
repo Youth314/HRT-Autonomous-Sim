@@ -93,6 +93,21 @@ inline Quaternion QuatFromRPY(double roll, double pitch, double yaw)
     return q;
 }
 
+// 四元数 -> RPY（ZYX 顺序），QuatFromRPY 的逆运算。
+inline void RPYFromQuat(const Quaternion& q, double& roll, double& pitch, double& yaw)
+{
+    const double sinr_cosp = 2.0 * (q.w * q.x + q.y * q.z);
+    const double cosr_cosp = 1.0 - 2.0 * (q.x * q.x + q.y * q.y);
+    roll = std::atan2(sinr_cosp, cosr_cosp);
+
+    const double sinp = 2.0 * (q.w * q.y - q.z * q.x);
+    pitch = (std::abs(sinp) >= 1.0) ? std::copysign(M_PI / 2.0, sinp) : std::asin(sinp);
+
+    const double siny_cosp = 2.0 * (q.w * q.z + q.x * q.y);
+    const double cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z);
+    yaw = std::atan2(siny_cosp, cosy_cosp);
+}
+
 // 刚体变换（旋转 + 平移）。语义：p_目标系 = rotation * p_源系 + translation。
 struct Transform
 {

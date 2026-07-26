@@ -7,8 +7,6 @@ racecar:
   name: racecar
   # 车辆是否静态（true 时车辆不会受动力学影响）
   static: static
-  # 车辆类型标识，供插件或上层逻辑识别
-  type: racecar
 
 core_plugin:
   # 控制器模式：

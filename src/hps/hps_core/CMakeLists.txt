@@ -434,5 +434,9 @@ if(BUILD_TESTING)
   set(ament_cmake_cpplint_FOUND TRUE)
   ament_lint_auto_find_test_dependencies()
 endif()
+# 导出头文件目录与依赖，供 hps_gazebo 等下游包使用 common/ 中的工具类
+ament_export_include_directories(include)
+ament_export_dependencies(ament_index_cpp)
+
 
 ament_package()

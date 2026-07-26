@@ -1,4 +1,5 @@
 #include "hps_core/topics/FinalWaypointsSubNode.h"
+#include "hps_core/common/TrackProvider.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <yaml-cpp/yaml.h>
@@ -91,17 +92,6 @@ FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node"
 std::string FinalWaypointsSubNode::GetMotionConfigPath() const
 {
     return ament_index_cpp::get_package_share_directory("hps_core") + "/config/final_waypoints_sub.yaml";
-}
-
-std::string FinalWaypointsSubNode::GetLaunchConfigPath() const
-{
-    const char* config_dir_env = std::getenv("HPS_CONFIG_DIR");
-    if (config_dir_env == nullptr)
-    {
-        return "";
-    }
-
-    return std::string(config_dir_env) + "/launch.yaml";
 }
 
 bool FinalWaypointsSubNode::LoadMotionConfig()
@@ -245,56 +235,25 @@ FinalWaypointsSubNode::TrackingMode FinalWaypointsSubNode::ParseTrackingMode(
 
 bool FinalWaypointsSubNode::LoadWorldToMapTransform()
 {
-    const std::string launch_config_path = GetLaunchConfigPath();
-    if (launch_config_path.empty())
+    // 坐标系换算统一交给 TrackProvider（内部按优先级裁决 start_pose 来源）。
+    common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
+    if (!ok)
     {
-        RCLCPP_ERROR(this->get_logger(), "HPS_CONFIG_DIR is not set, cannot read launch.yaml.");
+        RCLCPP_ERROR(this->get_logger(), "Failed to load track data: %s", error.c_str());
         return false;
     }
 
-    YAML::Node launch_config;
-    try
-    {
-        launch_config = YAML::LoadFile(launch_config_path);
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load %s: %s", launch_config_path.c_str(), e.what());
-        return false;
-    }
+    const common::Transform t = track_provider.GetTransform(common::Frame::Map, common::Frame::World);
+    t_world_map_ = tf2::Transform(
+        tf2::Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+        tf2::Vector3(t.translation.x, t.translation.y, t.translation.z));
+    has_world_to_map_transform_ = true;
 
-    if (!launch_config["track"] || !launch_config["track"]["start_pose"])
-    {
-        RCLCPP_ERROR(this->get_logger(), "%s missing key: track.start_pose", launch_config_path.c_str());
-        return false;
-    }
-
-    try
-    {
-        const YAML::Node start_pose = launch_config["track"]["start_pose"];
-        const double x = start_pose["x"].as<double>();
-        const double y = start_pose["y"].as<double>();
-        const double z = start_pose["z"].as<double>();
-        const double roll = start_pose["roll"].as<double>();
-        const double pitch = start_pose["pitch"].as<double>();
-        const double yaw = start_pose["yaw"].as<double>();
-
-        tf2::Quaternion q;
-        q.setRPY(roll, pitch, yaw);
-        t_world_map_ = tf2::Transform(q, tf2::Vector3(x, y, z));
-        has_world_to_map_transform_ = true;
-
-        RCLCPP_INFO(this->get_logger(),
-            "Loaded track.start_pose from %s: x=%.3f, y=%.3f, z=%.3f, roll=%.3f, pitch=%.3f, yaw=%.3f.",
-            launch_config_path.c_str(), x, y, z, roll, pitch, yaw);
-        return true;
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "Failed to parse track.start_pose from %s: %s",
-            launch_config_path.c_str(), e.what());
-        return false;
-    }
+    RCLCPP_INFO(this->get_logger(),
+        "Loaded world<-map transform: x=%.3f, y=%.3f, z=%.3f.",
+        t.translation.x, t.translation.y, t.translation.z);
+    return true;
 }
 
 void FinalWaypointsSubNode::ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,

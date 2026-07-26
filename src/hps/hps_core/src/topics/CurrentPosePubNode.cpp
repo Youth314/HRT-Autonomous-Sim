@@ -1,4 +1,5 @@
 #include "hps_core/topics/CurrentPosePubNode.h"
+#include "hps_core/common/TrackProvider.hpp"
 
 #include <chrono>
 #include <cctype>
@@ -153,32 +154,21 @@ void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPt
 
 void CurrentPosePubNode::SimToMapTransform()
 {
-    const char* configDirEnv = std::getenv("HPS_CONFIG_DIR");
-    if (configDirEnv == nullptr)
+    // world<-map 变换统一经 TrackProvider 获取（start_pose 优先级见 common/README.md）。
+    common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
+    if (!ok)
     {
-        RCLCPP_ERROR(this->get_logger(), "HPS_CONFIG_DIR is not set, fallback to identity start transform.");
+        RCLCPP_ERROR(this->get_logger(),
+            "Failed to load track data (%s), fallback to identity start transform.", error.c_str());
         this->T_start_.setIdentity();
         return;
     }
 
-    std::string configPath = std::string(configDirEnv) + "/launch.yaml";
-    
-    YAML::Node config = YAML::LoadFile(configPath);
-    
-    double x = config["track"]["start_pose"]["x"].as<double>();
-    double y = config["track"]["start_pose"]["y"].as<double>();
-    double z = config["track"]["start_pose"]["z"].as<double>();
-    
-    double roll  = config["track"]["start_pose"]["roll"].as<double>();
-    double pitch = config["track"]["start_pose"]["pitch"].as<double>();
-    double yaw   = config["track"]["start_pose"]["yaw"].as<double>();
-    
-    tf2::Quaternion q;
-    q.setRPY(roll, pitch, yaw);
-    
-    tf2::Vector3 t(x, y, z);
-
-    this->T_start_ = tf2::Transform(q, t);
+    const common::Transform t = track_provider.GetTransform(common::Frame::Map, common::Frame::World);
+    this->T_start_ = tf2::Transform(
+        tf2::Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+        tf2::Vector3(t.translation.x, t.translation.y, t.translation.z));
 }
 
 } // namespace hps

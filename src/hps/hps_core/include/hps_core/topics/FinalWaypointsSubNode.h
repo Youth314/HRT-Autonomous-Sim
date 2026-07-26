@@ -49,7 +49,6 @@ private:
     bool LoadMotionConfig();
     bool LoadWorldToMapTransform();
     std::string GetMotionConfigPath() const;
-    std::string GetLaunchConfigPath() const;
 
     void ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,
         double& x_map, double& y_map, double& yaw_map) const;

@@ -8,8 +8,6 @@
 #include <std_msgs/msg/color_rgba.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
 
-#include <tf2/LinearMath/Transform.h>
-
 #include "hps_core/common/MapTypes.hpp"
 
 namespace hps
@@ -24,7 +22,6 @@ public:
 
 private:
     bool LoadMapData();
-    bool LoadWorldToMapTransform();
     void RebuildCachedMarkerArray();
     void PublishCachedMarkerArray();
 
@@ -36,8 +33,7 @@ private:
     rclcpp::TimerBase::SharedPtr publish_timer_;
 
     static constexpr int kPublishRateHz = 1;
-    tf2::Transform t_world_map_;
-    std::vector<common::ConeRecord> map_data_world_;
+    std::vector<common::ConeRecord> map_data_map_;
     visualization_msgs::msg::MarkerArray cached_marker_array_;
 };
 

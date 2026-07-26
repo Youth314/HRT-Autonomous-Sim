@@ -12,6 +12,9 @@ find_package(ignition-gazebo6 REQUIRED)
 find_package(ignition-plugin1 REQUIRED)
 find_package(ignition-math6 REQUIRED)
 find_package(ignition-common4 REQUIRED)
+# hps_core 提供 TrackProvider / LaunchConfig 等 common 工具类（header-only）
+find_package(hps_core REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 
 # odom pub plugin
 add_library(odom_pub_plugin SHARED
@@ -45,6 +48,12 @@ ament_target_dependencies(cone_contact_plugin
   ignition-gazebo6
   ignition-plugin1
   ignition-common4
+  hps_core
+  ament_index_cpp
+)
+
+target_link_libraries(cone_contact_plugin
+  yaml-cpp
 )
 
 install(TARGETS cone_contact_plugin
@@ -68,6 +77,8 @@ ament_target_dependencies(racecar_core_plugin
   ignition-gazebo6
   ignition-plugin1
   ignition-common4
+  hps_core
+  ament_index_cpp
 )
 
 target_link_libraries(racecar_core_plugin

@@ -15,8 +15,6 @@
   <model name="${cfg['racecar']['name']}" canonical_link="chassis">
     <static>${'true' if cfg['racecar']['static'] else 'false'}</static>
 
-    <type>${cfg['racecar']['type']}</type>
-
     <!-- 核心车辆插件 -->
     <plugin name="RacecarCorePlugin" filename="libracecar_core_plugin.so">
       <controller_mode>${cfg['core_plugin']['controller_mode']}</controller_mode>
@@ -89,9 +87,9 @@
     </plugin>
 
     <!-- 锥桶碰撞统计插件：订阅 contact sensor 数据，每个锥桶仅首次碰撞发布一次事件。
+         锥桶识别按 TrackProvider 蓝图名单做启动时实体绑定（无命名约定依赖）。
          contact sensor 话题默认自动拼接，如需覆盖可添加 <contact_topic> 参数 -->
     <plugin name="ConeContactPlugin" filename="libcone_contact_plugin.so">
-      <cone_name_prefix>cone_</cone_name_prefix>
     </plugin>
 
     <!-- 雷达坐标系 -->

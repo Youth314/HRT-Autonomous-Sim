@@ -57,9 +57,13 @@ TrackProvider
   - 实现记录：四元数/刚体变换运算以零依赖形式放入 MapTypes（QuatMultiply/Compose/Inverse/Apply 等）；
     各坐标系锥桶/中线在 Load 时一次性缓存（GetCones 返回引用零拷贝）；
     JSON start_pose 与 mid_points 解析落地；三个既有消费者已切到 `Load()` + `GetCones(Frame::World)`
-- [ ] **第 3 期：消费者迁移**
+- [x] **第 3 期：消费者迁移** ✅ 2026-07-26
   - 4 处 start_pose 手写解析收编（GlobalMapMarkerNode、FinalWaypointsSubNode、TFPubNode、RacecarCorePlugin）
   - hps_gazebo → hps_core 依赖落地；ConeContactPlugin 改"启动绑定 + ID 成员判定"；删除两处死 `<type>` 标签
+  - 实现记录：实际收编 5 处（审计时发现 CurrentPosePubNode 也在直读 start_pose）；
+    GlobalMapMarkerNode 直接改用 `GetCones(Frame::Map)`，整个手写变换层删除；
+    RacecarCorePlugin 的 control_snapshot 一并迁移到 LaunchConfig（yamlConfig 成员移除）；
+    ConeContactPlugin 绑定数不足时启动告警（暴露 JSON/world 错位）；headless 冒烟通过
 - [ ] **第 4 期：schema 硬性落地**
   - 构建期：`hps build` 跑 jsonschema 校验 + 语义校验（锥桶 name 全局唯一、track_name == 文件名、坐标合理性）
   - 运行期：TrackProvider 结构校验（手写字段检查）；JSON/YAML mtime 过期告警兜底

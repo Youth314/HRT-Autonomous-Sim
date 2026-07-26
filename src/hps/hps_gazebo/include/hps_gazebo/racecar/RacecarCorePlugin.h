@@ -15,9 +15,6 @@
 #include <mutex>
 #include <string>
 
-#include <yaml-cpp/node/node.h>
-#include <yaml-cpp/yaml.h>
-
 #include "hps_gazebo/racecar/RacecarData.hpp"
 #include "hps_gazebo/racecar/control/IRacecarController.h"
 #include "hps_gazebo/racecar/control/DebugSnapshotWriter.h"
@@ -43,8 +40,6 @@ private:
     gz::sim::Model model_;
     sdf::ElementPtr sdf_;
 
-    std::string config_dir; // 配置文件目录
-    YAML::Node yamlConfig; // YAML 配置节点
     std::string log_dir; // 日志根目录，来自环境变量 HPS_LOG_DIR
 
     // ========== 车辆状态控制 =========

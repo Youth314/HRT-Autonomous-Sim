@@ -3,7 +3,6 @@
   <model name='small_yellow_cone'>
     <static>false</static>
 
-    <type>cone</type>
 
     <!-- 说明：锥桶需要保持非 static，contact sensor 才能检测到与 static 车辆模型的接触
          （static-static 接触不会被物理引擎计算）。为避免大量动态锥桶拖垮实时率：
