@@ -51,6 +51,8 @@ HPS_ws/
 │
 ├── dependency.repos            # 依赖包的仓库清单
 │
+├── docs/                       # 深入文档（操作指南与设计决策记录）
+│
 ├── README.md                   # 使用文档
 ├── README-DEV.md               # 开发文档（本文件）
 │
@@ -110,6 +112,15 @@ HPS_ws/
 赛道的**唯一数据源**是 `src/hps/hps_description/tracks/` 下的 `*.track.json` 文件（格式定义见 `hps_core/schemas/track.schema.json`），可以通过 `tools/track-editor` Web 编辑器进行编辑。
 
 每次执行 `hps build` 时，`src/tools/track/json_to_yaml.py` 会将 JSON 重新转换为同目录下的 YAML 文件供 xacro / 模型装配使用。**YAML 是构建产物，不要手动修改**，所有改动都应落在 JSON 上。
+
+## 📚 深入文档
+
+README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指南（`guides/`，"怎么做"）与设计决策记录（`design/`，"为什么"）两类：
+
+- [碰撞调试指南](docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
+- [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
+
+新增文档请同步更新 `docs/README.md` 索引与本节链接。
 
 
 ## 开发规范

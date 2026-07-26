@@ -1,0 +1,27 @@
+# HPS 深入文档
+
+本目录承载 README-DEV 之外的深度内容，分两类：
+
+- `guides/`：**操作指南**——"怎么做某件事"，与具体历史背景无关，可长期复用。
+- `design/`：**设计决策记录**（ADR，Architecture Decision Record）——"为什么是现在这样"，记录背景、备选方案、决定与后果，防止设计知识流失。
+
+## 索引
+
+### 指南
+
+- [碰撞调试指南](guides/collision-debug.md)：碰撞体/接触点的可视化方法、Gazebo 命令行调试工具、headless 复现测试套路
+
+### 设计决策
+
+- [锥桶碰撞检测设计](design/cone-collision-detection.md)：contact sensor 方案的完整约束推导与最终形态（为什么锥桶是"无重力大质量动态体"等）
+
+### 包内专题文档（暂存原处）
+
+- 神经动力学相关：`src/hps/hps_gazebo/` 下的 `NeuralDynamicsPlan.md`、`NeuralModelControllerDesign.md`、`NeuralModelControllerUsage.md`
+- 赛道编辑器：`tools/track-editor/docs/`
+
+## 写作约定
+
+- 文件名：小写连字符（如 `collision-debug.md`）；正文中文
+- 指南写"步骤 + 命令 + 注意事项"；设计记录写"背景 → 备选 → 决定 → 后果"
+- 新文档创建后在本索引和 README-DEV 的"深入文档"一节补充链接

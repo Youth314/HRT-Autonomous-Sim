@@ -27,3 +27,7 @@ tools/track-editor/public/project-data/
 
 !README-DEV.md
 !README.md
+
+# 项目深入文档（指南与设计决策记录）
+!docs/
+!docs/**
