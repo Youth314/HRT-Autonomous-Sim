@@ -38,6 +38,14 @@
   lazy: false
   direction: GZ_TO_ROS
 
+# 锥桶碰撞事件（内容为锥桶模型名，每个锥桶仅首次碰撞发布一次）
+- gz_topic_name: "/sim/cone_collision"
+  gz_type_name: "gz.msgs.StringMsg"
+  ros_topic_name: "/sim/cone_collision"
+  ros_type_name: "std_msgs/msg/String"
+  lazy: false
+  direction: GZ_TO_ROS
+
 # 激光雷达点云数据
 - gz_topic_name: "/sim/lidar/points"
   gz_type_name: "gz.msgs.PointCloudPacked"

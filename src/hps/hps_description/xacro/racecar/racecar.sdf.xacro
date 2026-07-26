@@ -88,6 +88,12 @@
       <pub_rate_hz>${cfg['odom_pub']['rate_hz']}</pub_rate_hz>
     </plugin>
 
+    <!-- 锥桶碰撞统计插件：订阅 contact sensor 数据，每个锥桶仅首次碰撞发布一次事件。
+         contact sensor 话题默认自动拼接，如需覆盖可添加 <contact_topic> 参数 -->
+    <plugin name="ConeContactPlugin" filename="libcone_contact_plugin.so">
+      <cone_name_prefix>cone_</cone_name_prefix>
+    </plugin>
+
     <!-- 雷达坐标系 -->
     <frame name="lidar_frame" attached_to="chassis">
       <pose>${cfg['frames']['lidar_pose']}</pose>
@@ -117,6 +123,27 @@
           </sphere>
         </geometry>
       </collision>
+
+      <collision name="body_collision">
+        <!-- 车身包络碰撞盒：作为 contact sensor 的检测源与锥桶产生接触。
+             底面在 chassis 系 z=-0.15（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间 -->
+        <pose>0.054 0 0.1 0 0 0</pose>
+        <geometry>
+          <box>
+            <size>2.4 1.5 0.5</size>
+          </box>
+        </geometry>
+      </collision>
+
+      <!-- 锥桶接触传感器：仅监测 body_collision 的接触，需要 world 中加载 contact-system。
+           注意：Fortress 忽略 <topic> 覆盖，实际话题为 scoped 默认路径，由 ConeContactPlugin 自动拼接 -->
+      <sensor name="cone_contact_sensor" type="contact">
+        <contact>
+          <collision>body_collision</collision>
+        </contact>
+        <always_on>1</always_on>
+        <update_rate>100</update_rate>
+      </sensor>
 
       <inertial>
         <mass>${cfg['chassis']['inertial_mass']}</mass>

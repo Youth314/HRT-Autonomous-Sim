@@ -1,13 +1,18 @@
 <?xml version='1.0'?>
 <sdf version='1.8'>
   <model name='small_red_cone'>
-    <static>true</static>
+    <static>false</static>
 
     <type>cone</type>
 
+    <!-- 说明：锥桶需要保持非 static，contact sensor 才能检测到与 static 车辆模型的接触
+         （static-static 接触不会被物理引擎计算）。为避免大量动态锥桶拖垮实时率：
+         1. 关闭重力，碰撞体底部抬高 1 cm，使锥桶与地面无持续接触；
+         2. 质量取大值，被车辆撞击时几乎不动，与运动学车辆模型的行为保持一致。 -->
     <link name='link'>
       <pose>0 0 0 0 0 0</pose>
-    
+      <gravity>false</gravity>
+
       <!-- 视觉 -->
       <visual name='visual'>
         <geometry>
@@ -16,6 +21,30 @@
           </mesh>
         </geometry>
       </visual>
+
+      <!-- 碰撞体：简化圆柱，供车辆 contact sensor 检测 -->
+      <collision name='collision'>
+        <pose>0 0 0.16 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.10</radius>
+            <length>0.30</length>
+          </cylinder>
+        </geometry>
+      </collision>
+
+      <inertial>
+        <pose>0 0 0.12 0 0 0</pose>
+        <mass>500</mass>
+        <inertia>
+          <ixx>5.0</ixx>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyy>5.0</iyy>
+          <iyz>0</iyz>
+          <izz>2.5</izz>
+        </inertia>
+      </inertial>
     </link>
   </model>
 </sdf>

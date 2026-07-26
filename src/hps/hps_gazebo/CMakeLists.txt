@@ -32,6 +32,25 @@ install(TARGETS odom_pub_plugin
   LIBRARY DESTINATION lib
 )
 
+# cone contact plugin
+add_library(cone_contact_plugin SHARED
+  src/racecar/topics/ConeContactPlugin.cpp
+)
+
+target_include_directories(cone_contact_plugin PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+ament_target_dependencies(cone_contact_plugin
+  ignition-gazebo6
+  ignition-plugin1
+  ignition-common4
+)
+
+install(TARGETS cone_contact_plugin
+  LIBRARY DESTINATION lib
+)
+
 # racecar core plugin
 add_library(racecar_core_plugin SHARED
   src/racecar/RacecarCorePlugin.cpp
