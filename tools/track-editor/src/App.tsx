@@ -4,13 +4,14 @@ import { Canvas } from './components/Canvas';
 import { ErrorPanel } from './components/ErrorPanel';
 import { PropertyPanel } from './components/PropertyPanel';
 import { Toolbar } from './components/Toolbar';
+import { TrackSelector } from './components/TrackSelector';
 import { createEmptyTrack } from './domain/defaults';
 import { copyEntities, pasteClipboard, type ClipboardSnapshot } from './domain/operations';
 import { coerceTrackData } from './domain/validators';
 import { useEditorStore } from './store/useEditorStore';
 import type { TrackData, ValidationIssue } from './types/track';
 import { loadEditorConfig } from './utils/config';
-import { downloadTrackFile, ensureWorkingDir, openTrackFile, pickAndSaveWorkingDir, saveAsNewFile, saveToFileHandle } from './utils/fileHandlers';
+import { canUseFilePicker, createJsonFileInput, downloadTrackFile, openTrackFile, saveAsNewFile, saveToFileHandle } from './utils/fileHandlers';
 import { defaultViewport } from './utils/geometry';
 
 function deriveTrackFileName(track: TrackData, fallback?: string): string {
@@ -80,26 +81,55 @@ export default function App() {
     };
   }, [dispatch]);
 
-  const openLocalFile = async () => {
-    const workingDir = await ensureWorkingDir();
-    if (!workingDir) {
-      dispatch({ type: 'setStatusMessage', message: '未设置工作目录，或你取消了目录选择。' });
-      return;
+  const loadOpenedFile = (fileName: string, content: string, handle: FileSystemFileHandle | null) => {
+    try {
+      const data = coerceTrackData(JSON.parse(content));
+      fileHandleRef.current = handle;
+      dispatch({ type: 'replaceTrack', track: data, currentFileName: fileName, currentSourceLabel: `本地文件：${fileName}` });
+      dispatch({ type: 'setStatusMessage', message: `已打开 ${fileName}` });
+    } catch (error) {
+      dispatch({ type: 'setStatusMessage', message: `打开文件失败：${(error as Error).message}` });
     }
+  };
 
-    const result = await openTrackFile(workingDir);
-    if (result) {
-      try {
-        const data = coerceTrackData(JSON.parse(result.content));
-        fileHandleRef.current = result.handle;
-        dispatch({ type: 'replaceTrack', track: data, currentFileName: result.fileName, currentSourceLabel: `本地文件：${result.fileName}` });
-        dispatch({ type: 'setStatusMessage', message: `已打开 ${result.fileName}` });
-      } catch (error) {
-        dispatch({ type: 'setStatusMessage', message: `打开文件失败：${(error as Error).message}` });
+  const openLocalFile = async () => {
+    if (canUseFilePicker()) {
+      const result = await openTrackFile();
+      if (result) {
+        loadOpenedFile(result.fileName, result.content, result.handle);
+      } else {
+        dispatch({ type: 'setStatusMessage', message: '已取消打开文件。' });
       }
       return;
     }
-    dispatch({ type: 'setStatusMessage', message: '未打开文件：浏览器不支持文件系统访问 API，或你取消了选择。' });
+
+    // 回退：不支持 File System Access API 的浏览器（如 Firefox）走普通文件选择框
+    const input = createJsonFileInput((file) => {
+      file.text().then((content) => loadOpenedFile(file.name, content, null));
+    });
+    input.click();
+  };
+
+  const loadSelectedTrack = async () => {
+    const inputValue = state.trackSelectionInput.trim();
+    const option = state.config.trackOptions.find((item) => item.id === inputValue || item.label === inputValue);
+    if (!option) {
+      dispatch({ type: 'setStatusMessage', message: inputValue ? `未找到赛道：${inputValue}` : '请先在下拉框中选择赛道。' });
+      return;
+    }
+
+    try {
+      const track = await loadTrackFromOption(option.relativePath, option.embeddedTrack);
+      fileHandleRef.current = null;
+      dispatch({
+        type: 'replaceTrack',
+        track,
+        currentFileName: getRelativePathFileName(option.relativePath) ?? `${track.track_name}.track.json`,
+        currentSourceLabel: `项目清单：${option.id}`,
+      });
+    } catch (error) {
+      dispatch({ type: 'setStatusMessage', message: (error as Error).message });
+    }
   };
 
   const saveTrack = () => {
@@ -164,15 +194,6 @@ export default function App() {
     });
     dispatch({ type: 'selectEntities', entityIds: result.selectedIds });
     dispatch({ type: 'setStatusMessage', message: `已粘贴 ${result.selectedIds.length} 个对象。` });
-  };
-
-  const handleSetWorkingDir = async () => {
-    const workingDir = await pickAndSaveWorkingDir();
-    if (workingDir) {
-      dispatch({ type: 'setStatusMessage', message: `工作目录已设置：${workingDir.name}` });
-    } else {
-      dispatch({ type: 'setStatusMessage', message: '未设置工作目录，或你取消了目录选择。' });
-    }
   };
 
   useEffect(() => {
@@ -284,7 +305,6 @@ export default function App() {
         onOpenFile={openLocalFile}
         onSave={saveTrack}
         onSaveInPlace={saveInPlace}
-        onSetWorkingDir={handleSetWorkingDir}
         onUndo={undo}
         onRedo={redo}
         onCopySelection={copySelection}
@@ -309,6 +329,15 @@ export default function App() {
       />
       <main className="layout-grid">
         <aside className="layout-grid__left">
+          <TrackSelector
+            inputValue={state.trackSelectionInput}
+            options={state.config.trackOptions}
+            inputDir={state.config.inputDir}
+            outputDir={state.config.outputDir}
+            onInputChange={(value) => dispatch({ type: 'setTrackSelectionInput', value })}
+            onLoadSelected={loadSelectedTrack}
+            onOpenFile={openLocalFile}
+          />
           <ErrorPanel issues={state.validationIssues} onSelectIssue={handleSelectIssue} />
         </aside>
         <Canvas

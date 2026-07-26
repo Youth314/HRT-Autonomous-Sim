@@ -82,7 +82,7 @@ function PathPointEditor(props: {
   const handleRename = () => {
     const trimmed = renameInput.trim();
     if (!POINT_ID_PATTERN.test(trimmed)) {
-      setRenameError('Only letters, digits, and underscores allowed.');
+      setRenameError('id 只能包含字母、数字和下划线。');
       return;
     }
     if (trimmed === pointId) {
@@ -91,7 +91,7 @@ function PathPointEditor(props: {
       return;
     }
     if (existingPointIds.has(trimmed)) {
-      setRenameError(`Point "${trimmed}" already exists.`);
+      setRenameError(`path point "${trimmed}" 已存在。`);
       return;
     }
     onRenamePathPoint(pointId, trimmed);
@@ -107,11 +107,11 @@ function PathPointEditor(props: {
       </label>
       <div className="field-grid field-grid--single">
         <label className="form-field">
-          <span>Rename</span>
+          <span>重命名</span>
           <div className="button-row" style={{ marginBottom: 0 }}>
             <input
               value={renameInput}
-              placeholder="New ID"
+              placeholder="新 id"
               onChange={(event) => {
                 setRenameInput(event.target.value);
                 setRenameError(null);
@@ -120,7 +120,7 @@ function PathPointEditor(props: {
                 if (event.key === 'Enter') handleRename();
               }}
             />
-            <button onClick={handleRename}>Rename</button>
+            <button onClick={handleRename}>重命名</button>
           </div>
           {renameError && <span style={{ color: '#b54a4a', fontSize: '0.8rem' }}>{renameError}</span>}
         </label>
@@ -174,7 +174,7 @@ function PathSegmentEditor(props: {
         <span className="hint">{segmentId}</span>
       </label>
       <label className="form-field">
-        <span>Type</span>
+        <span>类型</span>
         <select value={segment.type} onChange={(event) => handleTypeChange(event.target.value as SegmentType)}>
           {SUPPORTED_SEGMENT_TYPES.map((type) => (
             <option key={type} value={type}>
@@ -185,7 +185,7 @@ function PathSegmentEditor(props: {
       </label>
       <label className="form-field">
         <span>
-          Point IDs ({segment.point_ids.length}, expects {expectedCount})
+          point_ids（当前 {segment.point_ids.length} 个，期望 {expectedCount}）
         </span>
         <input
           value={localPointIds}
@@ -198,14 +198,14 @@ function PathSegmentEditor(props: {
       </label>
       <div className="field-grid">
         <div className="button-row">
-          <button onClick={() => onMovePathOrder(segmentId, 'start')}>Move to Start</button>
-          <button onClick={() => onMovePathOrder(segmentId, 'up')}>Earlier</button>
-          <button onClick={() => onMovePathOrder(segmentId, 'down')}>Later</button>
-          <button onClick={() => onMovePathOrder(segmentId, 'end')}>Move to End</button>
+          <button onClick={() => onMovePathOrder(segmentId, 'start')}>移到最前</button>
+          <button onClick={() => onMovePathOrder(segmentId, 'up')}>前移</button>
+          <button onClick={() => onMovePathOrder(segmentId, 'down')}>后移</button>
+          <button onClick={() => onMovePathOrder(segmentId, 'end')}>移到最后</button>
         </div>
       </div>
       <div className="button-row">
-        <button onClick={() => onRemovePathSegment(segmentId)} style={{ borderColor: '#b54a4a' }}>Remove Segment</button>
+        <button onClick={() => onRemovePathSegment(segmentId)} style={{ borderColor: '#b54a4a' }}>删除 Segment</button>
       </div>
     </>
   );
@@ -277,17 +277,28 @@ export function PropertyPanel(props: PropertyPanelProps) {
         <div>
           <dt>Path Segments</dt>
           <dd>
-            {segmentCount} ({track.path.order.length} in order)
+            {segmentCount}（order 中 {track.path.order.length} 个）
           </dd>
         </div>
         <div>
-          <dt>Status</dt>
+          <dt>开闭状态</dt>
           <dd>
-            {trackIsClosed === null ? 'No segments' : trackIsClosed ? <span className="success-text">Closed (loop)</span> : 'Open'}
+            {trackIsClosed === null ? '无 segment' : trackIsClosed ? <span className="success-text">闭环</span> : '开环'}
           </dd>
         </div>
       </dl>
     </div>
+  );
+
+  const renderGroupRotate = (buttonLabel: string) => (
+    <>
+      <div className="field-grid">
+        <NumberField label="批量旋转角度（deg）" value={batchRotateDeg} onChange={(value) => setBatchRotateDeg(value)} />
+      </div>
+      <div className="button-row">
+        <button onClick={() => onRotateSelectedGroup((batchRotateDeg * Math.PI) / 180)}>{buttonLabel}</button>
+      </div>
+    </>
   );
 
   const renderConeFields = (index: number, cone: Cone) => (
@@ -346,12 +357,7 @@ export function PropertyPanel(props: PropertyPanelProps) {
           </select>
         </label>
       </div>
-      <div className="field-grid">
-        <NumberField label="批量旋转角度（deg）" value={batchRotateDeg} onChange={(value) => setBatchRotateDeg(value)} />
-      </div>
-      <div className="button-row">
-        <button onClick={() => onRotateSelectedGroup((batchRotateDeg * Math.PI) / 180)}>旋转选中 Cone</button>
-      </div>
+      {renderGroupRotate('旋转选中 Cone')}
     </div>
   );
 
@@ -363,11 +369,8 @@ export function PropertyPanel(props: PropertyPanelProps) {
       </div>
       <div className="button-row">
         <button onClick={() => onBatchPathPointZChange(batchPathPointZ)}>应用到选中 PathPoint</button>
-        <button onClick={() => onRotateSelectedGroup((batchRotateDeg * Math.PI) / 180)}>旋转选中 PathPoint</button>
       </div>
-      <div className="field-grid">
-        <NumberField label="批量旋转角度（deg）" value={batchRotateDeg} onChange={(value) => setBatchRotateDeg(value)} />
-      </div>
+      {renderGroupRotate('旋转选中 PathPoint')}
     </div>
   );
 
@@ -403,12 +406,7 @@ export function PropertyPanel(props: PropertyPanelProps) {
             {pathPointCount > 0 && <li>path points：{pathPointCount}</li>}
             {pathSegmentCount > 0 && <li>path segments：{pathSegmentCount}</li>}
           </ul>
-          <div className="field-grid">
-            <NumberField label="批量旋转角度（deg）" value={batchRotateDeg} onChange={(value) => setBatchRotateDeg(value)} />
-          </div>
-          <div className="button-row">
-            <button onClick={() => onRotateSelectedGroup((batchRotateDeg * Math.PI) / 180)}>旋转整组选中对象</button>
-          </div>
+          {renderGroupRotate('旋转整组选中对象')}
           <p>混合选择时暂不支持批量属性编辑，但仍支持整组旋转、拖动与删除。</p>
         </div>
       );

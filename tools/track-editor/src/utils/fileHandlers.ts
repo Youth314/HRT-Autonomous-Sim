@@ -11,7 +11,6 @@ declare global {
   interface Window {
     showOpenFilePicker?: (options?: OpenFilePickerOptions) => Promise<FileSystemFileHandle[]>;
     showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
-    showDirectoryPicker?: (options?: DirectoryPickerOptions) => Promise<FileSystemDirectoryHandle>;
   }
 
   interface SaveFilePickerOptions {
@@ -23,12 +22,6 @@ declare global {
     multiple?: boolean;
     types?: FilePickerAcceptType[];
     id?: string;
-    startIn?: FileSystemHandle | 'desktop' | 'documents' | 'downloads' | 'music' | 'pictures' | 'videos';
-  }
-
-  interface DirectoryPickerOptions {
-    id?: string;
-    startIn?: FileSystemHandle | 'desktop' | 'documents' | 'downloads' | 'music' | 'pictures' | 'videos';
   }
 
   interface FilePickerAcceptType {
@@ -41,12 +34,6 @@ declare global {
     readonly name: string;
     getFile(): Promise<File>;
     createWritable(options?: FileSystemCreateWritableOptions): Promise<FileSystemWritableFileStream>;
-  }
-
-  interface FileSystemDirectoryHandle {
-    readonly kind: 'directory';
-    readonly name: string;
-    queryPermission(descriptor?: { mode: 'read' | 'readwrite' }): Promise<'granted' | 'denied' | 'prompt'>;
   }
 
   interface FileSystemCreateWritableOptions {
@@ -66,8 +53,9 @@ declare global {
     | { type: 'truncate'; size: number };
 }
 
-export async function readTextFile(file: File): Promise<string> {
-  return await file.text();
+// File System Access API 仅 Chrome/Edge 支持；Firefox 等走 createJsonFileInput 回退。
+export function canUseFilePicker(): boolean {
+  return typeof window.showOpenFilePicker === 'function';
 }
 
 export function downloadTrackFile(track: TrackData, fileName: string): void {
@@ -96,46 +84,27 @@ export function createJsonFileInput(onPick: (file: File) => void): HTMLInputElem
   return input;
 }
 
-export async function openTrackFile(startInHandle?: FileSystemHandle | null): Promise<{
+export async function openTrackFile(): Promise<{
   handle: FileSystemFileHandle;
   fileName: string;
   content: string;
 } | null> {
   if (!window.showOpenFilePicker) {
-    console.info('[track-editor] showOpenFilePicker unavailable');
     return null;
   }
   try {
-    const pickerOptions: OpenFilePickerOptions = {
+    const [handle] = await window.showOpenFilePicker({
       id: 'hps-track-editor',
       types: [
         {
           accept: { 'application/json': ['.track.json', '.json'] },
         },
       ],
-    };
-    if (startInHandle) {
-      pickerOptions.startIn = startInHandle;
-    }
-    console.info('[track-editor] openTrackFile start', {
-      hasStartInHandle: Boolean(startInHandle),
-      startInHandleName: startInHandle?.name ?? null,
-      pickerId: pickerOptions.id,
     });
-    const [handle] = await window.showOpenFilePicker(pickerOptions);
     const file = await handle.getFile();
     const content = await file.text();
-    console.info('[track-editor] openTrackFile picked', {
-      pickedHandleName: handle.name,
-      fileName: file.name,
-    });
     return { handle, fileName: handle.name, content };
-  } catch (error) {
-    console.info('[track-editor] openTrackFile aborted_or_failed', {
-      hasStartInHandle: Boolean(startInHandle),
-      startInHandleName: startInHandle?.name ?? null,
-      error,
-    });
+  } catch {
     return null;
   }
 }
@@ -177,80 +146,4 @@ export async function saveAsNewFile(
   } catch {
     return null;
   }
-}
-
-const IDB_NAME = 'track-editor-storage';
-const IDB_STORE = 'handles';
-const WORKING_DIR_KEY = 'track-editor-working-dir';
-
-function openIDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(IDB_NAME, 1);
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(IDB_STORE)) {
-        request.result.createObjectStore(IDB_STORE);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-export async function saveWorkingDir(handle: FileSystemDirectoryHandle): Promise<void> {
-  try {
-    const db = await openIDB();
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put(handle, WORKING_DIR_KEY);
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  } catch {
-    // Best-effort persistence.
-  }
-}
-
-export async function loadWorkingDir(): Promise<FileSystemDirectoryHandle | null> {
-  try {
-    const db = await openIDB();
-    const tx = db.transaction(IDB_STORE, 'readonly');
-    const getReq = tx.objectStore(IDB_STORE).get(WORKING_DIR_KEY);
-    const handle = await new Promise<FileSystemDirectoryHandle | undefined>((resolve, reject) => {
-      getReq.onsuccess = () => resolve(getReq.result);
-      getReq.onerror = () => reject(getReq.error);
-    });
-    db.close();
-    if (!handle) {
-      return null;
-    }
-    const permission = await handle.queryPermission({ mode: 'read' });
-    return permission === 'denied' ? null : handle;
-  } catch {
-    return null;
-  }
-}
-
-export async function pickAndSaveWorkingDir(): Promise<FileSystemDirectoryHandle | null> {
-  if (!window.showDirectoryPicker) {
-    return null;
-  }
-  try {
-    const handle = await window.showDirectoryPicker({
-      id: 'hps-track-editor-dir',
-      startIn: 'documents',
-    });
-    await saveWorkingDir(handle);
-    return handle;
-  } catch {
-    return null;
-  }
-}
-
-export async function ensureWorkingDir(): Promise<FileSystemDirectoryHandle | null> {
-  const existing = await loadWorkingDir();
-  if (existing) {
-    return existing;
-  }
-  return pickAndSaveWorkingDir();
 }

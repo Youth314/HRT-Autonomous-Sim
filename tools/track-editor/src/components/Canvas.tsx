@@ -39,7 +39,7 @@ interface CanvasProps {
   track: TrackData;
   selectedIds: EntityTargetId[];
   selectionFilter: SelectionFilter;
-  activeTool: 'select' | 'pan' | 'add_cone' | 'add_path_point';
+  activeTool: 'select' | 'add_cone' | 'add_path_point';
   gridSnapEnabled: boolean;
   gridSnapSize: number;
   showConeLabels: boolean;
@@ -74,25 +74,14 @@ function coneColorToFill(color: TrackData['cones'][number]['color']): string {
   }
 }
 
+const SEGMENT_STROKE_WIDTH = 2;
+const SELECTED_SEGMENT_STROKE_WIDTH = 3.5;
+
 function getSegmentStrokeColor(segSrc: SegmentRenderSource): string {
   if (segSrc.errors.length > 0) {
     return '#ff8a8a';
   }
   return '#61dafb';
-}
-
-function getSegmentStrokeWidth(segSrc: SegmentRenderSource): number {
-  if (segSrc.errors.length > 0) {
-    return 2;
-  }
-  return 2;
-}
-
-function getSelectedSegmentStrokeWidth(segSrc: SegmentRenderSource): number {
-  if (segSrc.errors.length > 0) {
-    return 3.5;
-  }
-  return 3.5;
 }
 
 function toPoint3D(pt: { x: number; y: number; z?: number }): { x: number; y: number; z: number } {
@@ -114,7 +103,7 @@ function worldToScreenPathData(segSrc: SegmentRenderSource, width: number, heigh
 
 export function Canvas(props: CanvasProps) {
   const {
-    activeTool: rawActiveTool,
+    activeTool,
     gridSnapEnabled,
     gridSnapSize,
     onBeginMoveBatch,
@@ -135,8 +124,6 @@ export function Canvas(props: CanvasProps) {
     viewport,
     showConeLabels,
   } = props;
-
-  const activeTool = rawActiveTool;
 
   const pathRenderSources = useMemo(() => buildPathRenderSources(track), [track]);
 
@@ -579,7 +566,7 @@ export function Canvas(props: CanvasProps) {
     <section className="canvas-panel panel">
       <div className="canvas-panel__header">
         <h2>平面编辑区</h2>
-        <p>左键拖拽对象；空白处拖拽平移；滚轮缩放；起点带方向箭头。</p>
+        <p>左键拖拽对象 / 空白处框选；中键平移；滚轮缩放；起点带方向箭头。</p>
       </div>
       <svg
         ref={svgRef}
@@ -606,10 +593,8 @@ export function Canvas(props: CanvasProps) {
         {pathRenderSources.map((segSrc) => {
           const isSelected = selectedIds.includes(`path_segment:${segSrc.segmentId}`);
           const baseColor = getSegmentStrokeColor(segSrc);
-          const baseWidth = getSegmentStrokeWidth(segSrc);
-          const selectedWidth = getSelectedSegmentStrokeWidth(segSrc);
           const strokeColor = isSelected ? '#ffffff' : baseColor;
-          const strokeWidth = isSelected ? selectedWidth : baseWidth;
+          const strokeWidth = isSelected ? SELECTED_SEGMENT_STROKE_WIDTH : SEGMENT_STROKE_WIDTH;
           const hasPathData = segSrc.pathData.length > 0;
           const screenPathData = worldToScreenPathData(segSrc, width, height, viewport);
 

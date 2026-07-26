@@ -17,7 +17,8 @@
 - **单一契约源**：`*.track.json` 的 schema 与曲线数学规格以 HPS 工作区的
   `src/hps/hps_core/schemas/` 为唯一权威源，editor 仅持有适配脚本单向同步的
   只读副本（`src/schema/`，不得手改）。
-- **Edge / Firefox 兼容**：不依赖 File System Access API，保存通过浏览器下载完成。
+- **跨浏览器可用**：打开/导出走标准文件选择与浏览器下载，全浏览器可用；
+  Chrome/Edge 下额外提供基于 File System Access API 的原地保存（写回原文件）。
 
 ## 快速开始
 
@@ -87,8 +88,9 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 
 ### 格式与存储
 
-- 输出目录目前只是**导出提示**，浏览器无法直接覆盖本地原文件
-- 保存通过浏览器下载完成
+- 输出目录只是**导出提示**，不是自动写盘位置
+- 保存：Chrome/Edge 支持原地写回打开的文件（File System Access API），
+  其余浏览器及"导出 JSON"走浏览器下载
 - 下拉赛道列表来自项目适配配置，而不是浏览器直接扫描本地目录
 - 不接受缺少 `path` 字段的旧版赛道格式；编辑器仅处理 Phase 2 的 `path` 格式
 - 旧文件中的 `mid_points`（已废弃字段）在加载时被丢弃，导出不再包含；中线唯一载体是 `path`
@@ -98,7 +100,7 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 ### 不包含
 
 - 自动化测试套件（本工具当前无自动化测试）
-- 直接覆盖本地文件的保存能力
+- 免授权的自动写盘（原地保存也需用户通过系统对话框显式授权文件）
 - 旧版赛道文件的加载/转换
 
 ## 后续可扩展项

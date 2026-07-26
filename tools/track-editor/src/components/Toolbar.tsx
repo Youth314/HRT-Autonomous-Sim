@@ -9,7 +9,6 @@ interface ToolbarProps {
   onOpenFile: () => void;
   onSave: () => void;
   onSaveInPlace: () => void;
-  onSetWorkingDir: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onCopySelection: () => void;
@@ -36,7 +35,6 @@ const tools: ActiveTool[] = ['select', 'add_cone', 'add_path_point'];
 
 const toolLabels: Record<ActiveTool, string> = {
   select: '选择 [1]',
-  pan: '平移（中键）',
   add_cone: '点按加 Cone [2]',
   add_path_point: '点按加 Path Point [3]',
 };
@@ -48,7 +46,7 @@ const segmentButtons: Array<{ type: SegmentType; label: string }> = [
 ];
 
 export function Toolbar(props: ToolbarProps) {
-  const { activeTool, canPaste, canRedo, canUndo, gridSnapEnabled, gridSnapSize, onAddCone, onAddPathPoint, onAddPathSegment, onCopySelection, onCreateNew, onDeleteSelected, onGridSnapSizeChange, onOpenFile, onPasteSelection, onRedo, onSave, onSaveInPlace, onSelectTool, onSelectionFilterChange, onSetWorkingDir, onToggleConeLabels, onToggleGridSnap, onUndo, selectionFilter, showConeLabels, statusMessage } = props;
+  const { activeTool, canPaste, canRedo, canUndo, gridSnapEnabled, gridSnapSize, onAddCone, onAddPathPoint, onAddPathSegment, onCopySelection, onCreateNew, onDeleteSelected, onGridSnapSizeChange, onOpenFile, onPasteSelection, onRedo, onSave, onSaveInPlace, onSelectTool, onSelectionFilterChange, onToggleConeLabels, onToggleGridSnap, onUndo, selectionFilter, showConeLabels, statusMessage } = props;
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
@@ -58,7 +56,6 @@ export function Toolbar(props: ToolbarProps) {
           <span className="toolbar__section-title">文件</span>
           <div className="toolbar__group">
             <button onClick={onCreateNew}>新建</button>
-            <button onClick={onSetWorkingDir}>📁 工作目录</button>
             <button onClick={onOpenFile}>打开 JSON</button>
             <button onClick={onSaveInPlace}>保存</button>
             <button onClick={onSave}>导出 JSON</button>

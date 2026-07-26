@@ -6,7 +6,7 @@ import type { Cone, EntityTargetId, PathPoint, PathSegment, Point3D, Pose3D, Sel
 import type { PathOrderMoveTarget } from '../domain/operations';
 import { DEFAULT_GRID_SNAP_STEP, defaultViewport, sanitizeSnapStep, type ViewportState } from '../utils/geometry';
 
-export type ActiveTool = 'select' | 'pan' | 'add_cone' | 'add_path_point';
+export type ActiveTool = 'select' | 'add_cone' | 'add_path_point';
 
 export interface EditorState {
   config: EditorConfig;
@@ -128,13 +128,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'configLoaded': {
       const track = action.track ?? state.track;
       const trackLabel = action.trackOption?.label ?? state.currentSourceLabel;
-      const input = state.trackSelectionInput;
       return withValidation({
         ...state,
         config: action.config,
         track,
         currentSourceLabel: trackLabel,
-        trackSelectionInput: input,
         statusMessage: `配置已加载：${action.config.appTitle}`,
       });
     }
