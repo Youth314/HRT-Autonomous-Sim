@@ -1,0 +1,11 @@
+本会话专门负责 track-editor（tools/track-editor，独立的 React 赛道编辑器）的
+中线编辑功能开发，即"中线流水线计划"的第 3 期。
+
+请先完整阅读 docs/design/track-editor-phase3-brief.md（工作简报），并按其
+第 2 节的清单阅读所列文件——特别是曲线数学规格
+（src/hps/hps_core/schemas/track_path_spec.md）和 editor 现有的
+segments.ts / validators.ts 实现。简报第 1 节的独立性约束和第 4 节的
+已定决策是硬性前提，不得违反。
+
+读完后向我简述你对任务的理解和 editor 现状，然后等我提具体需求，未经
+确认不要开始改代码。
