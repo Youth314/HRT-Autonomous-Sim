@@ -301,7 +301,7 @@
          <property name="frameShape">
           <enum>QFrame::StyledPanel</enum>
          </property>
-         <layout class="QVBoxLayout" name="verticalLayout" stretch="0,0,0">
+         <layout class="QVBoxLayout" name="verticalLayout" stretch="0,0,0,0">
           <item>
            <widget class="QLabel" name="label">
             <property name="text">
@@ -316,6 +316,13 @@
            <widget class="QCheckBox" name="GlobalMapPubCheckBox">
             <property name="text">
              <string>发布全局地图（/core/global_map）</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="FinalWaypointsSubNodeCheckBox">
+            <property name="text">
+             <string>无控制规划仿真</string>
             </property>
            </widget>
           </item>
@@ -345,9 +352,9 @@
          </property>
          <layout class="QVBoxLayout" name="OtherVerticalLayout">
           <item>
-           <widget class="QCheckBox" name="FinalWaypointsSubNodeCheckBox">
+           <widget class="QCheckBox" name="GazeboAutoRunCheckBox">
             <property name="text">
-             <string>FinalWayPointsSubNode</string>
+             <string>Gazebo自动运行</string>
             </property>
            </widget>
           </item>

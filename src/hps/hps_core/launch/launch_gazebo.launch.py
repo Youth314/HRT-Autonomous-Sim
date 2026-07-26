@@ -85,10 +85,12 @@ def launch_gazebo_func(context, *args, **kwargs):
 
     launch_yaml = next((p for p in launch_yaml_candidates if os.path.exists(p)), launch_yaml_candidates[0])
     gazebo_log = False
+    gazebo_auto_run = False
     try:
         with open(launch_yaml, 'r') as f:
             launch_config = yaml.safe_load(f)
             gazebo_log = launch_config.get('gazebo_log', False)
+            gazebo_auto_run = launch_config.get('gazebo_auto_run', False)
     except Exception as e:
         print(f"[WARN] 读取 {launch_yaml} 出错: {e}", flush=True)
 
@@ -135,6 +137,9 @@ def launch_gazebo_func(context, *args, **kwargs):
 
     # 构建 gz_args 列表
     gz_args_list = [temp_world_path, '-v', '4' if gazebo_log else '1']
+    if gazebo_auto_run:
+        # -r：启动后自动开始仿真，无需手动点击 Gazebo 播放按钮
+        gz_args_list.append('-r')
 
     # 找到 ros_gz_sim 的 launch 文件
     ros_gz_launch = os.path.join(

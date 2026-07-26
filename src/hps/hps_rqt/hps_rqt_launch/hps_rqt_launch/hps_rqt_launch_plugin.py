@@ -53,6 +53,7 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
         self._ui.FinalWaypointsSubNodeCheckBox.toggled.connect(self.on_FinalWaypointsSubNodeCheckBox_toggled)
         self._ui.AutoResGoCheckBox.toggled.connect(self.on_AutoResGoCheckBox_toggled)
+        self._ui.GazeboAutoRunCheckBox.toggled.connect(self.on_GazeboAutoRunCheckBox_toggled)
         self._ui.GlobalMapPubCheckBox.toggled.connect(self.on_GlobalMapPubCheckBox_toggled)
         # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
@@ -121,6 +122,10 @@ class HpsRqtLaunchPlugin(Plugin):
         gazebo_log = start_config.get('gazebo_log', False)
         self._ui.GazeboLogCheckBox.setChecked(gazebo_log)
 
+        # ============= 加载 Gazebo 自动运行设置 =============
+        gazebo_auto_run = start_config.get('gazebo_auto_run', False)
+        self._ui.GazeboAutoRunCheckBox.setChecked(gazebo_auto_run)
+
         # ============= 加载 Terminal Log Output 设置 =============
         terminal_log_output = start_config.get('terminal_log_output', False)
         self._ui.TerminalLogOutputCheckBox.setChecked(terminal_log_output)
@@ -183,6 +188,7 @@ class HpsRqtLaunchPlugin(Plugin):
         self.terminal_log_output = self._ui.TerminalLogOutputCheckBox.isChecked()  # 记录当前 Terminal Log Output 的状态，供启动仿真时使用
         self.current_config = {
             'gazebo_log': self._ui.GazeboLogCheckBox.isChecked(),
+            'gazebo_auto_run': self._ui.GazeboAutoRunCheckBox.isChecked(),
             'terminal_log_output': self._ui.TerminalLogOutputCheckBox.isChecked(),
             'foxglove_bridge': self._ui.FoxgloveBridgeCheckBox.isChecked(),
             'final_waypoints_sub_node': self._ui.FinalWaypointsSubNodeCheckBox.isChecked(),
@@ -334,6 +340,7 @@ class HpsRqtLaunchPlugin(Plugin):
 
         # Top-level checkboxes
         instance_settings.set_value('widgets/gazebo_log', ui.GazeboLogCheckBox.isChecked())
+        instance_settings.set_value('widgets/gazebo_auto_run', ui.GazeboAutoRunCheckBox.isChecked())
         instance_settings.set_value('widgets/terminal_log_output', ui.TerminalLogOutputCheckBox.isChecked())
         instance_settings.set_value('widgets/control_snapshot', ui.ControlSnapshotCheckBox.isChecked())
         instance_settings.set_value('widgets/foxglove_bridge', ui.FoxgloveBridgeCheckBox.isChecked())
@@ -382,7 +389,7 @@ class HpsRqtLaunchPlugin(Plugin):
                 launch_config = self.read_yaml(launch_path)
                 if launch_config:
                     # Migrate top-level bools
-                    for key in ['gazebo_log', 'foxglove_bridge', 'final_waypoints_sub_node',
+                    for key in ['gazebo_log', 'gazebo_auto_run', 'foxglove_bridge', 'final_waypoints_sub_node',
                                 'terminal_log_output', 'control_snapshot']:
                         if key in launch_config:
                             instance_settings.set_value(f'widgets/{key}', launch_config[key])
@@ -413,6 +420,8 @@ class HpsRqtLaunchPlugin(Plugin):
         # Top-level checkboxes
         ui.GazeboLogCheckBox.setChecked(
             self._coerce_bool(instance_settings.value('widgets/gazebo_log', start.get('gazebo_log', False))))
+        ui.GazeboAutoRunCheckBox.setChecked(
+            self._coerce_bool(instance_settings.value('widgets/gazebo_auto_run', start.get('gazebo_auto_run', False))))
         ui.TerminalLogOutputCheckBox.setChecked(
             self._coerce_bool(instance_settings.value('widgets/terminal_log_output', start.get('terminal_log_output', False))))
         ui.ControlSnapshotCheckBox.setChecked(
@@ -485,6 +494,10 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_GazeboLogCheckBox_toggled(self, checked):
         """处理 Gazebo Log 复选框切换事件的回调函数"""
         self.current_config['gazebo_log'] = checked
+
+    def on_GazeboAutoRunCheckBox_toggled(self, checked):
+        """处理 Gazebo 自动运行复选框切换事件的回调函数"""
+        self.current_config['gazebo_auto_run'] = checked
 
     def on_TerminalLogOutputCheckBox_toggled(self, checked):
         """处理 Terminal Log Output 复选框切换事件的回调函数"""
