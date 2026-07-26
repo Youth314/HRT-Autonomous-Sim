@@ -13,69 +13,87 @@
 ```text
 HPS_ws/
 ├── src/
-│   ├── hps_bringup/
-│   ├── hps_core/
-│   ├── hps_description/
-│   ├── hps_gazebo/
-│   ├── hps_rqt/
-│   └── hps_msgs/
+│   ├── hps/                    # 仿真系统本体
+│   │   ├── hps_bringup/
+│   │   ├── hps_core/
+│   │   ├── hps_description/
+│   │   ├── hps_gazebo/
+│   │   ├── hps_msgs/
+│   │   ├── hps_rqt/
+│   │   │   ├── hps_rqt_launch/
+│   │   │   └── hps_rqt_control/
+│   │   └── hps_testing/
+│   │
+│   ├── tools/                  # 随工作空间的开发辅助脚本
+│   │   └── track/
+│   │       ├── json_to_yaml.py
+│   │       ├── track_json_viewer.py
+│   │       └── track_generator/
+│   │
+│   └── ...                     # 依赖包（autoware_msgs、ins_msgs、lidar_msgs、
+│                               # can_msgs、jsk_recognition、hpl、pathplanninga 等）
 │
-├── .configs/
-|   ├── xdg_config_home/
+├── .config/
+│   ├── xdg_config_home/
 │   └── launch.yaml
 │
 ├── scripts/
-|   ├── common.sh
-|   ├── hps.sh
+│   ├── common.sh
+│   ├── hps.sh
 │   ├── setup.sh
 │   └── tasks/
 │       ├── build.sh
 │       ├── clean.sh
 │       └── run.sh
-|
-├── README-DEV.md
-|
-├── README-USE.md
-|
-├── requirements.txt
-|
+│
 ├── tools/
-|   └── track/
-|       ├── track_json_viewer.py
-|       └── example.json
-|
+│   └── track-editor/           # 独立的本地 Web 赛道编辑器
+│
+├── dependency.repos            # 依赖包的仓库清单
+│
+├── README.md                   # 使用文档
+├── README-DEV.md               # 开发文档（本文件）
+│
 └── .sim_log/
-    └── debug_snapshot/
+    ├── debug_snapshots/
+    ├── terminal_logs/
+    └── generated_world.sdf
 ```
 
 **根据以上目录结构，项目主要分为以下几个部分：**
 
-* `src/`：包含所有 ROS2 软件包的源代码，每个包负责不同的功能模块。 
+* `src/hps/`：仿真系统本体的所有 ROS2 软件包，每个包负责不同的功能模块。
+
+* `src/`（其余部分）：依赖包（消息定义、算法框架等），通过 `dependency.repos` 管理，开发时视为只读参考。
 
 * `.config/`：存放用户配置文件，仿真启动时会读取这些配置来控制仿真行为。
 
 * `scripts/`：包含构建和运行等脚本，简化开发和使用流程。
 
-* `tools/`：包含一些开发时使用的辅助工具，如赛道 JSON 可视化工具。
+* `src/tools/`：随工作空间的开发辅助脚本，如赛道格式转换与可视化工具。
 
-* `README.md`：项目文档，包含系统架构、开发规范、目录结构等内容。
+* `tools/`：独立于 ROS 构建体系的开发工具，目前包含 Web 赛道编辑器 `track-editor`（详见其目录下的 README）。
 
-* `.sim_log`：存放仿真日志文件，记录仿真过程中的重要事件和调试信息。
+* `README.md`：使用文档，包含依赖安装、构建与运行说明。
+
+* `.sim_log/`：存放仿真日志文件，记录仿真过程中的重要事件和调试信息（调试快照、终端日志、生成的世界文件等）。
 
 **接下来是对其中一些部分的进一步说明：**
 
-* `src/`：
-  * `hps_bringup`：启动包，包含总 launch 文件和启动配置文件，用于启动整个仿真系统。
+* `src/hps/`：
+  * `hps_bringup`：启动包，包含总 launch 文件（`launch_hps.launch.py`）和启动配置文件，用于启动整个仿真系统。
 
-  * `hps_core`：核心 ROS2 包，包含与 Gazebo 无关的核心逻辑，如算法与仿真间的 ROS2 通信接口，车辆状态机等。
+  * `hps_core`：核心 ROS2 包，包含与 Gazebo 无关的核心逻辑，如算法与仿真间的 ROS2 通信接口，车辆状态机等。节点类位于 `src/topics/`、`src/racecar/`，每个可执行文件对应 `app/` 下的一个 `*Main.cpp`；`config/` 中包含各节点配置及 `ros_gz_bridge.yaml` 桥接配置。
   
-  * `hps_description`：Gazebo 的静态资源包，主要包含 model，mesh 等资源文件。
+  * `hps_description`：Gazebo 的静态资源包，包含 model、mesh、xacro、world 等资源文件，以及赛道文件目录 `tracks/`（分 `default/` 与 `user/`）。
 
-  * `hps_gazebo`：Gazebo 插件包，包含所有 Gazebo 插件和世界文件。
-
-  * `hps_rqt`：rqt 插件包，提供可视化界面用于配置、监控和操作仿真状态。
+  * `hps_gazebo`：Gazebo 插件包，包含所有 Gazebo 插件（如 `RacecarCorePlugin`）及车辆动力学控制相关代码。
 
   * `hps_msgs`：自定义 ROS 消息包，用于仿真内部通信。
+
+  * `hps_rqt`：rqt 插件包，提供可视化界面。包含两个子包：`hps_rqt_launch`（启动前配置界面）与 `hps_rqt_control`（运行时控制界面），新增 GUI 的方式参见 `src/hps/hps_rqt/README.md`。
+
+  * `hps_testing`：测试与回放工具包（Python），提供 `command_replay_node` / `command_recorder_node` 等节点，用于录制和回放 `/command` 控制命令 trace（CSV 格式，存放于 `command_traces/`），以及键盘控制、随机传送等调试节点。
 
 * `.config/`：目前仅包含 `launch.yaml`，后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
 
@@ -86,6 +104,12 @@ HPS_ws/
   * `tasks/build.sh`：执行赛道 YAML 生成与 colcon build。
   * `tasks/clean.sh`：清理 build/install/log 等构建产物。
   * `tasks/run.sh`：执行仿真启动命令。
+
+### 🛤️ 赛道文件流程
+
+赛道的**唯一数据源**是 `src/hps/hps_description/tracks/` 下的 `*.track.json` 文件（格式定义见 `hps_core/schemas/track.schema.json`），可以通过 `tools/track-editor` Web 编辑器进行编辑。
+
+每次执行 `hps build` 时，`src/tools/track/json_to_yaml.py` 会将 JSON 重新转换为同目录下的 YAML 文件供 xacro / 模型装配使用。**YAML 是构建产物，不要手动修改**，所有改动都应落在 JSON 上。
 
 
 ## 开发规范
@@ -158,7 +182,7 @@ HPS_ws/
 编辑器可以使用 Clangd，并指定其读取 ROS2 的编译配置文件 `compile_commands.json` 来获得更好的代码提示和错误检查，尤其是头文件查找的问题。
 
 ## 开发计划
-* **算法接口完善**：完成所有算法模块的接口，先做建图的，跑通除感知外所有模块的联合仿真。建图需要两个输入接口：INS 和感知的 BoundingBox。之后需要针对各个模块做独立模块测试的接口。
+* **感知仿真**: 实现感知仿真功能，支持激光雷达、摄像头的仿真数据输出。
 
 * **轮胎可视化**：添加 joint，让 Gazebo 可以可视化轮胎的转向和旋转状态。
 
