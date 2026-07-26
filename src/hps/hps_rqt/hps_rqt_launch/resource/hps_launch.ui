@@ -80,7 +80,7 @@
         <item row="3" column="0">
          <widget class="QCheckBox" name="GazeboLogCheckBox">
           <property name="text">
-           <string>Gazebo 日志</string>
+           <string>Gazebo 详细日志</string>
           </property>
          </widget>
         </item>
@@ -322,7 +322,7 @@
           <item>
            <widget class="QCheckBox" name="FinalWaypointsSubNodeCheckBox">
             <property name="text">
-             <string>无控制规划仿真</string>
+             <string>模拟控制版规划仿真</string>
             </property>
            </widget>
           </item>
@@ -354,14 +354,14 @@
           <item>
            <widget class="QCheckBox" name="GazeboAutoRunCheckBox">
             <property name="text">
-             <string>Gazebo自动运行</string>
+             <string>Gazebo 自动运行</string>
             </property>
            </widget>
           </item>
           <item>
            <widget class="QCheckBox" name="AutoResGoCheckBox">
             <property name="text">
-             <string>自动res_go</string>
+             <string>自动 res_go</string>
             </property>
            </widget>
           </item>
