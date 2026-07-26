@@ -250,16 +250,16 @@ void LidarOutputMapProcessor::ApplyColorModeInPlace(std::vector<VisibleCone>& vi
         case ColorMode::NoColor:
             for (auto& visible : visible_cones)
             {
-                visible.cone_in_map.label = 100;
+                visible.cone_in_map.color = common::ConeColor::Unknown;
             }
             return;
 
         case ColorMode::PartialNoise:
             for (auto& visible : visible_cones)
             {
-                visible.cone_in_map.label = ApplyPartialNoiseColorMode(
+                visible.cone_in_map.color = ApplyPartialNoiseColorMode(
                     visible.cone_in_map.id,
-                    visible.cone_in_map.label,
+                    visible.cone_in_map.color,
                     visible.distance_to_vehicle);
             }
             return;
@@ -313,51 +313,52 @@ double LidarOutputMapProcessor::ResolveDistanceBasedWrongProb(double distance_to
         normalized * (config_.partial_noise.max_wrong_prob - config_.partial_noise.min_wrong_prob);
 }
 
-int LidarOutputMapProcessor::ResolveWrongColorLabel(int correct_label)
+common::ConeColor LidarOutputMapProcessor::ResolveWrongColorLabel(common::ConeColor correct_color)
 {
-    if (correct_label < 0 || correct_label > 2)
+    if (correct_color == common::ConeColor::Unknown)
     {
-        return 100;
+        return common::ConeColor::Unknown;
     }
 
-    constexpr int kColorLabels[] = {0, 1, 2};
-    int alternatives[2] = {100, 100};
+    constexpr common::ConeColor kColorOptions[] = {
+        common::ConeColor::Red, common::ConeColor::Blue, common::ConeColor::Yellow};
+    common::ConeColor alternatives[2] = {common::ConeColor::Unknown, common::ConeColor::Unknown};
     size_t count = 0;
-    for (const int label : kColorLabels)
+    for (const common::ConeColor color : kColorOptions)
     {
-        if (label == correct_label)
+        if (color == correct_color)
         {
             continue;
         }
-        alternatives[count++] = label;
+        alternatives[count++] = color;
     }
 
     if (count == 0)
     {
-        return 100;
+        return common::ConeColor::Unknown;
     }
     return alternatives[uniform01_(rng_) < 0.5 ? 0 : 1];
 }
 
-int LidarOutputMapProcessor::ApplyPartialNoiseColorMode(
-    uint32_t cone_id, int correct_label, double distance_to_vehicle)
+common::ConeColor LidarOutputMapProcessor::ApplyPartialNoiseColorMode(
+    uint32_t cone_id, common::ConeColor correct_color, double distance_to_vehicle)
 {
-    if (correct_label == 100)
+    if (correct_color == common::ConeColor::Unknown)
     {
         active_color_noise_states_.erase(cone_id);
-        return 100;
+        return common::ConeColor::Unknown;
     }
 
     if (color_locked_ids_.find(cone_id) != color_locked_ids_.end())
     {
-        return correct_label;
+        return correct_color;
     }
 
     if (distance_to_vehicle <= config_.partial_noise.lock_correct_distance)
     {
         color_locked_ids_.insert(cone_id);
         active_color_noise_states_.erase(cone_id);
-        return correct_label;
+        return correct_color;
     }
 
     // TTL 生效期间保持当前错误颜色不变；
@@ -366,34 +367,34 @@ int LidarOutputMapProcessor::ApplyPartialNoiseColorMode(
     if (active_noise_it != active_color_noise_states_.end() &&
         current_frame_index_ <= active_noise_it->second.expire_frame_index)
     {
-        return active_noise_it->second.noisy_label;
+        return active_noise_it->second.noisy_color;
     }
 
     active_color_noise_states_.erase(cone_id);
 
     if (uniform01_(rng_) >= ResolveDistanceBasedWrongProb(distance_to_vehicle))
     {
-        return correct_label;
+        return correct_color;
     }
 
     // 错误颜色语义：
-    // 50% 置为 unknown(100)，50% 置为其他颜色之一。
+    // 50% 置为 unknown，50% 置为其他颜色之一。
     if (uniform01_(rng_) < 0.5)
     {
         const uint64_t lifetime_frames = SamplePartialNoiseLifetimeFrames();
-        const int noisy_label = 100;
+        const common::ConeColor noisy_color = common::ConeColor::Unknown;
         active_color_noise_states_[cone_id] = ColorNoiseState{
-            noisy_label,
+            noisy_color,
             current_frame_index_ + lifetime_frames - 1};
-        return noisy_label;
+        return noisy_color;
     }
 
     const uint64_t lifetime_frames = SamplePartialNoiseLifetimeFrames();
-    const int noisy_label = ResolveWrongColorLabel(correct_label);
+    const common::ConeColor noisy_color = ResolveWrongColorLabel(correct_color);
     active_color_noise_states_[cone_id] = ColorNoiseState{
-        noisy_label,
+        noisy_color,
         current_frame_index_ + lifetime_frames - 1};
-    return noisy_label;
+    return noisy_color;
 }
 
 void LidarOutputMapProcessor::ProcessFrame(const tf2::Transform& t_world_map, const tf2::Transform& t_world_vehicle)
@@ -469,7 +470,7 @@ void LidarOutputMapProcessor::ProcessFrame(const tf2::Transform& t_world_map, co
         const auto label_it = last_output_labels_.find(visible.cone_in_map.id);
         const bool has_seen_before = mapped_ids_.find(visible.cone_in_map.id) != mapped_ids_.end();
         const bool label_changed = label_it == last_output_labels_.end() ||
-            label_it->second != visible.cone_in_map.label;
+            label_it->second != visible.cone_in_map.color;
 
         if (has_seen_before && !label_changed)
         {
@@ -477,7 +478,7 @@ void LidarOutputMapProcessor::ProcessFrame(const tf2::Transform& t_world_map, co
         }
 
         mapped_ids_.insert(visible.cone_in_map.id);
-        last_output_labels_[visible.cone_in_map.id] = visible.cone_in_map.label;
+        last_output_labels_[visible.cone_in_map.id] = visible.cone_in_map.color;
 
         common::UpdateOp op;
         op.type = common::UpdateType::Upsert;

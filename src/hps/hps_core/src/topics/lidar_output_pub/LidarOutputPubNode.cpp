@@ -1,5 +1,6 @@
 #include "hps_core/topics/lidar_output_pub/LidarOutputPubNode.h"
 #include "hps_core/common/MapLoader.hpp"
+#include "hps_core/common/MapTypesRos.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 
@@ -405,9 +406,9 @@ void LidarOutputPubNode::RebuildCachedOutput()
         const common::ConeRecord& cone = it->second;
         jsk_recognition_msgs::msg::BoundingBox bbox;
         bbox.header = cached_output_msg_.header;
-        bbox.pose = cone.pose;
-        bbox.dimensions = cone.size;
-        bbox.label = cone.label;
+        bbox.pose = common::ToRosPose(cone.pose);
+        bbox.dimensions = common::ToRosVector3(cone.size);
+        bbox.label = static_cast<uint32_t>(common::LabelOf(cone.color));
         // 按约定：value 填唯一 id（double 表达）。
         bbox.value = static_cast<double>(cone.id);
         cached_output_msg_.global_bounding_box_array.boxes.push_back(bbox);

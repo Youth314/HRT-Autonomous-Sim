@@ -139,7 +139,7 @@ void GlobalMapMarkerNode::RebuildCachedMarkerArray()
         cone_marker.scale.x = cone_world.size.x;
         cone_marker.scale.y = cone_world.size.y;
         cone_marker.scale.z = cone_world.size.z;
-        cone_marker.color = ResolveColor(cone_world.label);
+        cone_marker.color = ResolveColor(cone_world.color);
         cached_marker_array_.markers.push_back(cone_marker);
 
         visualization_msgs::msg::Marker text_marker;
@@ -157,7 +157,7 @@ void GlobalMapMarkerNode::RebuildCachedMarkerArray()
         text_marker.color.g = 1.0F;
         text_marker.color.b = 1.0F;
         text_marker.color.a = 0.95F;
-        text_marker.text = "id=" + std::to_string(cone_world.id) + " cls=" + ResolveLabelText(cone_world.label);
+        text_marker.text = "id=" + std::to_string(cone_world.id) + " cls=" + ResolveLabelText(cone_world.color);
         cached_marker_array_.markers.push_back(text_marker);
     }
 }
@@ -172,26 +172,26 @@ void GlobalMapMarkerNode::PublishCachedMarkerArray()
     marker_pub_->publish(cached_marker_array_);
 }
 
-std_msgs::msg::ColorRGBA GlobalMapMarkerNode::ResolveColor(int label) const
+std_msgs::msg::ColorRGBA GlobalMapMarkerNode::ResolveColor(common::ConeColor color_label) const
 {
     std_msgs::msg::ColorRGBA color;
     color.a = 0.9F;
 
-    if (label == 0)
+    if (color_label == common::ConeColor::Red)
     {
         color.r = 1.0F;
         color.g = 0.1F;
         color.b = 0.1F;
         return color;
     }
-    if (label == 1)
+    if (color_label == common::ConeColor::Blue)
     {
         color.r = 0.1F;
         color.g = 0.2F;
         color.b = 1.0F;
         return color;
     }
-    if (label == 2)
+    if (color_label == common::ConeColor::Yellow)
     {
         color.r = 1.0F;
         color.g = 0.9F;
@@ -205,17 +205,17 @@ std_msgs::msg::ColorRGBA GlobalMapMarkerNode::ResolveColor(int label) const
     return color;
 }
 
-std::string GlobalMapMarkerNode::ResolveLabelText(int label) const
+std::string GlobalMapMarkerNode::ResolveLabelText(common::ConeColor color) const
 {
-    if (label == 0)
+    if (color == common::ConeColor::Red)
     {
         return "red";
     }
-    if (label == 1)
+    if (color == common::ConeColor::Blue)
     {
         return "blue";
     }
-    if (label == 2)
+    if (color == common::ConeColor::Yellow)
     {
         return "yellow";
     }

@@ -28,8 +28,8 @@ private:
     void RebuildCachedMarkerArray();
     void PublishCachedMarkerArray();
 
-    std_msgs::msg::ColorRGBA ResolveColor(int label) const;
-    std::string ResolveLabelText(int label) const;
+    std_msgs::msg::ColorRGBA ResolveColor(common::ConeColor color) const;
+    std::string ResolveLabelText(common::ConeColor color) const;
     int ResolveMarkerBaseId(const common::ConeRecord& cone, size_t fallback_index) const;
 
     rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;

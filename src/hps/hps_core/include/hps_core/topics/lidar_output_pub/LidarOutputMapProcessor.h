@@ -166,11 +166,12 @@ private:
     void ApplyColorModeInPlace(std::vector<VisibleCone>& visible_cones);
     void ApplyPositionNoiseInPlace(std::vector<VisibleCone>& visible_cones);
     // 在 partial_noise 模式下，根据距离与 TTL 状态决定当前颜色输出。
-    int ApplyPartialNoiseColorMode(uint32_t cone_id, int correct_label, double distance_to_vehicle);
+    common::ConeColor ApplyPartialNoiseColorMode(
+        uint32_t cone_id, common::ConeColor correct_color, double distance_to_vehicle);
     // 根据距离计算当前目标应采用的错误颜色概率。
     double ResolveDistanceBasedWrongProb(double distance_to_vehicle) const;
-    // 为当前目标生成一个错误颜色标签。
-    int ResolveWrongColorLabel(int correct_label);
+    // 为当前目标生成一个错误颜色。
+    common::ConeColor ResolveWrongColorLabel(common::ConeColor correct_color);
     // 计算新生成的杂桶应持续多少个发布周期。
     uint64_t SampleClutterLifetimeFrames();
     // 计算新生成的颜色噪声应持续多少个发布周期。
@@ -198,7 +199,7 @@ private:
     // 颜色噪声状态：记录当前错误颜色以及它的过期发布周期。
     struct ColorNoiseState
     {
-        int noisy_label = 100;
+        common::ConeColor noisy_color = common::ConeColor::Unknown;
         uint64_t expire_frame_index = 0;
     };
 
@@ -226,8 +227,8 @@ private:
     // 颜色噪声状态：记录已锁定正确颜色的目标以及当前活跃的颜色噪声。
     std::unordered_set<uint32_t> color_locked_ids_;
     std::unordered_map<uint32_t, ColorNoiseState> active_color_noise_states_;
-    // 上一次输出到 /lidar_output 的标签，用于判断是否需要再次 upsert 更新颜色。
-    std::unordered_map<uint32_t, int> last_output_labels_;
+    // 上一次输出到 /lidar_output 的颜色，用于判断是否需要再次 upsert 更新颜色。
+    std::unordered_map<uint32_t, common::ConeColor> last_output_labels_;
 
     // 位置噪声状态：每个锥桶首次生成的位置噪声偏移，生成后保持不变。
     std::unordered_map<uint32_t, PositionNoiseOffset> position_noise_offsets_;

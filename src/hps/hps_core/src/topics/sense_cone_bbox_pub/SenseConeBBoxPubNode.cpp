@@ -1,5 +1,6 @@
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxPubNode.h"
 #include "hps_core/common/MapLoader.hpp"
+#include "hps_core/common/MapTypesRos.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 
@@ -343,9 +344,9 @@ void SenseConeBBoxPubNode::RebuildCachedOutput(const rclcpp::Time& stamp)
         const sense_cone_bbox_pub::DetectionRecord& record = it->second;
         jsk_recognition_msgs::msg::BoundingBox box;
         box.header = cached_output_msg_.header;
-        box.pose = record.cone.pose;
-        box.dimensions = record.cone.size;
-        box.label = static_cast<uint32_t>(record.cone.label);
+        box.pose = common::ToRosPose(record.cone.pose);
+        box.dimensions = common::ToRosVector3(record.cone.size);
+        box.label = static_cast<uint32_t>(common::LabelOf(record.cone.color));
         box.value = static_cast<float>(record.cone.id);
         cached_output_msg_.boxes.push_back(box);
     }

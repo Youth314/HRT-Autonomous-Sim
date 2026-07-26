@@ -13,7 +13,6 @@
 #include "hps_core/common/MapTypes.hpp"
 
 #include <nlohmann/json.hpp>
-#include <tf2/LinearMath/Quaternion.h>
 #include <yaml-cpp/yaml.h>
 
 namespace hps
@@ -124,8 +123,11 @@ public:
             // 现有 track json 未提供显式 id，这里用 cone 序号生成稳定 id（从 1 开始）。
             cone.id = static_cast<uint32_t>(i + 1);
 
+            // name 是蓝图主键，与 world 中的实体名一致（供碰撞检测等做关联）。
+            cone.name = item.value("name", "");
+
             const std::string color = item.value("color", "");
-            cone.label = ResolveLabelFromColor(color);
+            cone.color = ResolveColorFromString(color);
 
             if (!TryReadDouble(item, "x", cone.pose.position.x) ||
                 !TryReadDouble(item, "y", cone.pose.position.y) ||
@@ -150,12 +152,17 @@ public:
                 return {false, "invalid yaw value at index " + std::to_string(i)};
             }
 
-            tf2::Quaternion q;
-            q.setRPY(roll, pitch, yaw);
-            cone.pose.orientation.x = q.x();
-            cone.pose.orientation.y = q.y();
-            cone.pose.orientation.z = q.z();
-            cone.pose.orientation.w = q.w();
+            // RPY -> 四元数（ZYX 顺序），手动计算以保持本文件零 ROS/tf2 依赖。
+            const double cr = std::cos(roll * 0.5);
+            const double sr = std::sin(roll * 0.5);
+            const double cp = std::cos(pitch * 0.5);
+            const double sp = std::sin(pitch * 0.5);
+            const double cy = std::cos(yaw * 0.5);
+            const double sy = std::sin(yaw * 0.5);
+            cone.pose.orientation.w = cr * cp * cy + sr * sp * sy;
+            cone.pose.orientation.x = sr * cp * cy - cr * sp * sy;
+            cone.pose.orientation.y = cr * sp * cy + sr * cp * sy;
+            cone.pose.orientation.z = cr * cp * sy - sr * sp * cy;
 
             const std::string size = item.value("size", "small");
             ResolveDimensionsFromSize(size, cone.size.x, cone.size.y, cone.size.z);
@@ -178,7 +185,7 @@ public:
     }
 
 private:
-    static int ResolveLabelFromColor(const std::string& color_raw)
+    static ConeColor ResolveColorFromString(const std::string& color_raw)
     {
         std::string color = color_raw;
         for (char& ch : color)
@@ -188,17 +195,17 @@ private:
 
         if (color == "red")
         {
-            return 0;
+            return ConeColor::Red;
         }
         if (color == "blue")
         {
-            return 1;
+            return ConeColor::Blue;
         }
         if (color == "yellow")
         {
-            return 2;
+            return ConeColor::Yellow;
         }
-        return 100;
+        return ConeColor::Unknown;
     }
 
     static void ResolveDimensionsFromSize(const std::string& size_raw, double& x, double& y, double& z)
