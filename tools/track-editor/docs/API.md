@@ -31,15 +31,10 @@ import { trackApi } from '../src/domain/trackApi';
 - `trackApi.validators`
 - `trackApi.operations`
 - `trackApi.transforms`
+- `trackApi.generators`
+- `trackApi.segments`
 
 这能避免外部代码依赖内部文件拆分细节。
-
-`generators` 与 `segments` 模块**暂未**收口进 trackApi，目前需直接从模块导入：
-
-```ts
-import { generateStraightTrack, generateCircleTrack } from '../src/domain/generators';
-import { buildPathRenderSources, SEGMENT_REGISTRY } from '../src/domain/segments';
-```
 
 ---
 
@@ -140,7 +135,7 @@ interface ValidationIssue {
 
 ## 5. Segment 注册表与渲染源
 
-来自：`src/domain/segments.ts`（直接导入；暂未收口进 trackApi）
+来自：`trackApi.segments`（模块：`src/domain/segments.ts`）
 
 ### `SEGMENT_REGISTRY`
 
@@ -522,7 +517,7 @@ interface ClipboardSnapshot {
 
 ## 10. generators 接口
 
-来自：`src/domain/generators.ts`（直接导入；暂未收口进 trackApi）
+来自：`trackApi.generators`（模块：`src/domain/generators.ts`）
 
 ### `generateStraightTrack(params): TrackData`
 
@@ -582,10 +577,8 @@ interface CircleTrackParams {
 
 ```ts
 import { trackApi } from '../src/domain/trackApi';
-import { generateStraightTrack } from '../src/domain/generators';
-import { buildPathRenderSources } from '../src/domain/segments';
 
-let track = generateStraightTrack({
+let track = trackApi.generators.generateStraightTrack({
   trackName: 'demo',
   length: 30,
   laneWidth: 3,
@@ -607,7 +600,7 @@ track = trackApi.operations.patchPathPoint(track, 'point_001', {
 });
 
 // 构建渲染源（供画布使用）
-const renderSources = buildPathRenderSources(track);
+const renderSources = trackApi.segments.buildPathRenderSources(track);
 
 // 校验
 const issues = trackApi.validators.validateTrack(track);

@@ -183,8 +183,8 @@ track.json 的 schema 与曲线数学规格的**唯一权威源在 HPS 工作区
   等弧长采样算法），C++/TS/Python 三端共同遵守的硬契约
 - `testdata/path_golden.json` — 采样黄金测试向量（4 用例，容差 1e-6）
 
-`path-track.schema.json` 是 schema 统一到 hps_core **之前** editor 自行起草的
-Phase 2 草稿，已被同步副本取代，仅作历史参考，不应再引用或维护。
+schema 统一到 hps_core 之前 editor 自行起草的草稿 `path-track.schema.json`
+已被同步副本取代并删除（历史可在 git 中找回）。
 
 **注意**：编辑器不在运行时进行 JSON Schema 验证，运行时校验由 `validators.ts`
 独立完成；schema 文件在 editor 侧只作为契约参考文档。
@@ -229,9 +229,8 @@ tools/track-editor/
 │   ├── schema/
 │   │   ├── track.schema.json          ← 同步副本：权威 schema（源：hps_core/schemas）
 │   │   ├── track_path_spec.md         ← 同步副本：曲线数学规格（跨语言硬契约）
-│   │   ├── testdata/
-│   │   │   └── path_golden.json       ← 同步副本：采样黄金测试向量
-│   │   └── path-track.schema.json     ← 历史草稿（已被同步副本取代）
+│   │   └── testdata/
+│   │       └── path_golden.json       ← 同步副本：采样黄金测试向量
 │   ├── store/
 │   │   ├── editorReducer.ts
 │   │   └── useEditorStore.ts
@@ -254,7 +253,7 @@ tools/track-editor/
 ### Phase 2 新增文件
 
 - `src/domain/segments.ts` — segment 注册表、渲染源构建、几何算法（circumcircle、De Casteljau）
-- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义（现已被 hps_core 同步副本取代，见 §5.2）
+- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义（后被 hps_core 同步副本取代并删除，见 §5.2）
 
 ### Phase 2 重大修改文件
 
@@ -341,9 +340,9 @@ Phase 2 新增路径操作：
 
 ### 7.6 `src/domain/trackApi.ts`
 
-对外统一导出接口收口层，当前包含 `defaults` / `validators` / `operations` /
-`transforms` 四个分组。`segments` 与 `generators` 模块**尚未**收口进 trackApi
-（UI 组件目前直接从模块导入），后续新增领域能力时建议一并补上。
+对外统一导出接口收口层，包含 `defaults` / `validators` / `operations` /
+`transforms` / `generators` / `segments` 六个分组。外部调用与新增领域能力
+应经它访问；UI 组件内部可以直接从模块导入。
 
 ### 7.7 `src/domain/transforms.ts`
 
