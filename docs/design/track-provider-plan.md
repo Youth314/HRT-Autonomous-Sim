@@ -51,9 +51,12 @@ TrackProvider
     使按分量访问的代码（噪声管线、tf2 运算）零改动，仅整体赋值给消息的边界处经
     `MapTypesRos.hpp` 的 `ToRosPose`/`ToRosVector3` 转换；`ConeColor` 枚举值直接取
     对外 label 数值（`LabelOf()` 即 cast）；`MapLoader` 顺带去除 tf2 依赖（RPY→四元数手算）
-- [ ] **第 2 期：LaunchConfig 工具类 + TrackProvider 坐标系 API**
+- [x] **第 2 期：LaunchConfig 工具类 + TrackProvider 坐标系 API** ✅ 2026-07-26
   - `MapLoader` 更名 `TrackProvider`；实现 Frame 化接口与变换缓存（placement 先恒等，接口预留）
   - fail-fast 错误策略落地；包内 `README.md` 写 API 契约（坐标系定义、优先级、错误策略）
+  - 实现记录：四元数/刚体变换运算以零依赖形式放入 MapTypes（QuatMultiply/Compose/Inverse/Apply 等）；
+    各坐标系锥桶/中线在 Load 时一次性缓存（GetCones 返回引用零拷贝）；
+    JSON start_pose 与 mid_points 解析落地；三个既有消费者已切到 `Load()` + `GetCones(Frame::World)`
 - [ ] **第 3 期：消费者迁移**
   - 4 处 start_pose 手写解析收编（GlobalMapMarkerNode、FinalWaypointsSubNode、TFPubNode、RacecarCorePlugin）
   - hps_gazebo → hps_core 依赖落地；ConeContactPlugin 改"启动绑定 + ID 成员判定"；删除两处死 `<type>` 标签

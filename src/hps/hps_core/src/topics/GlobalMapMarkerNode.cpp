@@ -9,7 +9,7 @@
 
 #include <tf2/LinearMath/Quaternion.h>
 
-#include "hps_core/common/MapLoader.hpp"
+#include "hps_core/common/TrackProvider.hpp"
 
 namespace hps
 {
@@ -41,15 +41,15 @@ GlobalMapMarkerNode::GlobalMapMarkerNode()
 
 bool GlobalMapMarkerNode::LoadMapData()
 {
-    common::MapLoader map_loader;
-    const auto [ok, error] = map_loader.LoadFromTrackConfig();
+    common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
     if (!ok)
     {
         RCLCPP_ERROR(this->get_logger(), "Failed to load track map data: %s", error.c_str());
         return false;
     }
 
-    map_data_world_ = map_loader.GetCones();
+    map_data_world_ = track_provider.GetCones(common::Frame::World);
     RCLCPP_INFO(this->get_logger(), "Loaded %zu cones from track json.", map_data_world_.size());
     return true;
 }

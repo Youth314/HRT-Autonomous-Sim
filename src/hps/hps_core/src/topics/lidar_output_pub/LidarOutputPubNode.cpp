@@ -1,5 +1,5 @@
 #include "hps_core/topics/lidar_output_pub/LidarOutputPubNode.h"
-#include "hps_core/common/MapLoader.hpp"
+#include "hps_core/common/TrackProvider.hpp"
 #include "hps_core/common/MapTypesRos.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
@@ -159,8 +159,8 @@ void LidarOutputPubNode::OnRacecarEvent(const std_msgs::msg::String::SharedPtr m
 
 bool LidarOutputPubNode::LoadInitialMapFromJson()
 {
-    common::MapLoader store;
-    const auto [ok, err] = store.LoadFromTrackConfig();
+    common::TrackProvider store;
+    const auto [ok, err] = store.Load();
     if (!ok)
     {
         RCLCPP_ERROR(this->get_logger(), "Load map json failed: %s", err.c_str());
@@ -168,9 +168,9 @@ bool LidarOutputPubNode::LoadInitialMapFromJson()
     }
 
     // 仅将整图传入 Processor；主存储由 Processor 每帧产生的 UpdateOp 驱动。
-    map_processor_.SetMapData(store.GetCones());
+    map_processor_.SetMapData(store.GetCones(common::Frame::World));
 
-    RCLCPP_INFO(this->get_logger(), "Loaded %zu cones into memory from json.", store.GetCones().size());
+    RCLCPP_INFO(this->get_logger(), "Loaded %zu cones into memory from json.", store.GetCones(common::Frame::World).size());
     return true;
 }
 
