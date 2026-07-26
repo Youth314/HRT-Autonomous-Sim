@@ -15,6 +15,9 @@ from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
 
 from hps_rqt_launch.track_viewer import TrackViewer
 
+# 赛道文件后缀：*.track.json 是唯一信源（YAML 中间层已移除，xacro 直接解析 JSON）
+TRACK_FILE_SUFFIX = '.track.json'
+
 class HpsRqtLaunchPlugin(Plugin):
     def __init__(self, context):
         """插件初始化函数"""
@@ -23,7 +26,7 @@ class HpsRqtLaunchPlugin(Plugin):
         
         self.current_config = {}  # 当前 GUI 配置字典
 
-        self.track_config = {}  # 当前选择赛道的配置字典（从对应的 track_name.yaml 文件中读取）
+        self.track_config = {}  # 当前选择赛道的配置字典（从对应的 *.track.json 文件中读取）
 
         # 初始化 rqt 插件
         self.init_plugin()
@@ -92,19 +95,19 @@ class HpsRqtLaunchPlugin(Plugin):
         """将配置（字典）保存到yaml文件"""
         yaml.safe_dump(self.current_config, open(config_file_path, 'w'))
 
-    def track_name_to_relative_yaml(self, track_name):
+    def track_name_to_relative_file(self, track_name):
         value = str(track_name or '').strip()
         if value.startswith('/'):
             parts = value.strip('/').split('/')
             if len(parts) == 2 and parts[0] and parts[1]:
-                return os.path.join(parts[0], f'{parts[1]}.yaml')
+                return os.path.join(parts[0], f'{parts[1]}{TRACK_FILE_SUFFIX}')
         if not value:
             return ''
-        return os.path.join('default', f'{value}.yaml')
+        return os.path.join('default', f'{value}{TRACK_FILE_SUFFIX}')
 
-    def relative_yaml_to_track_name(self, relative_path):
+    def relative_file_to_track_name(self, relative_path):
         normalized = Path(relative_path).as_posix().strip('/')
-        stem = normalized[:-len('.yaml')] if normalized.endswith('.yaml') else normalized
+        stem = normalized[:-len(TRACK_FILE_SUFFIX)] if normalized.endswith(TRACK_FILE_SUFFIX) else normalized
         parts = stem.split('/')
         if len(parts) == 1:
             return f'/default/{parts[0]}'
@@ -137,11 +140,11 @@ class HpsRqtLaunchPlugin(Plugin):
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
         track_name = track.get('name', '')
-        track_yaml_name = self.track_name_to_relative_yaml(track_name)
+        track_file_name = self.track_name_to_relative_file(track_name)
         track_combo = self._ui.TrackSelector
         flag = False
         for i in range(track_combo.count()):
-            if track_combo.itemText(i) == track_yaml_name:
+            if track_combo.itemText(i) == track_file_name:
                 track_combo.setCurrentIndex(i)
                 flag = True
                 break
@@ -182,7 +185,7 @@ class HpsRqtLaunchPlugin(Plugin):
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
         track_config = self.get_selected_track_config()
-        track_name = self.relative_yaml_to_track_name(self._ui.TrackSelector.currentText())
+        track_name = self.relative_file_to_track_name(self._ui.TrackSelector.currentText())
 
         start_pose_from_yaml = track_config.get('start_pose', {})
         self.terminal_log_output = self._ui.TerminalLogOutputCheckBox.isChecked()  # 记录当前 Terminal Log Output 的状态，供启动仿真时使用
@@ -249,9 +252,9 @@ class HpsRqtLaunchPlugin(Plugin):
         self.context.add_widget(self._widget)
 
     def get_selected_track_config(self):
-        """读取当前下拉框选中的赛道 yaml 配置。"""
-        track_yaml_name = self._ui.TrackSelector.currentText()
-        return self.read_yaml(os.path.join(self.hps_description_tracks_dir, track_yaml_name))
+        """读取当前下拉框选中的赛道配置（track.json；yaml.safe_load 可直接解析 JSON）。"""
+        track_file_name = self._ui.TrackSelector.currentText()
+        return self.read_yaml(os.path.join(self.hps_description_tracks_dir, track_file_name))
 
     def update_track_thumbnail(self):
         """刷新赛道缩略图。"""
@@ -326,7 +329,7 @@ class HpsRqtLaunchPlugin(Plugin):
     
     def load_qcombo(self):
         """加载所有下拉列表"""
-        self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
+        self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, TRACK_FILE_SUFFIX)
         # ROS2 话题发布模式下拉列表
         pub_mode_options = ["Trigger", "Timer"]
         self._ui.SenseConeBBoxPubModeComboBox.addItems(["Timer"])
@@ -485,8 +488,11 @@ class HpsRqtLaunchPlugin(Plugin):
 
         # Track selector
         start_track = start.get('track', {}).get('name', '')
-        ui.TrackSelector.setCurrentText(
-            str(instance_settings.value('widgets/track/name', start_track)))
+        saved_track = str(instance_settings.value('widgets/track/name', start_track))
+        if saved_track.endswith('.yaml'):
+            # 兼容旧版 rqt 缓存（YAML 中间层时代的条目）
+            saved_track = saved_track[:-len('.yaml')] + TRACK_FILE_SUFFIX
+        ui.TrackSelector.setCurrentText(saved_track)
 
     # ======================== GUI 回调 =========================
     # 回调函数命名规范：on_<组件名>_<事件名>
@@ -533,7 +539,7 @@ class HpsRqtLaunchPlugin(Plugin):
         print(f"[INFO] 选择赛道: {self._ui.TrackSelector.currentText()}", flush=True)
         # 设置赛道名（由选中的相对路径映射为 /{scope}/{trackId}）
         track_config = self.get_selected_track_config()
-        self.current_config['track']['name'] = self.relative_yaml_to_track_name(self._ui.TrackSelector.currentText())
+        self.current_config['track']['name'] = self.relative_file_to_track_name(self._ui.TrackSelector.currentText())
 
         # 设置赛道配置中的赛车初始位姿（从对应的 track_config.yaml 文件中读取）
         self.current_config['track']['start_pose']['x'] = track_config['start_pose']['x']
@@ -549,7 +555,7 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_TrackSelectorRefreshButton_clicked(self):
         """处理刷新赛道文件列表按钮点击事件的回调函数"""
         # 刷新赛道列表
-        self.load_files_to_qcombo("Tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, ".yaml")
+        self.load_files_to_qcombo("Tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, TRACK_FILE_SUFFIX)
         # 刷新赛道缩略图
         self.update_track_thumbnail()
     

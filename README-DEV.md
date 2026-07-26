@@ -26,7 +26,7 @@ HPS_ws/
 │   │
 │   ├── tools/                  # 随工作空间的开发辅助脚本
 │   │   └── track/
-│   │       ├── json_to_yaml.py
+│   │       ├── validate_tracks.py
 │   │       ├── track_json_viewer.py
 │   │       └── track_generator/
 │   │
@@ -111,7 +111,7 @@ HPS_ws/
 
 赛道的**唯一数据源**是 `src/hps/hps_description/tracks/` 下的 `*.track.json` 文件（格式定义见 `hps_core/schemas/track.schema.json`），可以通过 `tools/track-editor` Web 编辑器进行编辑。
 
-每次执行 `hps build` 时，`src/tools/track/json_to_yaml.py` 会将 JSON 重新转换为同目录下的 YAML 文件供 xacro / 模型装配使用。**YAML 是构建产物，不要手动修改**，所有改动都应落在 JSON 上。
+运行时各环节直接消费该 JSON：world 生成由 xacro 直接加载（JSON 是 YAML 的合法子集），C++ 侧统一经 `TrackProvider`（见 `hps_core/include/hps_core/common/README.md`）。`hps build` 会先运行 `src/tools/track/validate_tracks.py` 做 schema 与语义校验，任一错误即终止构建。
 
 ## 📚 深入文档
 

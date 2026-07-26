@@ -70,6 +70,13 @@ TrackProvider
   - 实现记录：`src/tools/track/validate_tracks.py`（jsonschema 未安装时退化为内置结构检查并提示，
     语义校验始终执行；现有 14 条赛道全部通过）；TrackProvider 增加 name 非空/唯一 fail-fast
     与 YAML 过期 stderr 告警（已实测触发与消退）
+- [x] **追加：移除赛道 YAML 中间层（原赛道体系路线 P2）** ✅ 2026-07-26
+  - 实验确认 xacro（PyYAML）可直接加载 `*.track.json`（JSON 是 YAML 合法子集），
+    全部 14 条赛道生成的 world 与走 YAML 逐字节一致
+  - 切换：launch_gazebo 直接解析 JSON；rqt TrackSelector 改列 `.track.json`
+    （含旧 rqt 缓存 `.yaml` 条目的兼容转换）；删除 `json_to_yaml.py`、YAML 产物
+    与 tracks/.gitignore 的 `*.yaml` 规则；第 4 期的 `WarnIfYamlStale` 随之删除
+    （兜底的问题已从根上消失）；世界与 TrackProvider 从此消费同一文件
 - [ ] **后续（另行讨论后启动）**
   - placement 摆放变换（world 侧用 SDF `<frame name="track_origin">` + `pose relative_to` 实现，与 TrackProvider 共读 launch.yaml）
   - mask 噪声层；TrackProvider 单元测试（gtest，坐标变换/优先级裁决用例）

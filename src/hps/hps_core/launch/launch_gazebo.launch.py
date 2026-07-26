@@ -58,7 +58,8 @@ def _resolve_track_config(description_share: str) -> str:
 
     track_name = _load_track_name_from_workspace(default_track_name='example')
     track_scope, track_id = _parse_track_locator(track_name)
-    track_config = os.path.join(description_share, 'tracks', track_scope, f'{track_id}.yaml')
+    # xacro.load_yaml 底层是 PyYAML，JSON 是 YAML 的合法子集，可直接加载 track.json（唯一信源）
+    track_config = os.path.join(description_share, 'tracks', track_scope, f'{track_id}.track.json')
 
     if not os.path.exists(track_config):
         print(f'[ERROR] 赛道参数文件不存在: {track_config}', flush=True)
