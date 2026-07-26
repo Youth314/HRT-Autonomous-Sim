@@ -121,6 +121,9 @@ const SEGMENT_REGISTRY: Record<SegmentType, SegmentDefinition> = {
 - **arc**：外接圆求解（circumcircle），采样 32 个点。三点共线时回落为直线并产生 `arc-collinear` warning
 - **bezier**：De Casteljau 算法采样 32 个点
 
+> 注：32 是**预览渲染**的采样密度；曲线契约的权威打平密度为 N=64
+>（见 `src/schema/track_path_spec.md` §3），预览属于规格允许的非权威偏差。
+
 ### 4.2 渲染源模式（Render Source）
 
 每个 segment 通过 `buildSegmentRenderSource(track, segmentId)` 解析为 `SegmentRenderSource`：
@@ -168,19 +171,23 @@ interface SegmentRenderSource {
 - **禁止** `path.closed` 字段存在
 - `coerceTrackData()` 遇到缺少 `path` 的旧格式数据会抛出异常
 
-### 5.2 JSON Schema（`src/schema/path-track.schema.json`）
+### 5.2 Schema 与契约文件（`src/schema/`，同步副本）
 
-独立的 JSON Schema 定义文件（draft 2020-12），用于描述 Phase 2 路径赛道的数据形状。包含：
+track.json 的 schema 与曲线数学规格的**唯一权威源在 HPS 工作区的 `src/hps/hps_core/schemas/`**
+（运行时 TrackProvider 是最终消费者）。editor 侧 `src/schema/` 下的以下文件由
+`npm run generate:project-config` 从权威源**单向拷贝**而来，**不得手改**：
 
-- point2d / pose3d / cone 子定义
-- segmentType 枚举（`line` / `arc` / `bezier`）
-- lineSegment / arcSegment / bezierSegment 定义（含 `point_ids` 的 minItems/maxItems 约束）
-- segment 联合类型（oneOf）
-- path 对象定义：points（minProperties: 1）、segments（minProperties: 1）、order（minItems: 1, uniqueItems: true）
+- `track.schema.json` — 权威 track schema（draft 2020-12）：`path` 为必填、
+  `mid_points` 标记 deprecated（仅作遗留降级数据源）、含可选 `end_point`
+- `track_path_spec.md` — 曲线数学规格（line/arc/bezier 定义、闭环结构性推导、
+  等弧长采样算法），C++/TS/Python 三端共同遵守的硬契约
+- `testdata/path_golden.json` — 采样黄金测试向量（4 用例，容差 1e-6）
 
-**注意**：此 schema 文件是设计参考文档，编辑器不在运行时进行完整 JSON Schema 验证。运行时校验由 `validators.ts` 独立完成。
+`path-track.schema.json` 是 schema 统一到 hps_core **之前** editor 自行起草的
+Phase 2 草稿，已被同步副本取代，仅作历史参考，不应再引用或维护。
 
-`src/schema/track.schema.json` 保留为旧版 schema 历史参考（不含 `path` 字段）。
+**注意**：编辑器不在运行时进行 JSON Schema 验证，运行时校验由 `validators.ts`
+独立完成；schema 文件在 editor 侧只作为契约参考文档。
 
 ### 5.3 无 JSONC 运行时支持
 
@@ -220,8 +227,11 @@ tools/track-editor/
 │   │   ├── transforms.ts
 │   │   └── validators.ts
 │   ├── schema/
-│   │   ├── track.schema.json          ← 旧版（无 path）
-│   │   └── path-track.schema.json     ← Phase 2 路径赛道 schema
+│   │   ├── track.schema.json          ← 同步副本：权威 schema（源：hps_core/schemas）
+│   │   ├── track_path_spec.md         ← 同步副本：曲线数学规格（跨语言硬契约）
+│   │   ├── testdata/
+│   │   │   └── path_golden.json       ← 同步副本：采样黄金测试向量
+│   │   └── path-track.schema.json     ← 历史草稿（已被同步副本取代）
 │   ├── store/
 │   │   ├── editorReducer.ts
 │   │   └── useEditorStore.ts
@@ -244,7 +254,7 @@ tools/track-editor/
 ### Phase 2 新增文件
 
 - `src/domain/segments.ts` — segment 注册表、渲染源构建、几何算法（circumcircle、De Casteljau）
-- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义
+- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义（现已被 hps_core 同步副本取代，见 §5.2）
 
 ### Phase 2 重大修改文件
 
@@ -299,7 +309,9 @@ tools/track-editor/
 1. 在 `SEGMENT_REGISTRY` 中添加条目
 2. 实现 `buildGeometry` 函数（返回 `{ sampledPoints, pathData, warnings }`）
 3. 在 `src/types/track.ts` 中添加对应的 `SegmentType` 值和类型定义
-4. 在 `src/schema/path-track.schema.json` 中添加对应 schema 定义
+4. 在权威源 `src/hps/hps_core/schemas/`（schema + `track_path_spec.md` + 黄金向量）中
+   定义新类型——这是跨语言契约变更，需 C++/TS/Python 三端同步实现，
+   再经适配脚本同步到 editor 副本；**不得**直接改 `src/schema/` 下的副本
 5. 在 `src/domain/validators.ts` 的 `segmentTypes` 数组中添加新类型
 
 ### 7.4 `src/domain/operations.ts`
@@ -329,7 +341,9 @@ Phase 2 新增路径操作：
 
 ### 7.6 `src/domain/trackApi.ts`
 
-对外统一导出接口收口层。导出内容包含 segments 模块的函数（`buildSegmentRenderSource`、`buildPathRenderSources`、`SEGMENT_REGISTRY` 等）。
+对外统一导出接口收口层，当前包含 `defaults` / `validators` / `operations` /
+`transforms` 四个分组。`segments` 与 `generators` 模块**尚未**收口进 trackApi
+（UI 组件目前直接从模块导入），后续新增领域能力时建议一并补上。
 
 ### 7.7 `src/domain/transforms.ts`
 
@@ -348,6 +362,8 @@ Phase 2 新增 `validatePath()` 函数，全面校验 path 子结构。关键规
 - 禁止 `closed` 字段
 
 `coerceTrackData()` 更新：遇到旧格式（无 `path` 字段）直接 `throw Error`，拒绝加载。
+另外它只保留已知字段——旧文件中的 `mid_points`（已废弃的离散中线字段）在加载时
+被丢弃，导出不再包含；中线数据的唯一载体是 `path`。
 
 ### 7.9 `src/store/editorReducer.ts`
 
@@ -397,7 +413,13 @@ Phase 2 新增：
 
 ### 7.14 `scripts/generate-project-config.mjs`
 
-不变更。适配脚本仍扫描 `*.track.json` 文件并生成 manifest。
+editor 与 HPS 工作区的**唯一关联点**（独立性约束：`src/` 内禁止出现指向工作区
+的相对路径，一切跨项目获取都经本脚本）。当前职责：
+
+1. 从 `src/hps/hps_core/schemas/` 单向同步 schema / 曲线规格 / 黄金测试向量
+   到 `src/schema/`（副本不得手改）
+2. 扫描赛道目录并复制 `*.track.json` 到 `public/project-data/tracks/`
+3. 生成 `public/project-config.json`
 
 ## 8. 配置机制
 

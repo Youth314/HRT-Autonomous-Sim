@@ -14,6 +14,9 @@
 - **尽量少依赖**：仅 React / ReactDOM 作为运行时依赖。
 - **增量式扩展**：基础版先打通"打开 -> 编辑 -> 导出"流程，后续功能只做增量修改。
 - **配置驱动**：工具本身不硬编码项目路径，通过项目适配配置绑定工作区。
+- **单一契约源**：`*.track.json` 的 schema 与曲线数学规格以 HPS 工作区的
+  `src/hps/hps_core/schemas/` 为唯一权威源，editor 仅持有适配脚本单向同步的
+  只读副本（`src/schema/`，不得手改）。
 - **Edge / Firefox 兼容**：不依赖 File System Access API，保存通过浏览器下载完成。
 
 ## 快速开始
@@ -49,9 +52,11 @@ npm run generate:project-config
 
 该脚本会：
 
-1. 扫描指定目录下的 `*.track.json` 文件（默认 `src/hps/hps_description/tracks/default/`）
-2. 复制赛道文件到 `public/project-data/tracks/`
-3. 生成 `public/project-config.json`
+1. 从 `src/hps/hps_core/schemas/` 单向同步 schema / 曲线规格 / 黄金测试向量
+   到 `src/schema/`（同步副本，**不得手改**）
+2. 扫描指定目录下的 `*.track.json` 文件（默认 `src/hps/hps_description/tracks/default/`）
+3. 复制赛道文件到 `public/project-data/tracks/`
+4. 生成 `public/project-config.json`
 
 如果项目目录不同，可以传入参数：
 
@@ -86,6 +91,7 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 - 保存通过浏览器下载完成
 - 下拉赛道列表来自项目适配配置，而不是浏览器直接扫描本地目录
 - 不接受缺少 `path` 字段的旧版赛道格式；编辑器仅处理 Phase 2 的 `path` 格式
+- 旧文件中的 `mid_points`（已废弃字段）在加载时被丢弃，导出不再包含；中线唯一载体是 `path`
 - 不提供 JSONC（带注释 JSON）解析支持；所有文件须为标准 JSON
 - 无运行时 JSON Schema 验证；校验由自定义轻量校验器完成
 

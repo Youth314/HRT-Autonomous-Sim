@@ -31,10 +31,15 @@ import { trackApi } from '../src/domain/trackApi';
 - `trackApi.validators`
 - `trackApi.operations`
 - `trackApi.transforms`
-- `trackApi.generators`
-- `trackApi.segments`
 
 这能避免外部代码依赖内部文件拆分细节。
+
+`generators` 与 `segments` 模块**暂未**收口进 trackApi，目前需直接从模块导入：
+
+```ts
+import { generateStraightTrack, generateCircleTrack } from '../src/domain/generators';
+import { buildPathRenderSources, SEGMENT_REGISTRY } from '../src/domain/segments';
+```
 
 ---
 
@@ -51,27 +56,6 @@ interface TrackData {
   cones: Cone[];
   end_point?: Point3D;
   path: TrackPath;
-}
-```
-
-返回的 track 包含默认 path（一个 line segment）。
-
-### `generateCircleTrack(params): TrackData`
-
-生成一条圆形赛道。
-
-```ts
-interface CircleTrackParams {
-  trackName: string;
-  radius: number;
-  laneWidth: number;
-  coneSpacing: number;
-  centerX?: number;
-  centerY?: number;
-  startAngleRad?: number;
-  leftColor?: ConeColor;
-  rightColor?: ConeColor;
-  coneSize?: ConeSize;
 }
 ```
 
@@ -156,7 +140,7 @@ interface ValidationIssue {
 
 ## 5. Segment 注册表与渲染源
 
-来自：`trackApi.segments`（模块：`src/domain/segments.ts`）
+来自：`src/domain/segments.ts`（直接导入；暂未收口进 trackApi）
 
 ### `SEGMENT_REGISTRY`
 
@@ -538,7 +522,7 @@ interface ClipboardSnapshot {
 
 ## 10. generators 接口
 
-来自：`trackApi.generators`
+来自：`src/domain/generators.ts`（直接导入；暂未收口进 trackApi）
 
 ### `generateStraightTrack(params): TrackData`
 
@@ -556,10 +540,12 @@ interface StraightTrackParams {
   leftColor?: ConeColor;
   rightColor?: ConeColor;
   coneSize?: ConeSize;
+  includePathPoints?: boolean;   // 默认 true：沿中线追加 path points
 }
 ```
 
-返回的 track 包含默认 path（一个 line segment）。
+返回的 track 包含默认 path（一个 line segment）；`includePathPoints` 为 true 时
+沿中线追加 path points（仅点，不建 segment）。
 
 ### `generateCircleTrack(params): TrackData`
 
@@ -577,6 +563,7 @@ interface CircleTrackParams {
   leftColor?: ConeColor;
   rightColor?: ConeColor;
   coneSize?: ConeSize;
+  includePathPoints?: boolean;   // 默认 true：沿中线追加 path points
 }
 ```
 
@@ -595,8 +582,10 @@ interface CircleTrackParams {
 
 ```ts
 import { trackApi } from '../src/domain/trackApi';
+import { generateStraightTrack } from '../src/domain/generators';
+import { buildPathRenderSources } from '../src/domain/segments';
 
-let track = trackApi.generators.generateStraightTrack({
+let track = generateStraightTrack({
   trackName: 'demo',
   length: 30,
   laneWidth: 3,
@@ -618,7 +607,7 @@ track = trackApi.operations.patchPathPoint(track, 'point_001', {
 });
 
 // 构建渲染源（供画布使用）
-const renderSources = trackApi.segments.buildPathRenderSources(track);
+const renderSources = buildPathRenderSources(track);
 
 // 校验
 const issues = trackApi.validators.validateTrack(track);
