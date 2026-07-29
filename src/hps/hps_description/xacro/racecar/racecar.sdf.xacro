@@ -180,7 +180,8 @@
         <update_rate>${cfg['lidar']['update_rate']}</update_rate>
         <ray>
           <!-- 测距高斯噪声（racecar.yaml lidar.noise 驱动；stddev=0 即关闭） -->
-          <noise type="gaussian">
+          <noise>
+            <type>gaussian</type>
             <mean>${cfg['lidar']['noise']['mean']}</mean>
             <stddev>${cfg['lidar']['noise']['stddev']}</stddev>
           </noise>
