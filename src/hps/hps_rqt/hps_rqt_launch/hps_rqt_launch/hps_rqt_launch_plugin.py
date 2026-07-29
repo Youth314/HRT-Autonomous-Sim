@@ -53,6 +53,7 @@ class TopicSpec:
 WIDGET_SPECS = [
     WidgetSpec('gazebo_log', 'GazeboLogCheckBox', 'bool', False),
     WidgetSpec('gazebo_auto_run', 'GazeboAutoRunCheckBox', 'bool', False),
+    WidgetSpec('gazebo_headless', 'GazeboHeadlessModeCheckBox', 'bool', False),
     WidgetSpec('terminal_log_output', 'TerminalLogOutputCheckBox', 'bool', False),
     WidgetSpec('control_snapshot', 'ControlSnapshotCheckBox', 'bool', False),
     WidgetSpec('foxglove_bridge', 'FoxgloveBridgeCheckBox', 'bool', False),
@@ -500,7 +501,7 @@ class HpsRqtLaunchPlugin(Plugin):
                 log_file_path = os.path.join(log_dir, log_file_name)
 
                 command += f"|& tee {shlex.quote(log_file_path)}"
-            subprocess.Popen(command, shell=True, executable='/bin/bash', stdin=None, stdout=None, stderr=None, start_new_session=True)
+            subprocess.Popen(command, shell=True, executable='/bin/bash', stdin=None, stdout=None, stderr=None)
         except Exception as e:
             print(f'[ERROR] 仿真系统启动失败: {e}', flush=True)
 

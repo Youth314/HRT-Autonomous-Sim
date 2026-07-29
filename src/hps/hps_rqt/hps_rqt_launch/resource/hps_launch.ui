@@ -70,7 +70,7 @@
        <property name="frameShadow">
         <enum>QFrame::Raised</enum>
        </property>
-       <layout class="QGridLayout" name="gridLayout_4" rowstretch="0,1,1">
+       <layout class="QGridLayout" name="gridLayout_4" rowstretch="0,1">
         <item row="1" column="0">
          <layout class="QGridLayout" name="gridLayout_3">
           <item row="3" column="1">
@@ -244,14 +244,14 @@
         <enum>QFrame::Plain</enum>
        </property>
        <property name="currentIndex">
-        <number>2</number>
+        <number>0</number>
        </property>
        <widget class="QWidget" name="LaunchConfigPage">
         <property name="geometry">
          <rect>
           <x>0</x>
           <y>0</y>
-          <width>298</width>
+          <width>205</width>
           <height>417</height>
          </rect>
         </property>
@@ -265,6 +265,13 @@
             <widget class="QCheckBox" name="GazeboAutoRunCheckBox">
              <property name="text">
               <string>Gazebo 自动运行</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QCheckBox" name="GazeboHeadlessModeCheckBox">
+             <property name="text">
+              <string>Gazebo 无头模式</string>
              </property>
             </widget>
            </item>
@@ -304,8 +311,8 @@
          <rect>
           <x>0</x>
           <y>0</y>
-          <width>298</width>
-          <height>417</height>
+          <width>250</width>
+          <height>403</height>
          </rect>
         </property>
         <attribute name="label">
@@ -353,6 +360,14 @@
         </layout>
        </widget>
        <widget class="QWidget" name="page_3">
+        <property name="geometry">
+         <rect>
+          <x>0</x>
+          <y>0</y>
+          <width>286</width>
+          <height>403</height>
+         </rect>
+        </property>
         <attribute name="label">
          <string>仿真设置</string>
         </attribute>
