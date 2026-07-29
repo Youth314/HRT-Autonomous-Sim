@@ -92,6 +92,21 @@ bool RacecarCorePlugin::GetDebugSnapshotEnabledFromLaunch() const
     return launch.ValueOr<bool>({"control_snapshot"}, false);
 }
 
+double RacecarCorePlugin::GetCommandDelayFromLaunch() const
+{
+    // 经 LaunchConfig 读取 launch.yaml 的 command_delay（秒），缺省/读取失败均为 0（无延迟）。
+    hps::common::LaunchConfig launch;
+    const auto [ok, error] = launch.Load();
+    if(!ok)
+    {
+        ignwarn << "Failed to load launch.yaml (" << error
+                << "), command delay disabled (0.0)." << std::endl;
+        return 0.0;
+    }
+
+    return launch.ValueOr<double>({"command_delay"}, 0.0);
+}
+
 void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
                                  const std::shared_ptr<const sdf::Element> &sdf,
                                  gz::sim::EntityComponentManager &ecm,
@@ -259,12 +274,17 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     
     this->controllerMode_ = this->sdf_->Get<std::string>("controller_mode", "classic").first;
 
+    // 执行器命令延迟（秒）仅来自 launch.yaml 的 command_delay，装配时下发给 classic 控制器。
+    const double commandDelay = this->GetCommandDelayFromLaunch();
+    ignmsg << "Command delay from launch.yaml command_delay: " << commandDelay << " s" << std::endl;
+
     // classic 模式保留现有 Executor -> Tire -> Dynamics 链路。
     if(this->controllerMode_ == "classic")
     {
         auto classicController = std::make_unique<RacecarController>();
 
         classicController->Init(params, this->initialDynamics);
+        classicController->SetCommandDelay(commandDelay);
 
         const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
         classicController->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
@@ -312,6 +332,7 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
         this->controllerMode_ = "classic";
         auto classicController = std::make_unique<RacecarController>();
         classicController->Init(params, this->initialDynamics);
+        classicController->SetCommandDelay(commandDelay);
 
         const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
         classicController->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));

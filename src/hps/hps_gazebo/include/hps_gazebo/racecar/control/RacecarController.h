@@ -14,6 +14,7 @@
 // 3. 每帧调用 Update，传入时间步长和写回位姿的回调函数，计算状态更新并通过回调写回位姿
 // 4. 在控制指令回调时调用 SetControlCmd 设置最新的控制指令
 // 5. 可以随时调用 Reset 重置位姿
+// 6. 可选：通过 SetCommandDelay 设置执行器命令延迟（秒），默认 0 表示无延迟
 class RacecarController : public IRacecarController
 {
 public:
@@ -29,6 +30,8 @@ public:
     void SetTireModel(std::unique_ptr<TireModel> model) override;
     // 设置动力学模型
     void SetDynamicsModel(std::unique_ptr<DynamicsModel> model) override;
+    // 设置执行器命令延迟（秒），转发给执行器模型；更换执行器模型时会自动同步
+    void SetCommandDelay(double delay);
     // 注入位姿写回回调（一次注册，多次复用）
     void SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc) override;
     // 为动力学模型注入仿真后端回调（用于物理引擎模式）
@@ -61,5 +64,6 @@ private:
     std::unique_ptr<TireModel> tireModel; // 轮胎模型
     std::unique_ptr<DynamicsModel> dynamicsModel; // 动力学模型
     SetPoseFunc setPoseWritebackFunc; // 位姿写回回调（由仿真层注入）
+    double commandDelay = 0.0; // 执行器命令延迟（秒）
 
 };

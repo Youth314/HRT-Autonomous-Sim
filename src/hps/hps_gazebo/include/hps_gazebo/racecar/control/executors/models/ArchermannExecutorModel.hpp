@@ -10,7 +10,7 @@ class ArchermannExecutorModel : public ExecutorModel
 public:
     virtual ~ArchermannExecutorModel() = default;
 
-    void Step(double dt) override
+    void OnStep(double dt) override
     {
         if(dt <= 0.0)
             return;

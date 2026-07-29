@@ -10,7 +10,7 @@ class BicycleExecutorModel : public ExecutorModel
 public:
     virtual ~BicycleExecutorModel() = default;
 
-    void Step(double dt) override
+    void OnStep(double dt) override
     {
         if(dt <= 0.0)
             return;

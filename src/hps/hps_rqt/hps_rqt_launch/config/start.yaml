@@ -3,6 +3,8 @@ foxglove_bridge: false
 final_waypoints_sub_node: false
 terminal_log_output: false
 control_snapshot: false
+# 执行器命令延迟（秒），UI 中以毫秒显示
+command_delay: 0.0
 track:
   name: /default/figure8
 ros_topics:

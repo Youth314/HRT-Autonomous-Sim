@@ -24,15 +24,8 @@
        <property name="frameShadow">
         <enum>QFrame::Raised</enum>
        </property>
-       <layout class="QGridLayout" name="gridLayout_2">
-        <item row="2" column="0">
-         <widget class="QLabel" name="TrackViewLabel">
-          <property name="text">
-           <string>预览</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="0">
+       <layout class="QVBoxLayout" name="verticalLayout_5">
+        <item>
          <widget class="QLabel" name="TrackSelectorLabel">
           <property name="text">
            <string>### 赛道</string>
@@ -42,21 +35,66 @@
           </property>
          </widget>
         </item>
-        <item row="1" column="2">
-         <widget class="QPushButton" name="TrackSelectorRefreshButton">
+        <item>
+         <layout class="QHBoxLayout" name="horizontalLayout_3" stretch="1,0">
+          <item>
+           <widget class="QComboBox" name="TrackSelector"/>
+          </item>
+          <item>
+           <widget class="QPushButton" name="TrackSelectorRefreshButton">
+            <property name="text">
+             <string>刷新</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="TrackViewLabel">
           <property name="text">
-           <string>刷新</string>
+           <string>预览</string>
           </property>
          </widget>
         </item>
-        <item row="1" column="0">
-         <widget class="QComboBox" name="TrackSelector"/>
-        </item>
-        <item row="3" column="0">
+        <item>
          <widget class="QGraphicsView" name="TrackGraphicsView"/>
         </item>
        </layout>
       </widget>
+     </item>
+     <item>
+      <layout class="QVBoxLayout" name="verticalLayout_4" stretch="0,0,0">
+       <item>
+        <widget class="QLabel" name="ControllerDelayLabel">
+         <property name="text">
+          <string>控制器延迟（单位：ms）</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QSpinBox" name="ControllerDelaySpinBox">
+         <property name="maximum">
+          <number>2000</number>
+         </property>
+         <property name="singleStep">
+          <number>100</number>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="verticalSpacer_4">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>20</width>
+           <height>40</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
      </item>
      <item>
       <widget class="QFrame" name="LogFrame">
@@ -67,7 +105,7 @@
         <enum>QFrame::Raised</enum>
        </property>
        <layout class="QGridLayout" name="gridLayout_5">
-        <item row="0" column="0">
+        <item row="0" column="1">
          <widget class="QLabel" name="LogLabel">
           <property name="text">
            <string>### 日志输出</string>
@@ -77,28 +115,14 @@
           </property>
          </widget>
         </item>
-        <item row="3" column="0">
+        <item row="3" column="1">
          <widget class="QCheckBox" name="GazeboLogCheckBox">
           <property name="text">
            <string>Gazebo 详细日志</string>
           </property>
          </widget>
         </item>
-        <item row="2" column="0">
-         <widget class="QCheckBox" name="TerminalLogOutputCheckBox">
-          <property name="text">
-           <string>终端日志输出</string>
-          </property>
-         </widget>
-        </item>
-        <item row="1" column="0">
-         <widget class="QCheckBox" name="ControlSnapshotCheckBox">
-          <property name="text">
-           <string>ControlSnapshot</string>
-          </property>
-         </widget>
-        </item>
-        <item row="4" column="0">
+        <item row="4" column="1">
          <spacer name="verticalSpacer">
           <property name="orientation">
            <enum>Qt::Vertical</enum>
@@ -110,6 +134,20 @@
            </size>
           </property>
          </spacer>
+        </item>
+        <item row="2" column="1">
+         <widget class="QCheckBox" name="TerminalLogOutputCheckBox">
+          <property name="text">
+           <string>终端日志输出</string>
+          </property>
+         </widget>
+        </item>
+        <item row="1" column="1">
+         <widget class="QCheckBox" name="ControlSnapshotCheckBox">
+          <property name="text">
+           <string>ControlSnapshot</string>
+          </property>
+         </widget>
         </item>
        </layout>
       </widget>

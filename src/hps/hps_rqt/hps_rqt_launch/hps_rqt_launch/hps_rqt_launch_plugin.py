@@ -51,6 +51,7 @@ class HpsRqtLaunchPlugin(Plugin):
         self._ui.GazeboLogCheckBox.toggled.connect(self.on_GazeboLogCheckBox_toggled)
         self._ui.TerminalLogOutputCheckBox.toggled.connect(self.on_TerminalLogOutputCheckBox_toggled)
         self._ui.ControlSnapshotCheckBox.toggled.connect(self.on_ControlSnapshotCheckBox_toggled)
+        self._ui.ControllerDelaySpinBox.valueChanged.connect(self.on_ControllerDelaySpinBox_valueChanged)
         # 其他设置
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
@@ -137,6 +138,10 @@ class HpsRqtLaunchPlugin(Plugin):
         control_snapshot = start_config.get('control_snapshot', False)
         self._ui.ControlSnapshotCheckBox.setChecked(control_snapshot)
 
+        # ============= 加载执行器命令延迟设置（launch.yaml 存秒，UI 显示毫秒） =============
+        command_delay = start_config.get('command_delay', 0.0)
+        self._ui.ControllerDelaySpinBox.setValue(int(round(command_delay * 1000.0)))
+
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
         track_name = track.get('name', '')
@@ -195,6 +200,7 @@ class HpsRqtLaunchPlugin(Plugin):
             'terminal_log_output': self._ui.TerminalLogOutputCheckBox.isChecked(),
             'foxglove_bridge': self._ui.FoxgloveBridgeCheckBox.isChecked(),
             'final_waypoints_sub_node': self._ui.FinalWaypointsSubNodeCheckBox.isChecked(),
+            'command_delay': self._ui.ControllerDelaySpinBox.value() / 1000.0,
             'track': {
                 'name': track_name,
                 'start_pose': {
@@ -346,6 +352,7 @@ class HpsRqtLaunchPlugin(Plugin):
         instance_settings.set_value('widgets/gazebo_auto_run', ui.GazeboAutoRunCheckBox.isChecked())
         instance_settings.set_value('widgets/terminal_log_output', ui.TerminalLogOutputCheckBox.isChecked())
         instance_settings.set_value('widgets/control_snapshot', ui.ControlSnapshotCheckBox.isChecked())
+        instance_settings.set_value('widgets/command_delay', ui.ControllerDelaySpinBox.value())
         instance_settings.set_value('widgets/foxglove_bridge', ui.FoxgloveBridgeCheckBox.isChecked())
         instance_settings.set_value('widgets/final_waypoints_sub_node', ui.FinalWaypointsSubNodeCheckBox.isChecked())
         instance_settings.set_value('widgets/auto_res_go', ui.AutoResGoCheckBox.isChecked())
@@ -397,6 +404,10 @@ class HpsRqtLaunchPlugin(Plugin):
                         if key in launch_config:
                             instance_settings.set_value(f'widgets/{key}', launch_config[key])
 
+                    # Migrate command delay（launch.yaml 存秒，UI/QSettings 存毫秒）
+                    if 'command_delay' in launch_config:
+                        instance_settings.set_value('widgets/command_delay', float(launch_config['command_delay']) * 1000.0)
+
                     # Migrate track name
                     if 'track' in launch_config and 'name' in launch_config['track']:
                         instance_settings.set_value('widgets/track/name', launch_config['track']['name'])
@@ -429,6 +440,8 @@ class HpsRqtLaunchPlugin(Plugin):
             self._coerce_bool(instance_settings.value('widgets/terminal_log_output', start.get('terminal_log_output', False))))
         ui.ControlSnapshotCheckBox.setChecked(
             self._coerce_bool(instance_settings.value('widgets/control_snapshot', start.get('control_snapshot', False))))
+        ui.ControllerDelaySpinBox.setValue(
+            int(round(float(instance_settings.value('widgets/command_delay', start.get('command_delay', 0.0) * 1000.0)))))
         ui.FoxgloveBridgeCheckBox.setChecked(
             self._coerce_bool(instance_settings.value('widgets/foxglove_bridge', start.get('foxglove_bridge', False))))
         ui.FinalWaypointsSubNodeCheckBox.setChecked(
@@ -513,6 +526,10 @@ class HpsRqtLaunchPlugin(Plugin):
     def on_ControlSnapshotCheckBox_toggled(self, checked):
         """处理 Control Snapshot 复选框切换事件的回调函数"""
         self.current_config['control_snapshot'] = checked
+
+    def on_ControllerDelaySpinBox_valueChanged(self, value):
+        """处理执行器命令延迟数值变化事件的回调函数（UI 单位 ms，落盘 launch.yaml 为秒）"""
+        self.current_config['command_delay'] = value / 1000.0
 
     def on_StartSimulation_clicked(self):
         """处理start按钮点击事件的回调函数"""

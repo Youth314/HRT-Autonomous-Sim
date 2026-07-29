@@ -32,6 +32,7 @@ void RacecarController::Reset(const RacecarDynamics &initialDynamics,
 	{
 		this->executorModel->SetControlCmd(resetCmd);
 		this->executorModel->SetWheelState(this->wheelState);
+		this->executorModel->ResetCommandDelay();
 	}
 	if(this->tireModel)
 	{
@@ -72,6 +73,7 @@ void RacecarController::SetExecutorModel(std::unique_ptr<ExecutorModel> model)
 		this->executorModel->SetParams(this->params);
 		this->executorModel->SetControlCmd(cmdSnapshot);
 		this->executorModel->SetWheelState(this->wheelState);
+		this->executorModel->SetCommandDelay(this->commandDelay);
 	}
 }
 
@@ -96,6 +98,15 @@ void RacecarController::SetDynamicsModel(std::unique_ptr<DynamicsModel> model)
 		this->dynamicsModel->SetParams(this->params);
 		this->dynamicsModel->SetDynamics(this->dynamics);
 		this->dynamicsModel->SetWheelState(this->wheelState);
+	}
+}
+
+void RacecarController::SetCommandDelay(double delay)
+{
+	this->commandDelay = delay;
+	if(this->executorModel)
+	{
+		this->executorModel->SetCommandDelay(this->commandDelay);
 	}
 }
 
