@@ -20,7 +20,6 @@ public:
         const double maxSteeringRate = this->params.max_steering_angle_rate;
         const double wheelRadius = this->params.wheel_radius;
         const double maxWheelSpeed = this->params.max_wheel_speed;
-        const double maxWheelAccel = this->params.max_wheel_acceleration;
 
         // 1) 方向执行器：目标转角限幅 + 角速度限幅
         const double targetSteer = std::clamp(
@@ -39,7 +38,7 @@ public:
         this->wheelState.rear_left.steering_angle = 0.0;
         this->wheelState.rear_right.steering_angle = 0.0;
 
-        // 2) 纵向执行器：线速度指令转轮速 + 加减速度限幅
+        // 2) 纵向执行器：线速度指令转轮速 + 加减速度限幅（分正反向）
         const double targetWheelSpeed = std::clamp(
             this->controlCmd.linear_velocity / wheelRadius,
             -maxWheelSpeed,
@@ -47,7 +46,9 @@ public:
 
         const double currentWheelSpeed = this->wheelState.rear_left.wheel_speed;
         const double speedDelta = targetWheelSpeed - currentWheelSpeed;
-        const double maxWheelStep = maxWheelAccel * dt;
+        const double maxWheelAccelStep = this->params.max_wheel_acceleration * dt;
+        const double maxWheelDecelStep = this->params.max_wheel_deceleration * dt;
+        const double maxWheelStep = speedDelta >= 0.0 ? maxWheelAccelStep : maxWheelDecelStep;
         const double nextWheelSpeed = currentWheelSpeed + std::clamp(speedDelta, -maxWheelStep, maxWheelStep);
 
         // 写入下一个轮速（四轮同速）

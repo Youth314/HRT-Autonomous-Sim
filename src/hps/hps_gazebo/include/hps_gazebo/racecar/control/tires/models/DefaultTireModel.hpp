@@ -53,9 +53,17 @@ public:
         const double fzFrontAxleTotal = frontRatio * fzTotal;
         const double fzRearAxleTotal = (1.0 - frontRatio) * fzTotal;
 
-        // 低速保护
-        const double vXSafe = std::max(1.0, std::abs(vXBody));
+        // 低速保护（0.1 m/s 以下才箝位，避免低速时持续的伪侧向力）
+        const double vXSafe = std::max(0.1, std::abs(vXBody));
         const double eps = 1e-3;
+
+        // 纵向加速度（用于载荷转移），从前一步速度差分获得
+        double ax = 0.0;
+        if (this->vXBodyInitialized_) {
+            ax = (vXBody - this->prevVXBody_) / std::max(dt, 1e-6);
+        }
+        this->prevVXBody_ = vXBody;
+        this->vXBodyInitialized_ = true;
 
         // 各轮的转向角和轮速
         const double steerFL = this->wheelState.front_left.steering_angle;
@@ -86,21 +94,24 @@ public:
         // 侧向载荷转移（轮对间）：内轮增加，外轮减少
         const double dFzSideLateral = (m * ay * hCoG) / trackWidth;
 
-        // 纵向加速度（可选，暂不实现，但框架留出）
-        // double ax = ...; // 需要从速度变化计算
-        // double dFzAxial = (m * ax * hCoG) / wheelbase;
+        // 纵向载荷转移（加速抬前轴压后轴，刹车抬后轴压前轴）
+        const double dFzAxial = (m * ax * hCoG) / this->params.Wheelbase();
+
+        // 考虑纵倾后的轴荷
+        const double fzFrontAxle = fzFrontAxleTotal - dFzAxial;
+        const double fzRearAxle = fzRearAxleTotal + dFzAxial;
 
         // 动态法向载荷（前轴）
-        const double fzFL_dynamic = fzFrontAxleTotal * 0.5 + dFzSideLateral;  // 左轮（内轮增加）
-        const double fzFR_dynamic = fzFrontAxleTotal * 0.5 - dFzSideLateral;  // 右轮（外轮减少）
-        
+        const double fzFL_dynamic = fzFrontAxle * 0.5 + dFzSideLateral;  // 左轮（内轮增加）
+        const double fzFR_dynamic = fzFrontAxle * 0.5 - dFzSideLateral;  // 右轮（外轮减少）
+
         // 保证法向载荷非负（轮离地保护）
         const double fzFL_safe = std::max(fzFL_dynamic, 1e-3);
         const double fzFR_safe = std::max(fzFR_dynamic, 1e-3);
 
         // 动态法向载荷（后轴）
-        const double fzRL_dynamic = fzRearAxleTotal * 0.5 + dFzSideLateral;
-        const double fzRR_dynamic = fzRearAxleTotal * 0.5 - dFzSideLateral;
+        const double fzRL_dynamic = fzRearAxle * 0.5 + dFzSideLateral;
+        const double fzRR_dynamic = fzRearAxle * 0.5 - dFzSideLateral;
         
         const double fzRL_safe = std::max(fzRL_dynamic, 1e-3);
         const double fzRR_safe = std::max(fzRR_dynamic, 1e-3);
@@ -148,4 +159,8 @@ public:
         this->tireForces.rear_right.lateral_force = fyRR_clamped;
 
     }
+
+private:
+    double prevVXBody_ = 0.0;
+    bool vXBodyInitialized_ = false;
 };

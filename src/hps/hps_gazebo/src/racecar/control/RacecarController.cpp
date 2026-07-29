@@ -1,5 +1,8 @@
 #include "hps_gazebo/racecar/control/RacecarController.h"
 
+#include <algorithm>
+#include <cmath>
+
 void RacecarController::Init(const RacecarParams params,
                              const RacecarDynamics initialDynamics,
                              const RacecarWheel initialWheelState)
@@ -144,23 +147,31 @@ void RacecarController::Update(double dt)
 		cmdSnapshot = this->controlCmd;
 	}
 
-	// 2.1. 执行器模型
-	this->executorModel->SetControlCmd(cmdSnapshot);
-	this->executorModel->Step(dt);
-	this->wheelState = this->executorModel->GetWheelState();
+	// 将外部 dt 分解为不超过 1ms 的内部子步，保证显式积分稳定性
+	const double maxSubStep = 0.001;
+	const int nSteps = std::max(1, static_cast<int>(std::ceil(dt / maxSubStep)));
+	const double subDt = dt / static_cast<double>(nSteps);
 
-	// 2.2. 轮胎模型
-	this->tireModel->SetWheelState(this->wheelState);
-	this->tireModel->SetDynamics(this->dynamics);
-	this->tireModel->Step(dt);
-	this->tireForces = this->tireModel->GetTireForces();
+	for (int i = 0; i < nSteps; i++)
+	{
+		// 2.1. 执行器模型（固定命令，子步进细化延迟线/速率限幅）
+		this->executorModel->SetControlCmd(cmdSnapshot);
+		this->executorModel->Step(subDt);
+		this->wheelState = this->executorModel->GetWheelState();
 
-	// 2.3. 动力学模型
-	this->dynamicsModel->SetWheelState(this->wheelState);
-	this->dynamicsModel->SetDynamics(this->dynamics);
-	this->dynamicsModel->SetTireForces(this->tireForces);
-	this->dynamicsModel->Step(dt);
-	this->dynamics = this->dynamicsModel->GetDynamics();
+		// 2.2. 轮胎模型
+		this->tireModel->SetWheelState(this->wheelState);
+		this->tireModel->SetDynamics(this->dynamics);
+		this->tireModel->Step(subDt);
+		this->tireForces = this->tireModel->GetTireForces();
+
+		// 2.3. 动力学模型
+		this->dynamicsModel->SetWheelState(this->wheelState);
+		this->dynamicsModel->SetDynamics(this->dynamics);
+		this->dynamicsModel->SetTireForces(this->tireForces);
+		this->dynamicsModel->Step(subDt);
+		this->dynamics = this->dynamicsModel->GetDynamics();
+	}
 
 	// 统一缓存最近一步完整快照，供外部调试模块按需读取。
 	this->lastStepSnapshot.dt = dt;

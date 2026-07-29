@@ -49,6 +49,7 @@ struct RacecarParams
     double max_steering_angle_acceleration = 10.0; // 最大转向角加速度（rad/s^2）
     double max_wheel_speed = 47.5; // 最大轮速（rad/s）
     double max_wheel_acceleration = 10.0; // 最大轮加速度（rad/s^2）
+    double max_wheel_deceleration = 40.0; // 最大轮减速度（rad/s^2）
     double aero_drag_coeff = 0.5; // 空气阻力系数（N/(m/s)^2）
     double aero_downforce_coeff = 0.0; // 下压力系数（N/(m/s)^2）
     double tire_pacejka_b = 10.0; // Pacejka B

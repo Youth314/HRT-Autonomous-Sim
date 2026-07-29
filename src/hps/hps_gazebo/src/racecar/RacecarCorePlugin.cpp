@@ -260,6 +260,7 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     params.max_steering_angle_acceleration = sdf_->Get<double>("max_steering_angle_acceleration", params.max_steering_angle_acceleration).first;
     params.max_wheel_speed                 = sdf_->Get<double>("max_wheel_speed",         params.max_wheel_speed).first;
     params.max_wheel_acceleration          = sdf_->Get<double>("max_wheel_acceleration",  params.max_wheel_acceleration).first;
+    params.max_wheel_deceleration          = sdf_->Get<double>("max_wheel_deceleration",  params.max_wheel_deceleration).first;
     params.mass                            = sdf_->Get<double>("mass",                    params.mass).first;
     params.yaw_inertia                     = sdf_->Get<double>("yaw_inertia",             params.yaw_inertia).first;
     params.gravity                         = sdf_->Get<double>("gravity",                 params.gravity).first;

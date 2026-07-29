@@ -38,15 +38,17 @@ public:
         const double vYNext = vYBody + vYDot * dt;
         const double rNext = r + rDot * dt;
 
-        const double xDot = std::cos(yaw) * vXNext - std::sin(yaw) * vYNext;
-        const double yDot = std::sin(yaw) * vXNext + std::cos(yaw) * vYNext;
-
-        this->dynamics.x += xDot * dt;
-        this->dynamics.y += yDot * dt;
+        // 先更新偏航角（用新角速度），再以新偏航角一致地做坐标变换
         this->dynamics.yaw += rNext * dt;
+        const double newYaw = this->dynamics.yaw;
+        const double cNew = std::cos(newYaw);
+        const double sNew = std::sin(newYaw);
 
-        this->dynamics.x_vel = std::cos(this->dynamics.yaw) * vXNext - std::sin(this->dynamics.yaw) * vYNext;
-        this->dynamics.y_vel = std::sin(this->dynamics.yaw) * vXNext + std::cos(this->dynamics.yaw) * vYNext;
+        this->dynamics.x += (cNew * vXNext - sNew * vYNext) * dt;
+        this->dynamics.y += (sNew * vXNext + cNew * vYNext) * dt;
+
+        this->dynamics.x_vel = cNew * vXNext - sNew * vYNext;
+        this->dynamics.y_vel = sNew * vXNext + cNew * vYNext;
         this->dynamics.yaw_rate = rNext;
     }
 };
