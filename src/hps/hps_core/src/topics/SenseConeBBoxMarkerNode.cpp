@@ -12,8 +12,9 @@ SenseConeBBoxMarkerNode::SenseConeBBoxMarkerNode()
 
     marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/sense_cone_bbox/markers", 10);
 
+    auto cone_bbox_qos = rclcpp::QoS(10).best_effort();
     cone_bbox_sub_ = this->create_subscription<jsk_recognition_msgs::msg::BoundingBoxArray>(
-        "/sense_cone_bbox", 10,
+        "/sense_cone_bbox", cone_bbox_qos,
         std::bind(&SenseConeBBoxMarkerNode::OnSenseConeBBox, this, std::placeholders::_1));
 }
 
