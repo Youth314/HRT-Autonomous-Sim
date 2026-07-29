@@ -7,9 +7,10 @@ import { Toolbar } from './components/Toolbar';
 import { TrackSelector } from './components/TrackSelector';
 import { createEmptyTrack } from './domain/defaults';
 import { copyEntities, pasteClipboard, type ClipboardSnapshot } from './domain/operations';
+import { buildPathFromThroughPoints, extractThroughPoints, type ThroughPoint } from './domain/spline';
 import { coerceTrackData } from './domain/validators';
 import { useEditorStore } from './store/useEditorStore';
-import type { TrackData, ValidationIssue } from './types/track';
+import type { TrackData, TrackPath, ValidationIssue } from './types/track';
 import { loadEditorConfig } from './utils/config';
 import { canUseFilePicker, createJsonFileInput, downloadTrackFile, openTrackFile, saveAsNewFile, saveToFileHandle } from './utils/fileHandlers';
 import { defaultViewport } from './utils/geometry';
@@ -169,6 +170,33 @@ export default function App() {
     dispatch({ type: 'selectIssueTarget', targetId: issue.targetId });
   };
 
+  const commitDrawnPath = (points: ThroughPoint[], closed: boolean): boolean => {
+    let path: TrackPath;
+    try {
+      path = buildPathFromThroughPoints(points, closed);
+    } catch (error) {
+      dispatch({ type: 'setStatusMessage', message: (error as Error).message });
+      return false;
+    }
+
+    if (state.track.path.order.length > 1 && !window.confirm('绘制结果将整体替换当前已有的多段 path，是否继续？')) {
+      return false;
+    }
+
+    dispatch({ type: 'replacePath', path });
+    return true;
+  };
+
+  const resmoothPath = () => {
+    try {
+      const { points, closed } = extractThroughPoints(state.track.path);
+      const path = buildPathFromThroughPoints(points, closed);
+      dispatch({ type: 'replacePath', path });
+    } catch (error) {
+      dispatch({ type: 'setStatusMessage', message: (error as Error).message });
+    }
+  };
+
   const copySelection = () => {
     const snapshot = copyEntities(state.track, selectedIds);
     if (!snapshot) {
@@ -251,6 +279,9 @@ export default function App() {
       }
 
       if (key === 'delete' || key === 'backspace') {
+        if (state.activeTool === 'draw_path') {
+          return; // 绘制模式下由 Canvas 处理（撤销上一个落点）
+        }
         event.preventDefault();
         dispatch({ type: 'deleteSelectedEntity' });
         return;
@@ -286,13 +317,19 @@ export default function App() {
         dispatch({ type: 'setActiveTool', tool: 'add_path_point' });
         return;
       }
+
+      if (key === '4') {
+        event.preventDefault();
+        dispatch({ type: 'setActiveTool', tool: 'draw_path' });
+        return;
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [clipboard, dispatch, redo, selectedIds, state.currentFileName, state.currentSourceLabel, state.track, undo]);
+  }, [clipboard, dispatch, redo, selectedIds, state.activeTool, state.currentFileName, state.currentSourceLabel, state.track, undo]);
 
   return (
     <div className="app-shell">
@@ -361,6 +398,7 @@ export default function App() {
           onPreviewTrack={(track) => dispatchWithoutHistory({ type: 'setTrackData', track })}
           onAddConeAt={(x, y) => dispatch({ type: 'addCone', position: { x, y, z: 0 } })}
           onAddPathPointAt={(x, y) => dispatch({ type: 'addPathPoint', position: { x, y, z: 0 } })}
+          onCommitDrawPath={commitDrawnPath}
         />
         <aside className="layout-grid__right">
           <PropertyPanel
@@ -389,6 +427,7 @@ export default function App() {
               endBatch();
             }}
             onRotateSelectedGroup={(angleRad) => dispatch({ type: 'rotateSelectedGroup', angleRad })}
+            onResmoothPath={resmoothPath}
           />
         </aside>
       </main>

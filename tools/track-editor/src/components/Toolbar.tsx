@@ -31,12 +31,13 @@ interface ToolbarProps {
   statusMessage: string;
 }
 
-const tools: ActiveTool[] = ['select', 'add_cone', 'add_path_point'];
+const tools: ActiveTool[] = ['select', 'add_cone', 'add_path_point', 'draw_path'];
 
 const toolLabels: Record<ActiveTool, string> = {
   select: '选择 [1]',
   add_cone: '点按加 Cone [2]',
   add_path_point: '点按加 Path Point [3]',
+  draw_path: '绘制中线 [4]',
 };
 
 const segmentButtons: Array<{ type: SegmentType; label: string }> = [

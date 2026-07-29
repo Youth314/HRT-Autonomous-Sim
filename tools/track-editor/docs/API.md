@@ -32,6 +32,7 @@ import { trackApi } from '../src/domain/trackApi';
 - `trackApi.operations`
 - `trackApi.transforms`
 - `trackApi.generators`
+- `trackApi.spline`
 - `trackApi.segments`
 
 这能避免外部代码依赖内部文件拆分细节。
@@ -564,7 +565,49 @@ interface CircleTrackParams {
 
 ---
 
-## 11. 推荐调用顺序
+## 11. spline 接口
+
+来自：`trackApi.spline`（模块：`src/domain/spline.ts`）
+
+### `buildPathFromThroughPoints(throughPoints, closed): TrackPath`
+
+由穿越点序列生成完整 `path`（points + segments + order）：
+
+```ts
+interface ThroughPoint {
+  x: number;
+  y: number;
+  lineToNext?: boolean;  // true：本点到下一点之间存为精确 line 段
+}
+```
+
+- 均匀 Catmull-Rom（张力 0.5）求切线，闭式转三次 bezier 链，接头 G1 由构造保证
+- `closed = true` 时末段终点复用首点 id（结构性闭环），要求至少 3 个点；开环至少 2 个点
+- 点数不足时抛出 `Error`
+- 是"绘制中线"工具与锥桶草稿生成器共用的数学核心
+
+### `extractThroughPoints(path): { points: ThroughPoint[]; closed: boolean }`
+
+从现有 path 抽取穿越点序列（"重新平滑"命令的逆向入口）。**有损**：只保留各段
+共享端点位置与 line 跨标记，手调过的 bezier 控制柄被丢弃；path 含 arc 段或
+段间不连通时抛出 `Error`。CR 生成的链 extract→rebuild 可逐字节还原。
+
+### `classifyPathPoints(path): PathPointClassification`
+
+（位于 `trackApi.segments`）结构推断路径点角色：
+
+```ts
+interface PathPointClassification {
+  controlPointIds: Set<string>;                 // 仅作 bezier 中间控制点的点
+  handleLinks: { controlId; junctionId; segmentId }[];  // 控制柄→接头连线
+  junctionHandles: Map<string, string[]>;       // 接头 → 联动控制柄
+  controlOwners: Map<string, string[]>;         // 控制柄 → 所属段
+}
+```
+
+---
+
+## 12. 推荐调用顺序
 
 如果你要写算法，推荐按下面顺序组合：
 
@@ -608,7 +651,7 @@ const issues = trackApi.validators.validateTrack(track);
 
 ---
 
-## 12. 当前不建议的调用方式
+## 13. 当前不建议的调用方式
 
 后续算法或外部逻辑里，**不建议**：
 
@@ -624,7 +667,7 @@ const issues = trackApi.validators.validateTrack(track);
 
 ---
 
-## 13. 后续可继续补的接口层
+## 14. 后续可继续补的接口层
 
 如果后面继续增强接口能力，建议优先补：
 

@@ -2,11 +2,11 @@ import type { EditorConfig, TrackOption } from '../config/types';
 import { createEmptyTrack } from '../domain/defaults';
 import { addCone, addPathPoint, addPathSegment, batchPatchCones, moveEntities, movePathOrder, patchCone, patchPathPoint, patchPathSegment, patchStartPose, removeEntities, renamePathPoint, rotateSelection, setTrackName } from '../domain/operations';
 import { validateTrack } from '../domain/validators';
-import type { Cone, EntityTargetId, PathPoint, PathSegment, Point3D, Pose3D, SelectionFilter, SegmentType, TrackData, ValidationIssue } from '../types/track';
+import type { Cone, EntityTargetId, PathPoint, PathSegment, Point3D, Pose3D, SelectionFilter, SegmentType, TrackData, TrackPath, ValidationIssue } from '../types/track';
 import type { PathOrderMoveTarget } from '../domain/operations';
 import { DEFAULT_GRID_SNAP_STEP, defaultViewport, sanitizeSnapStep, type ViewportState } from '../utils/geometry';
 
-export type ActiveTool = 'select' | 'add_cone' | 'add_path_point';
+export type ActiveTool = 'select' | 'add_cone' | 'add_path_point' | 'draw_path';
 
 export interface EditorState {
   config: EditorConfig;
@@ -59,6 +59,7 @@ export type EditorAction =
   | { type: 'addPathPoint'; position?: Point3D }
   | { type: 'addPathSegment'; segmentType: SegmentType; pointIds?: string[] }
   | { type: 'movePathOrder'; segmentId: string; target: PathOrderMoveTarget }
+  | { type: 'replacePath'; path: TrackPath }
   | { type: 'deleteSelectedEntity' }
   | { type: 'selectIssueTarget'; targetId?: EntityTargetId };
 
@@ -78,6 +79,7 @@ export function isHistoryTrackedAction(action: EditorAction): boolean {
     case 'addPathPoint':
     case 'addPathSegment':
     case 'movePathOrder':
+    case 'replacePath':
     case 'deleteSelectedEntity':
       return true;
     default:
@@ -226,6 +228,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'movePathOrder': {
       return updateTrack(state, movePathOrder(state.track, action.segmentId, action.target), {
         statusMessage: `已调整 path segment 顺序：${action.segmentId}。`,
+      });
+    }
+    case 'replacePath': {
+      return updateTrack(state, { ...state.track, path: action.path }, {
+        selectedIds: ['track'],
+        statusMessage: `已生成中线 path：${action.path.order.length} 段。`,
       });
     }
     case 'deleteSelectedEntity': {

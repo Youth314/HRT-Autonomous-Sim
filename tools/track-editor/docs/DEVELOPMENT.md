@@ -223,6 +223,7 @@ tools/track-editor/
 │   │   ├── generators.ts
 │   │   ├── operations.ts
 │   │   ├── segments.ts        ← Phase 2: segment 注册表与渲染源
+│   │   ├── spline.ts          ← 绘制中线核心：Catmull-Rom → bezier 链
 │   │   ├── trackApi.ts
 │   │   ├── transforms.ts
 │   │   └── validators.ts
@@ -299,6 +300,9 @@ tools/track-editor/
 - `SEGMENT_REGISTRY`：segment 类型注册表，定义每种类型的标签、点数约束和几何构建函数
 - `buildSegmentRenderSource(track, segmentId)`：为单个 segment 构建渲染源（解析点、验证点数、调用几何 builder）
 - `buildPathRenderSources(track)`：按 `path.order` 返回所有 segment 的渲染源列表
+- `classifyPathPoints(path)`：结构推断路径点角色——只作为 bezier 段中间点使用的
+  点是控制柄（画布默认隐藏、不参与框选、随所连接头联动平移），段端点是穿越点；
+  arc 中点在曲线上，不算控制柄
 - `getSegmentEndpoints(segment)`：提取 segment 的起止点 id
 - `validateSegmentPointCount(type, pointCount)`：校验点数是否匹配类型
 - `isSupportedSegmentType(type)`、`getSegmentDefinition(type)`：类型检查与查询
@@ -372,6 +376,7 @@ Phase 2 新增 actions：
 - `UPDATE_PATH_SEGMENT`
 - `ADD_PATH_SEGMENT`
 - `MOVE_PATH_ORDER`
+- `replacePath`（绘制中线收笔：整体替换 `track.path`，计入历史，一步 undo）
 
 `DELETE_SELECTED_ENTITY` 扩展支持 path point/segment 删除。history 跟踪所有 path 数据变更，支持 undo/redo。
 
@@ -393,6 +398,14 @@ Phase 2 新增：
 - 若 `pathData` 为空（segment 有错误时），回落为 sample 点圆点显示
 - 选中/高亮 path segments
 - 拖拽 path points 通过 `moveEntities` 更新位置
+- **绘制中线模式**：落点/光标暂定点保存在 Canvas 本地 state（切换工具即清空，
+  不进入历史栈）；预览曲线用 `buildPathFromThroughPoints` + 现有渲染管线实时生成；
+  该模式下对象/段的 pointer 事件不拦截（冒泡到背景落点）；收笔经
+  `onCommitDrawPath` 回调，由 App 调用 spline 构建并 dispatch `replacePath`
+- **路径点分层显示与联动**：基于 `classifyPathPoints`——控制柄默认隐藏，选中其
+  所属段/所连接头/自身时显示（带接头连线）；拖拽穿越点时 `buildDragEntities`
+  把关联控制柄并入拖拽实体（选中集保持不变，避免属性面板误入批量模式）；
+  框选跳过控制柄
 
 ### 7.12 `src/components/PropertyPanel.tsx`
 
@@ -410,7 +423,26 @@ Phase 2 新增：
 
 已扩展以显示 path 校验错误。点击 path 相关错误可定位到对应的 path point 或 path segment。
 
-### 7.14 `scripts/generate-project-config.mjs`
+### 7.14 `src/domain/spline.ts`（绘制中线核心）
+
+纯函数模块，"绘制中线 [4]"工具与（未来的）锥桶草稿生成器共用的数学核心：
+
+- `buildPathFromThroughPoints(throughPoints, closed): TrackPath` — 由穿越点序列
+  生成 path：均匀 Catmull-Rom（张力 0.5）求各接头切线，闭式转换为三次 bezier 链
+  （每跨 `[P_i, P_i+m_i/3, P_{i+1}−m_{i+1}/3, P_{i+1}]`），接头 **G1 由构造保证**；
+- `extractThroughPoints(path)` — 逆向入口（"重新平滑"命令）：抽取接头位置与
+  line 跨标记。**注意有损**：CR→bezier 精确，反向只保留接头，手调过的控制柄
+  会被丢弃；path 含 arc 段时抛错拒绝。CR 生成的链往返可逐字节还原；
+- `ThroughPoint.lineToNext` 为 true 的跨存为精确 line 段，其两侧接头切线
+  自动对齐直线方向；
+- 闭环时末段终点复用首点 id（结构性闭环推导），不写 `closed` 字段；
+- 生成的 id 采用 `wp_NNN`（穿越点）、`seg_NNN`（段）、`seg_NNN_c1/c2`（bezier 控制柄）。
+
+**smooth/corner 定法（第 3 期契约理解）**：拼接点的平滑性**不存入 track.json**，
+由几何推断——接头两侧控制柄共线（容差内）即 smooth，否则 corner。共线性本身
+就是 G1 的定义，schema（三端硬契约）保持零改动。
+
+### 7.15 `scripts/generate-project-config.mjs`
 
 editor 与 HPS 工作区的**唯一关联点**（独立性约束：`src/` 内禁止出现指向工作区
 的相对路径，一切跨项目获取都经本脚本）。当前职责：

@@ -1,4 +1,4 @@
-import type { PathPoint, PathSegment, SegmentType, TrackData } from '../types/track';
+import type { PathPoint, PathSegment, SegmentType, TrackData, TrackPath } from '../types/track';
 
 export const ARC_SAMPLE_COUNT = 32;
 export const BEZIER_SAMPLE_COUNT = 32;
@@ -196,6 +196,73 @@ export function buildSegmentRenderSource(track: TrackData, segmentId: string): S
 
 export function buildPathRenderSources(track: TrackData): SegmentRenderSource[] {
   return track.path.order.map((segmentId) => buildSegmentRenderSource(track, segmentId));
+}
+
+export interface PathHandleLink {
+  controlId: string;
+  junctionId: string;
+  segmentId: string;
+}
+
+export interface PathPointClassification {
+  /** 仅作为 bezier 段中间控制点使用的 point id（画布默认隐藏，选中相关对象时显示） */
+  controlPointIds: Set<string>;
+  /** 控制柄连线：bezier 首/末中间控制点各连向所在端的接头 */
+  handleLinks: PathHandleLink[];
+  /** 接头 id → 关联控制柄 id（拖拽接头时联动平移） */
+  junctionHandles: Map<string, string[]>;
+  /** 控制柄 id → 所属 segment id（选中段时显示其控制柄） */
+  controlOwners: Map<string, string[]>;
+}
+
+/**
+ * 按结构推断 path point 的角色：只出现在 bezier 段中间位置（非任何段首尾）的点
+ * 是控制柄，其余（段端点、未被引用的点）按普通穿越点对待。
+ * arc 的中点在曲线上，不算控制柄。
+ */
+export function classifyPathPoints(path: TrackPath): PathPointClassification {
+  const endpointIds = new Set<string>();
+  Object.values(path.segments).forEach((segment) => {
+    const pointIds = Array.isArray(segment.point_ids) ? segment.point_ids : [];
+    if (pointIds.length > 0) {
+      endpointIds.add(pointIds[0]);
+      endpointIds.add(pointIds[pointIds.length - 1]);
+    }
+  });
+
+  const controlPointIds = new Set<string>();
+  const handleLinks: PathHandleLink[] = [];
+  const junctionHandles = new Map<string, string[]>();
+  const controlOwners = new Map<string, string[]>();
+
+  const addLink = (controlId: string, junctionId: string, segmentId: string) => {
+    handleLinks.push({ controlId, junctionId, segmentId });
+    junctionHandles.set(junctionId, [...(junctionHandles.get(junctionId) ?? []), controlId]);
+  };
+
+  Object.entries(path.segments).forEach(([segmentId, segment]) => {
+    if (segment.type !== 'bezier' || !Array.isArray(segment.point_ids) || segment.point_ids.length < 3) {
+      return;
+    }
+    const pointIds = segment.point_ids;
+    const interior = pointIds.slice(1, -1).filter((pointId) => !endpointIds.has(pointId));
+    interior.forEach((controlId) => {
+      controlPointIds.add(controlId);
+      controlOwners.set(controlId, [...(controlOwners.get(controlId) ?? []), segmentId]);
+    });
+
+    const first = interior[0];
+    const last = interior[interior.length - 1];
+    if (first) {
+      addLink(first, pointIds[0], segmentId);
+    }
+    if (last) {
+      // 二次 bezier 只有一个中间点时，同一控制柄连向两端
+      addLink(last, pointIds[pointIds.length - 1], segmentId);
+    }
+  });
+
+  return { controlPointIds, handleLinks, junctionHandles, controlOwners };
 }
 
 function buildLineGeometry({ points }: SegmentGeometryInput): SegmentGeometryOutput {

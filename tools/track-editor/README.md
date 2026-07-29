@@ -71,6 +71,11 @@ node scripts/generate-project-config.mjs /path/to/inputDir /path/to/outputDir
 
 - 支持 `path.points`（路径点字典）、`path.segments`（路径段字典）、`path.order`（段顺序数组）
 - 段类型：**line**（2 点）、**arc**（3 点外接圆）、**bezier**（2+ 点 De Casteljau 采样）
+- **绘制中线工具 [4]**：沿赛道连续点击穿越点，Catmull-Rom → bezier 链实时预览，
+  接头 G1 连续由构造保证；Shift 落点为精确直线段，点击首点闭环
+- **路径点分层编辑**：bezier 控制柄默认隐藏（选中相关对象时显示并带连线），
+  拖拽穿越点时控制柄联动平移——手感等同拖拽样条必过点；"重新平滑中线"可按
+  Catmull-Rom 重算全部控制柄
 - 画布上渲染曲线路径（line/arc/bezier），可点击选中 segment
 - 拖拽 path points 实时更新关联 segment 的曲线
 - 属性面板编辑 segment 的 type 和 point_ids，调整 order 位置

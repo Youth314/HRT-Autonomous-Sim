@@ -17,6 +17,7 @@ interface PropertyPanelProps {
   onBatchConeChange: (patch: Partial<Cone>) => void;
   onBatchPathPointZChange: (z: number) => void;
   onRotateSelectedGroup: (angleRad: number) => void;
+  onResmoothPath: () => void;
   notes: string[];
 }
 
@@ -222,6 +223,7 @@ export function PropertyPanel(props: PropertyPanelProps) {
     onPathSegmentChange,
     onRemovePathSegment,
     onRenamePathPoint,
+    onResmoothPath,
     onRotateSelectedGroup,
     onStartPoseChange,
     onTrackNameChange,
@@ -287,6 +289,11 @@ export function PropertyPanel(props: PropertyPanelProps) {
           </dd>
         </div>
       </dl>
+      <div className="button-row">
+        <button onClick={onResmoothPath} title="按接头位置以 Catmull-Rom 重算全部 bezier 控制柄（手调过的控制柄会被覆盖，可 undo）">
+          重新平滑中线
+        </button>
+      </div>
     </div>
   );
 

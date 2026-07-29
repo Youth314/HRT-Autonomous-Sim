@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
-import { buildPathRenderSources } from '../domain/segments';
+import { buildPathRenderSources, classifyPathPoints } from '../domain/segments';
 import type { SegmentRenderSource } from '../domain/segments';
 import { cloneTrackData, rotateSelection } from '../domain/operations';
+import { buildPathFromThroughPoints, type ThroughPoint } from '../domain/spline';
 import type { EntityTargetId, SelectionFilter, TrackData } from '../types/track';
 import { clampScale, coneRadius, poseArrowEnd, snapPoint, snapScalar, screenToWorld, worldToScreen, type ScreenPoint, type ViewportState } from '../utils/geometry';
 
@@ -39,7 +40,7 @@ interface CanvasProps {
   track: TrackData;
   selectedIds: EntityTargetId[];
   selectionFilter: SelectionFilter;
-  activeTool: 'select' | 'add_cone' | 'add_path_point';
+  activeTool: 'select' | 'add_cone' | 'add_path_point' | 'draw_path';
   gridSnapEnabled: boolean;
   gridSnapSize: number;
   showConeLabels: boolean;
@@ -56,10 +57,14 @@ interface CanvasProps {
   onPreviewTrack: (track: TrackData) => void;
   onAddConeAt: (x: number, y: number) => void;
   onAddPathPointAt: (x: number, y: number) => void;
+  onCommitDrawPath: (points: ThroughPoint[], closed: boolean) => boolean;
 }
 
 const width = 900;
 const height = 680;
+
+// 绘制模式：点击距首个穿越点小于该屏幕距离视为闭环收笔
+const DRAW_CLOSE_SNAP_PX = 12;
 
 function coneColorToFill(color: TrackData['cones'][number]['color']): string {
   switch (color) {
@@ -115,6 +120,7 @@ export function Canvas(props: CanvasProps) {
     onMoveSelection,
     onPreviewTrack,
     onMoveStartPose,
+    onCommitDrawPath,
     onSelectEntity,
     onSelectEntities,
     onViewportChange,
@@ -126,18 +132,37 @@ export function Canvas(props: CanvasProps) {
   } = props;
 
   const pathRenderSources = useMemo(() => buildPathRenderSources(track), [track]);
+  const pointClassification = useMemo(() => classifyPathPoints(track.path), [track.path]);
+
+  // 控制柄默认隐藏，选中其自身 / 所属段 / 所连接头时显示
+  const isControlPointVisible = (pointId: string): boolean => {
+    if (selectedIds.includes(`path_point:${pointId}`)) {
+      return true;
+    }
+    const owners = pointClassification.controlOwners.get(pointId) ?? [];
+    if (owners.some((segmentId) => selectedIds.includes(`path_segment:${segmentId}`))) {
+      return true;
+    }
+    return pointClassification.handleLinks.some(
+      (link) => link.controlId === pointId && selectedIds.includes(`path_point:${link.junctionId}`),
+    );
+  };
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [rotationDragState, setRotationDragState] = useState<RotationDragState | null>(null);
   const [panStart, setPanStart] = useState<ScreenPoint | null>(null);
   const [selectionBox, setSelectionBox] = useState<SelectionBoxState | null>(null);
+  const [drawPoints, setDrawPoints] = useState<ThroughPoint[]>([]);
+  const [drawCursor, setDrawCursor] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     setDragState(null);
     setRotationDragState(null);
     setPanStart(null);
     setSelectionBox(null);
+    setDrawPoints([]);
+    setDrawCursor(null);
   }, [activeTool]);
 
   const startArrowEnd = useMemo(() => poseArrowEnd(track.start_pose), [track.start_pose]);
@@ -192,40 +217,108 @@ export function Canvas(props: CanvasProps) {
     return screenToWorld(svgPoint, width, height, viewport);
   };
 
+  const finishDraw = (closed: boolean) => {
+    if (drawPoints.length < (closed ? 3 : 2)) {
+      return;
+    }
+    if (onCommitDrawPath(drawPoints, closed)) {
+      setDrawPoints([]);
+      setDrawCursor(null);
+    }
+  };
+
+  // 绘制模式快捷键：Enter 完成开环，Backspace/Delete 撤销上一个点
+  useEffect(() => {
+    if (activeTool !== 'draw_path') {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName?.toLowerCase();
+      if (tagName === 'input' || tagName === 'textarea' || tagName === 'select') {
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finishDraw(false);
+      }
+      if (event.key === 'Backspace' || event.key === 'Delete') {
+        event.preventDefault();
+        setDrawPoints((current) => current.slice(0, -1));
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  });
+
+  const handleDrawClick = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const clickScreen = getSvgPointFromClient(event.clientX, event.clientY);
+
+    // 距首点足够近且点数够闭环 → 收笔成闭环
+    if (drawPoints.length >= 3) {
+      const firstScreen = worldToScreen({ x: drawPoints[0].x, y: drawPoints[0].y, z: 0 }, width, height, viewport);
+      if (Math.hypot(clickScreen.x - firstScreen.x, clickScreen.y - firstScreen.y) <= DRAW_CLOSE_SNAP_PX) {
+        finishDraw(true);
+        return;
+      }
+    }
+
+    const world = maybeSnapPoint(screenToWorld(clickScreen, width, height, viewport));
+    const last = drawPoints[drawPoints.length - 1];
+    if (last && Math.hypot(world.x - last.x, world.y - last.y) < 1e-6) {
+      return; // 忽略与上一点重合的点击
+    }
+
+    setDrawPoints((current) => {
+      const next = [...current];
+      if (event.shiftKey && next.length > 0) {
+        next[next.length - 1] = { ...next[next.length - 1], lineToNext: true };
+      }
+      next.push({ x: world.x, y: world.y });
+      return next;
+    });
+  };
+
   const isMovableId = (id: EntityTargetId): id is MovableTargetId =>
     id === 'start_pose' || id.startsWith('cone:') || id.startsWith('path_point:');
 
-  const buildDragEntities = (clickedType: EntityType, clickedId: string | undefined): DragEntity[] => {
-    if (clickedType === 'start_pose') {
-      const selectionSource: MovableTargetId[] = selectedIds.length > 1
-        ? selectedIds.filter(isMovableId)
-        : ['start_pose'];
-      return selectionSource.flatMap((targetId): DragEntity[] => {
-        if (targetId === 'start_pose') {
-          return [{ targetId, x: track.start_pose.x, y: track.start_pose.y }];
-        }
-        return targetIdToDragEntity(targetId);
+  // 拖拽接头（穿越点）时联动平移其控制柄；直接拖控制柄只动自己
+  const expandJunctionHandles = (targets: MovableTargetId[]): MovableTargetId[] => {
+    const result = new Set<MovableTargetId>(targets);
+    targets.forEach((targetId) => {
+      if (!targetId.startsWith('path_point:')) {
+        return;
+      }
+      const pointId = targetId.slice('path_point:'.length);
+      if (pointClassification.controlPointIds.has(pointId)) {
+        return;
+      }
+      (pointClassification.junctionHandles.get(pointId) ?? []).forEach((controlId) => {
+        result.add(`path_point:${controlId}`);
       });
-    }
+    });
+    return [...result];
+  };
 
-    if (clickedType === 'cone' && clickedId !== undefined) {
-      const coneIndex = Number(clickedId);
-      const coneTargetId: MovableTargetId = `cone:${coneIndex}`;
-      const selectionSource: MovableTargetId[] = selectedIds.length > 1
-        ? selectedIds.filter(isMovableId)
-        : [coneTargetId];
-      return selectionSource.flatMap((targetId): DragEntity[] => targetIdToDragEntity(targetId));
-    }
+  const buildDragEntities = (clickedType: EntityType, clickedId: string | undefined): { selectIds: MovableTargetId[]; entities: DragEntity[] } => {
+    let selectionSource: MovableTargetId[] = [];
 
-    if (clickedType === 'path_point' && clickedId !== undefined) {
+    if (clickedType === 'start_pose') {
+      selectionSource = selectedIds.length > 1 ? selectedIds.filter(isMovableId) : ['start_pose'];
+    } else if (clickedType === 'cone' && clickedId !== undefined) {
+      const coneTargetId: MovableTargetId = `cone:${Number(clickedId)}`;
+      selectionSource = selectedIds.length > 1 ? selectedIds.filter(isMovableId) : [coneTargetId];
+    } else if (clickedType === 'path_point' && clickedId !== undefined) {
       const pointTargetId: MovableTargetId = `path_point:${clickedId}`;
-      const selectionSource: MovableTargetId[] = selectedIds.length > 1
-        ? selectedIds.filter(isMovableId)
-        : [pointTargetId];
-      return selectionSource.flatMap((targetId): DragEntity[] => targetIdToDragEntity(targetId));
+      selectionSource = selectedIds.length > 1 ? selectedIds.filter(isMovableId) : [pointTargetId];
     }
 
-    return [];
+    return {
+      selectIds: selectionSource,
+      entities: expandJunctionHandles(selectionSource).flatMap((targetId): DragEntity[] => targetIdToDragEntity(targetId)),
+    };
   };
 
   const targetIdToDragEntity = (targetId: MovableTargetId): DragEntity[] => {
@@ -266,6 +359,9 @@ export function Canvas(props: CanvasProps) {
 
     if (selectionFilter === 'all' || selectionFilter === 'path_point') {
       Object.entries(track.path.points).forEach(([pointId, pointData]) => {
+        if (pointClassification.controlPointIds.has(pointId)) {
+          return; // 控制柄不参与框选（默认隐藏，避免误选不可见对象）
+        }
         const screenPt = worldToScreen(toPoint3D(pointData), width, height, viewport);
         if (screenPt.x >= left && screenPt.x <= right && screenPt.y >= top && screenPt.y <= bottom) {
           ids.push(`path_point:${pointId}`);
@@ -335,6 +431,9 @@ export function Canvas(props: CanvasProps) {
   }, [selectedPoints]);
 
   const startRotate = (event: ReactPointerEvent<SVGCircleElement>) => {
+    if (activeTool === 'draw_path') {
+      return; // 绘制模式下不拦截，让事件冒泡到背景落点
+    }
     event.stopPropagation();
     event.preventDefault();
 
@@ -365,6 +464,11 @@ export function Canvas(props: CanvasProps) {
       return;
     }
 
+    if (activeTool === 'draw_path') {
+      handleDrawClick(event);
+      return;
+    }
+
     if (activeTool === 'add_cone' || activeTool === 'add_path_point') {
       const world = maybeSnapPoint(getWorldFromEvent(event));
       if (activeTool === 'add_cone') {
@@ -386,6 +490,9 @@ export function Canvas(props: CanvasProps) {
     entityX: number,
     entityY: number,
   ) => {
+    if (activeTool === 'draw_path') {
+      return; // 绘制模式下不拦截，让事件冒泡到背景落点
+    }
     event.stopPropagation();
 
     if (event.button === 1) {
@@ -409,18 +516,21 @@ export function Canvas(props: CanvasProps) {
       clickedId = `path_segment:${entityId ?? ''}` as EntityTargetId;
     }
 
-    const dragEntities = buildDragEntities(entityType, entityId);
-    onSelectEntities(dragEntities.length > 0 ? dragEntities.map((item) => item.targetId) : [clickedId]);
+    const { selectIds, entities } = buildDragEntities(entityType, entityId);
+    onSelectEntities(selectIds.length > 0 ? selectIds : [clickedId]);
 
     const world = getWorldFromEvent(event);
     onBeginMoveBatch();
     setDragState({
-      entities: dragEntities.length > 0 ? dragEntities : [{ targetId: clickedId as MovableTargetId, x: entityX, y: entityY }],
+      entities: entities.length > 0 ? entities : [{ targetId: clickedId as MovableTargetId, x: entityX, y: entityY }],
       pointerStartWorld: world,
     });
   };
 
   const handleSegmentClick = (event: ReactPointerEvent<SVGPathElement>, segmentId: string) => {
+    if (activeTool === 'draw_path') {
+      return; // 绘制模式下不拦截，让事件冒泡到背景落点
+    }
     event.stopPropagation();
     if (event.button !== 0) {
       return;
@@ -434,6 +544,13 @@ export function Canvas(props: CanvasProps) {
       const dy = event.clientY - panStart.y;
       onViewportChange({ ...viewport, panX: viewport.panX + dx, panY: viewport.panY + dy });
       setPanStart({ x: event.clientX, y: event.clientY });
+      return;
+    }
+
+    if (activeTool === 'draw_path') {
+      if (drawPoints.length > 0) {
+        setDrawCursor(maybeSnapPoint(getWorldFromEvent(event)));
+      }
       return;
     }
 
@@ -546,6 +663,24 @@ export function Canvas(props: CanvasProps) {
     });
   };
 
+  // 绘制模式预览：已落点 + 跟随光标的暂定点，实时生成 CR→bezier 曲线
+  const drawPreview = useMemo(() => {
+    if (activeTool !== 'draw_path' || drawPoints.length === 0) {
+      return null;
+    }
+    const throughPoints = drawCursor ? [...drawPoints, { x: drawCursor.x, y: drawCursor.y }] : drawPoints;
+    let sources: SegmentRenderSource[] = [];
+    if (throughPoints.length >= 2) {
+      try {
+        const previewPath = buildPathFromThroughPoints(throughPoints, false);
+        sources = buildPathRenderSources({ ...track, path: previewPath });
+      } catch {
+        sources = [];
+      }
+    }
+    return { sources };
+  }, [activeTool, drawCursor, drawPoints, track]);
+
   const startPoint = worldToScreen(track.start_pose, width, height, viewport);
   const arrowPoint = worldToScreen(startArrowEnd, width, height, viewport);
   const selectionRect = selectionBounds
@@ -566,7 +701,11 @@ export function Canvas(props: CanvasProps) {
     <section className="canvas-panel panel">
       <div className="canvas-panel__header">
         <h2>平面编辑区</h2>
-        <p>左键拖拽对象 / 空白处框选；中键平移；滚轮缩放；起点带方向箭头。</p>
+        <p>
+          {activeTool === 'draw_path'
+            ? '绘制中线：点击落点；Shift+点击=与上一点直线相连；Enter=完成开环；点击首点=闭环；Backspace=撤点；Esc=取消'
+            : '左键拖拽对象 / 空白处框选；中键平移；滚轮缩放；起点带方向箭头。'}
+        </p>
       </div>
       <svg
         ref={svgRef}
@@ -661,8 +800,39 @@ export function Canvas(props: CanvasProps) {
           />
         </g>
 
-        {/* Path points */}
+        {/* Handle lines: 接头 → 可见控制柄 */}
+        {pointClassification.handleLinks.map((link, index) => {
+          if (!isControlPointVisible(link.controlId)) {
+            return null;
+          }
+          const junction = track.path.points[link.junctionId];
+          const control = track.path.points[link.controlId];
+          if (!junction || !control) {
+            return null;
+          }
+          const junctionScreen = worldToScreen(toPoint3D(junction), width, height, viewport);
+          const controlScreen = worldToScreen(toPoint3D(control), width, height, viewport);
+          return (
+            <line
+              key={`hl-${index}-${link.controlId}`}
+              x1={junctionScreen.x}
+              y1={junctionScreen.y}
+              x2={controlScreen.x}
+              y2={controlScreen.y}
+              stroke="#61dafb"
+              strokeWidth={1}
+              opacity={0.55}
+              style={{ pointerEvents: 'none' }}
+            />
+          );
+        })}
+
+        {/* Path points（控制柄默认隐藏，选中相关对象时显示为小空心点） */}
         {Object.entries(track.path.points).map(([pointId, pointData]) => {
+          const isControl = pointClassification.controlPointIds.has(pointId);
+          if (isControl && !isControlPointVisible(pointId)) {
+            return null;
+          }
           const screen = worldToScreen(toPoint3D(pointData), width, height, viewport);
           const isSelected = selectedIds.includes(`path_point:${pointId}`);
           return (
@@ -670,9 +840,9 @@ export function Canvas(props: CanvasProps) {
               key={`pp-${pointId}`}
               cx={screen.x}
               cy={screen.y}
-              r={isSelected ? 7 : 5}
-              fill="#d6d9e2"
-              stroke={isSelected ? '#61dafb' : '#8892a0'}
+              r={isControl ? (isSelected ? 6 : 4) : isSelected ? 7 : 5}
+              fill={isControl ? '#0b1020' : '#d6d9e2'}
+              stroke={isSelected ? '#61dafb' : isControl ? '#61dafb' : '#8892a0'}
               strokeWidth={isSelected ? 3 : 1.5}
               style={{ cursor: 'pointer' }}
               onPointerDown={(event) => startDrag(event, 'path_point', pointId, pointData.x, pointData.y)}
@@ -703,6 +873,46 @@ export function Canvas(props: CanvasProps) {
             </g>
           );
         })}
+
+        {/* Draw path preview */}
+        {drawPreview && (
+          <g style={{ pointerEvents: 'none' }}>
+            {drawPreview.sources.map((segSrc) => {
+              const previewPathData = worldToScreenPathData(segSrc, width, height, viewport);
+              if (previewPathData.length === 0) {
+                return null;
+              }
+              return (
+                <path
+                  key={`draw-preview-${segSrc.segmentId}`}
+                  d={previewPathData}
+                  fill="none"
+                  stroke="#ffb454"
+                  strokeWidth={2}
+                  strokeDasharray="7 5"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  opacity={0.9}
+                />
+              );
+            })}
+            {drawPoints.map((point, index) => {
+              const screen = worldToScreen({ x: point.x, y: point.y, z: 0 }, width, height, viewport);
+              const isClosable = index === 0 && drawPoints.length >= 3;
+              return (
+                <circle
+                  key={`draw-point-${index}`}
+                  cx={screen.x}
+                  cy={screen.y}
+                  r={isClosable ? 8 : 4}
+                  fill={isClosable ? 'none' : '#ffb454'}
+                  stroke="#ffb454"
+                  strokeWidth={isClosable ? 2.5 : 1}
+                />
+              );
+            })}
+          </g>
+        )}
 
         {/* Selection outline + rotate handle */}
         {selectionRect && selectedPoints.length > 0 && !selectionBox && (
