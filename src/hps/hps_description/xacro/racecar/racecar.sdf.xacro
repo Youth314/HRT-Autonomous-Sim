@@ -107,6 +107,7 @@
 
     <!-- 车身 -->
     <link name="chassis">
+      <kinematic>true</kinematic>
       <visual name="chassis_visual">
         <geometry>
           <mesh>
@@ -238,6 +239,7 @@
 
     <!-- 左前轮 -->
     <link name="wheel_lf">
+      <kinematic>true</kinematic>
       <pose relative_to="chassis">${front_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <inertial>
         <mass>${cfg['wheel']['mass']}</mass>
@@ -271,6 +273,7 @@
 
     <!-- 右前轮 -->
     <link name="wheel_rf">
+      <kinematic>true</kinematic>
       <pose relative_to="chassis">${front_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <inertial>
         <mass>${cfg['wheel']['mass']}</mass>
@@ -304,6 +307,7 @@
 
     <!-- 左后轮 -->
     <link name="wheel_lb">
+      <kinematic>true</kinematic>
       <pose relative_to="chassis">${-rear_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <inertial>
         <mass>${cfg['wheel']['mass']}</mass>
@@ -337,6 +341,7 @@
 
     <!-- 右后轮 -->
     <link name="wheel_rb">
+      <kinematic>true</kinematic>
       <pose relative_to="chassis">${-rear_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <inertial>
         <mass>${cfg['wheel']['mass']}</mass>
