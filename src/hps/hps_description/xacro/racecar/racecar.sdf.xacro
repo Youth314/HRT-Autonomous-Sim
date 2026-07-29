@@ -9,6 +9,9 @@
   <xacro:property name="rear_axle_x" value="${cfg['core_plugin']['cog_to_rear_axle']}"/>
   <xacro:property name="half_track" value="${0.5 * cfg['core_plugin']['track_width']}"/>
   <xacro:property name="wheel_radius" value="${cfg['core_plugin']['wheel_radius']}"/>
+  <!-- IMU 各轴噪声参数别名（来自 racecar.yaml 的 imu.noise） -->
+  <xacro:property name="imu_gyro_noise" value="${cfg['imu']['noise']['angular_velocity']}"/>
+  <xacro:property name="imu_accel_noise" value="${cfg['imu']['noise']['linear_acceleration']}"/>
   <!-- 轮子网格视觉在当前模型中的中心高度沿用历史配置（0），避免视觉错位 -->
   <xacro:property name="wheel_center_z" value="0.0"/>
   <!-- racecar 主模型 -->
@@ -176,6 +179,11 @@
         <topic>${cfg['lidar']['topic']}</topic>
         <update_rate>${cfg['lidar']['update_rate']}</update_rate>
         <ray>
+          <!-- 测距高斯噪声（racecar.yaml lidar.noise 驱动；stddev=0 即关闭） -->
+          <noise type="gaussian">
+            <mean>${cfg['lidar']['noise']['mean']}</mean>
+            <stddev>${cfg['lidar']['noise']['stddev']}</stddev>
+          </noise>
           <scan>
             <horizontal>
               <samples>${cfg['lidar']['horizontal']['samples']}</samples>
@@ -207,10 +215,23 @@
       <!-- IMU 传感器 -->
       <sensor name="imu_sensor" type="imu">
         <pose relative_to="imu_frame">0 0 0 0 0 0</pose>
-        <always_on>${'1' if cfg['imu']['always_on'] else '0'}</always_on>
+        <always_on>${cfg['imu']['always_on']}</always_on>
         <update_rate>${cfg['imu']['update_rate']}</update_rate>
         <visualize>${'true' if cfg['imu']['visualize'] else 'false'}</visualize>
         <topic>${cfg['imu']['topic']}</topic>
+        <!-- 各轴高斯噪声（racecar.yaml imu.noise 驱动；stddev=0 即关闭） -->
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0.0</mean><stddev>${imu_gyro_noise['x']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_gyro_noise['x']['bias_stddev']}</bias_stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.0</mean><stddev>${imu_gyro_noise['y']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_gyro_noise['y']['bias_stddev']}</bias_stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.0</mean><stddev>${imu_gyro_noise['z']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_gyro_noise['z']['bias_stddev']}</bias_stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0.0</mean><stddev>${imu_accel_noise['x']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_accel_noise['x']['bias_stddev']}</bias_stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.0</mean><stddev>${imu_accel_noise['y']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_accel_noise['y']['bias_stddev']}</bias_stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.0</mean><stddev>${imu_accel_noise['z']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_accel_noise['z']['bias_stddev']}</bias_stddev></noise></z>
+          </linear_acceleration>
+        </imu>
       </sensor>
     </link>
 

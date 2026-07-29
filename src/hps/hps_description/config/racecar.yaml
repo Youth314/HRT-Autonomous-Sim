@@ -136,6 +136,11 @@ lidar:
   topic: /sim/lidar
   # 更新频率（Hz）
   update_rate: 10
+  # 测距高斯噪声（m），经 SDF <ray><noise> 生效；stddev=0 即关闭
+  # 注意：Gazebo SDF 噪声不支持固定 seed
+  noise:
+    mean: 0.0
+    stddev: 0.0
   horizontal:
     # 水平扫描线数
     samples: 640
@@ -169,6 +174,19 @@ imu:
   update_rate: 1
   always_on: true
   visualize: true
+  # IMU 高斯噪声，经 SDF <imu><noise> 生效；stddev=0 即关闭
+  # stddev: 白噪声标准差；bias_stddev: 常值偏置标准差
+  # 参考量级：陀螺 stddev 0.002 rad/s，加速度计 stddev 0.02 m/s^2
+  # 注意：Gazebo SDF 噪声不支持固定 seed
+  noise:
+    angular_velocity:
+      x: {stddev: 0.0, bias_stddev: 0.0}
+      y: {stddev: 0.0, bias_stddev: 0.0}
+      z: {stddev: 0.0, bias_stddev: 0.0}
+    linear_acceleration:
+      x: {stddev: 0.0, bias_stddev: 0.0}
+      y: {stddev: 0.0, bias_stddev: 0.0}
+      z: {stddev: 0.0, bias_stddev: 0.0}
 
 wheel:
   # ==================== 轮胎几何与惯性参数 ====================

@@ -19,6 +19,18 @@ bbox:
     y: 0.2
     z: 0.5
 
+# 位置噪声（lidar 系，每帧白噪声，检测器抖动语义）
+# 1) none: 无位置噪声
+# 2) normal: 高斯白噪声，每帧重新采样
+noise:
+  mode: normal
+  # 固定整数 seed 时噪声序列可复现；-1 或缺省表示随机播种
+  seed: -1
+  stddev:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+
 publish:
   # /sense_cone_bbox 的 header.stamp 来源：system=当前系统时间，lidar=最近一次 /sim/lidar/points 时间戳
   timestamp_source: system

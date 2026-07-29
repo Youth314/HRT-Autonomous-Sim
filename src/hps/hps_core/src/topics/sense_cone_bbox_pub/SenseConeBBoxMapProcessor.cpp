@@ -24,6 +24,12 @@ void SenseConeBBoxMapProcessor::SetConfig(const Config& config)
     range_min_sq_ = config_.range_min * config_.range_min;
     range_max_sq_ = config_.range_max * config_.range_max;
     tan_half_fov_ = std::tan(config_.fov_deg * 0.5 * M_PI / 180.0);
+
+    // 位置噪声按配置固定播种（seed < 0 时保持随机播种）
+    if (config_.position_noise.seed >= 0)
+    {
+        noise_rng_ = common::SeedableGaussian(static_cast<uint32_t>(config_.position_noise.seed));
+    }
 }
 
 bool SenseConeBBoxMapProcessor::IsVisibleInLidar(
@@ -49,9 +55,19 @@ bool SenseConeBBoxMapProcessor::IsVisibleInLidar(
 
 void SenseConeBBoxMapProcessor::ApplyNoiseInPlace(std::vector<VisibleDetection>& visible_detections)
 {
-    // 第二阶段占位：
-    // 当前按需求先不做噪声化处理，保留接口供后续按 noise_mode 扩展。
-    (void)visible_detections;
+    // 每帧白噪声：normal 模式下对 lidar 系检测位置逐帧采样（stddev=0 的分量无影响）
+    if (config_.position_noise.mode != "normal")
+    {
+        return;
+    }
+
+    for (auto& visible : visible_detections)
+    {
+        auto& position = visible.detection.cone.pose.position;
+        position.x += noise_rng_.Sample(config_.position_noise.stddev_x);
+        position.y += noise_rng_.Sample(config_.position_noise.stddev_y);
+        position.z += noise_rng_.Sample(config_.position_noise.stddev_z);
+    }
 }
 
 void SenseConeBBoxMapProcessor::ProcessFrame(

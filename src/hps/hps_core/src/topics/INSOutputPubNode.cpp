@@ -1,6 +1,7 @@
 #include "hps_core/topics/INSOutputPubNode.h"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -64,6 +65,7 @@ INSOutputPubNode::INSOutputPubNode() : Node("ins_output_pub_node") {
     if (!LoadGeodeticConfig()) {
         RCLCPP_WARN(this->get_logger(), "Failed to load ins_output_pub.yaml, using defaults.");
     }
+    LoadNoiseConfig();
 
     // 创建 Odom 订阅者
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
@@ -116,10 +118,20 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.header.stamp = msg->header.stamp;
     ins_msg.header.frame_id = "base_link";
 
-    // 获取位置和姿态信息
-    double odom_x = msg->pose.pose.position.x;
-    double odom_y = msg->pose.pose.position.y;
-    double odom_z = msg->pose.pose.position.z;
+    // 获取位置和姿态信息（normal 模式下对 odom 源量注入高斯噪声，stddev=0 的分量无影响）
+    const bool noise_enabled = (this->noise_mode_ == "normal");
+    const double odom_x = msg->pose.pose.position.x
+        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_x_) : 0.0);
+    const double odom_y = msg->pose.pose.position.y
+        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_y_) : 0.0);
+    const double odom_z = msg->pose.pose.position.z
+        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_z_) : 0.0);
+    const double linear_vel_x = msg->twist.twist.linear.x
+        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_vx_) : 0.0);
+    const double linear_vel_y = msg->twist.twist.linear.y
+        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_vy_) : 0.0);
+    const double linear_vel_z = msg->twist.twist.linear.z
+        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_vz_) : 0.0);
 
     tf2::Quaternion q(msg->pose.pose.orientation.x,
                       msg->pose.pose.orientation.y,
@@ -165,9 +177,9 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     ins_msg.angular_velocity.y = msg->twist.twist.angular.x;
     ins_msg.angular_velocity.z = msg->twist.twist.angular.z;
 
-    ins_msg.liner_velocity.x = -msg->twist.twist.linear.y;
-    ins_msg.liner_velocity.y = msg->twist.twist.linear.x;
-    ins_msg.liner_velocity.z = msg->twist.twist.linear.z;
+    ins_msg.liner_velocity.x = -linear_vel_y;
+    ins_msg.liner_velocity.y = linear_vel_x;
+    ins_msg.liner_velocity.z = linear_vel_z;
 
     // x/y 为 0，z 为重力加速度 9.81。
     ins_msg.liner_acceleration.x = 0.0;
@@ -190,6 +202,11 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
     double pitch_out = 0.0;
     double yaw_out = 0.0;
     R_target.getRPY(roll_out, pitch_out, yaw_out);
+
+    // 航向噪声注入（度 -> 弧度）；roll/pitch 不加噪
+    if (noise_enabled) {
+        yaw_out += this->noise_rng_.Sample(this->noise_stddev_heading_deg_ * kDegToRad);
+    }
 
     const double heading_deg = WrapTo180(yaw_out * kRadToDeg);
     const double pitch_deg = WrapTo180(pitch_out * kRadToDeg);
@@ -266,6 +283,63 @@ bool INSOutputPubNode::LoadGeodeticConfig() {
                 reference_altitude_m_,
                 earth_radius_m_);
     return true;
+}
+
+void INSOutputPubNode::LoadNoiseConfig() {
+    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
+    const std::string config_path = package_share + "/config/ins_output_pub.yaml";
+
+    YAML::Node root;
+    try {
+        root = YAML::LoadFile(config_path);
+    } catch (const std::exception& e) {
+        RCLCPP_WARN(this->get_logger(), "Failed to load %s (%s), noise disabled.",
+                    config_path.c_str(), e.what());
+        return;
+    }
+
+    if (!root["noise"]) {
+        RCLCPP_INFO(this->get_logger(), "%s has no noise section, noise disabled.", config_path.c_str());
+        return;
+    }
+
+    const auto noise = root["noise"];
+    std::string mode = noise["mode"] ? noise["mode"].as<std::string>() : "none";
+    for (char& ch : mode) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    if (mode == "normal") {
+        this->noise_mode_ = "normal";
+    } else {
+        if (mode != "none") {
+            RCLCPP_WARN(this->get_logger(), "Invalid noise.mode=%s, fallback to none.", mode.c_str());
+        }
+        this->noise_mode_ = "none";
+    }
+
+    if (noise["stddev"]) {
+        const auto stddev = noise["stddev"];
+        const auto load_stddev = [&stddev](const char* key) {
+            return stddev[key] ? std::max(0.0, stddev[key].as<double>()) : 0.0;
+        };
+        this->noise_stddev_x_ = load_stddev("x");
+        this->noise_stddev_y_ = load_stddev("y");
+        this->noise_stddev_z_ = load_stddev("z");
+        this->noise_stddev_vx_ = load_stddev("vx");
+        this->noise_stddev_vy_ = load_stddev("vy");
+        this->noise_stddev_vz_ = load_stddev("vz");
+        this->noise_stddev_heading_deg_ = load_stddev("heading_deg");
+    }
+
+    // seed >= 0 时固定播种（噪声序列可复现），否则随机播种
+    const int64_t seed = noise["seed"] ? noise["seed"].as<int64_t>() : -1;
+    if (seed >= 0) {
+        this->noise_rng_ = common::SeedableGaussian(static_cast<uint32_t>(seed));
+    }
+
+    RCLCPP_INFO(this->get_logger(),
+                "Loaded ins_output_pub noise config: mode=%s, seed=%ld",
+                this->noise_mode_.c_str(), seed);
 }
 
 } // namespace hps

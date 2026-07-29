@@ -1,0 +1,13 @@
+# /current_pose 噪声配置
+noise:
+  # 噪声模式：none=关闭，normal=高斯白噪声
+  mode: normal
+  # 固定整数 seed 时噪声序列可复现；-1 或缺省表示随机播种
+  seed: -1
+  stddev:
+    # map 系 x 位置（m）
+    x: 0.0
+    # map 系 y 位置（m）
+    y: 0.0
+    # 航向（rad；/current_pose 的 position.z 字段）
+    yaw: 0.0

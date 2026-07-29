@@ -7,3 +7,21 @@ geodetic:
 
   # Earth radius in meters (WGS84 mean radius ~6378137.0)
   earth_radius_m: 6378101.0
+
+# /INSOutput 噪声配置（在地理解算前对 odom 源量注入，lat/lon/gnss 等下游字段一致带噪）
+noise:
+  # 噪声模式：none=关闭，normal=高斯白噪声
+  mode: normal
+  # 固定整数 seed 时噪声序列可复现；-1 或缺省表示随机播种
+  seed: -1
+  stddev:
+    # 位置（m，odom 系 x/y/z）
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    # 线速度（m/s，odom 系 x/y/z）
+    vx: 0.0
+    vy: 0.0
+    vz: 0.0
+    # 航向（度，与 INSOutput 角单位一致）
+    heading_deg: 0.0

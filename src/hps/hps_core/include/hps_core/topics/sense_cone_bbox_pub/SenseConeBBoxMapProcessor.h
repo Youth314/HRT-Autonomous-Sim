@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "hps_core/common/MapTypes.hpp"
+#include "hps_core/common/NoiseModel.hpp"
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxTypes.hpp"
 
 #include <tf2/LinearMath/Transform.h>
@@ -47,8 +48,17 @@ public:
 
         BBoxSize bbox_size;
 
-        // 噪声模式占位：当前仅保留接口，不做实际噪声化。
-        std::string noise_mode = "none";
+        // 位置噪声配置（lidar 系，每帧白噪声）
+        struct PositionNoise
+        {
+            std::string mode = "none"; // none | normal
+            double stddev_x = 0.0;
+            double stddev_y = 0.0;
+            double stddev_z = 0.0;
+            int64_t seed = -1; // >=0 时固定播种（噪声序列可复现）
+        };
+
+        PositionNoise position_noise;
     };
 
     // 接口1：主节点传入整图数据（约定输入为 world 坐标系）。
@@ -90,6 +100,8 @@ private:
 
     std::unordered_set<uint32_t> last_visible_ids_;
     std::vector<UpdateOp> generated_ops_;
+
+    common::SeedableGaussian noise_rng_; // 位置噪声采样器（按配置 seed 播种）
 };
 
 } // namespace sense_cone_bbox_pub

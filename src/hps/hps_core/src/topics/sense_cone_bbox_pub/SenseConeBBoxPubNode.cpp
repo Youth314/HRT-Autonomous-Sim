@@ -176,9 +176,38 @@ bool SenseConeBBoxPubNode::LoadProcessorConfig()
     cfg.bbox_size.y = bbox_size["y"].as<double>();
     cfg.bbox_size.z = bbox_size["z"].as<double>();
 
-    if (root["noise"] && root["noise"]["mode"])
+    if (root["noise"])
     {
-        cfg.noise_mode = root["noise"]["mode"].as<std::string>();
+        const auto noise = root["noise"];
+        if (noise["mode"])
+        {
+            std::string mode = noise["mode"].as<std::string>();
+            for (char& ch : mode)
+            {
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            }
+            cfg.position_noise.mode = mode;
+        }
+        if (noise["stddev"])
+        {
+            const auto stddev = noise["stddev"];
+            if (stddev["x"])
+            {
+                cfg.position_noise.stddev_x = std::max(0.0, stddev["x"].as<double>());
+            }
+            if (stddev["y"])
+            {
+                cfg.position_noise.stddev_y = std::max(0.0, stddev["y"].as<double>());
+            }
+            if (stddev["z"])
+            {
+                cfg.position_noise.stddev_z = std::max(0.0, stddev["z"].as<double>());
+            }
+        }
+        if (noise["seed"])
+        {
+            cfg.position_noise.seed = noise["seed"].as<int64_t>();
+        }
     }
 
     const std::string timestamp_source_raw = root["publish"] && root["publish"]["timestamp_source"]

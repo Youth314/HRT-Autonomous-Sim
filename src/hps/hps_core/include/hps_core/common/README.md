@@ -55,6 +55,8 @@ launch.Has({"track", "start_pose"});
 - `MapTypes.hpp` — 零依赖核心类型：`ConeRecord`（含 `name` 蓝图主键、`ConeColor` 枚举）、
   POD 几何类型（布局镜像 geometry_msgs）、四元数/刚体变换运算
 - `MapTypesRos.hpp` — POD ↔ ROS 消息转换（`ToRosPose` / `ToRosVector3`），仅 ROS 节点 include
+- `NoiseModel.hpp` — 可播种高斯噪声采样器（`SeedableGaussian`），零依赖；seed 固定时
+  噪声序列可复现，缺省随机播种；供各发布节点的噪声注入复用
 - `LaunchConfig.hpp` — launch.yaml 定位 + 解析 + 类型安全取值
 - `PathSampler.hpp` — 中线曲线求值与等弧长采样（权威实现；契约见
   `schemas/track_path_spec.md`，gtest 以黄金向量锁定）
