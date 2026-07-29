@@ -28,7 +28,8 @@ def generate_launch_description():
         output='screen',
         arguments=[
             '--ros-args',
-            '-p', f'config_file:={ros_gz_bridge_config_file}'
+            '-p', f'config_file:={ros_gz_bridge_config_file}',
+            '--log-level', 'WARN',
         ]
     )
     ld.add_action(ros_gz_bridge)

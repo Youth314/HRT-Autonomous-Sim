@@ -5,7 +5,7 @@
 namespace hps {
 
 EcuMsgPubNode::EcuMsgPubNode() : Node("ecu_msg_pub_node") {
-    RCLCPP_INFO(this->get_logger(), "EcuMsgPubNode initialized");
+    RCLCPP_DEBUG(this->get_logger(), "EcuMsgPubNode initialized");
 
     event_subscription_ = this->create_subscription<std_msgs::msg::String>(
         "/core/racecar_event",

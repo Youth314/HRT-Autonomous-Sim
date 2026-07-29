@@ -10,7 +10,7 @@ namespace hps
 LidarOutputMarkerNode::LidarOutputMarkerNode()
 : Node("lidar_output_marker_node")
 {
-    RCLCPP_INFO(this->get_logger(), "LidarOutputMarkerNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "LidarOutputMarkerNode has been started.");
 
     marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/lidar_output/markers", 10);
 

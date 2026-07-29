@@ -47,6 +47,13 @@ hps_init_default_env() {
   export HPS_CONFIG_DIR="${HPS_CONFIG_DIR:-${HPS_WS_PATH}/.config}"
   export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HPS_CONFIG_DIR}/xdg_config_home}"
   export HPS_LOG_DIR="${HPS_LOG_DIR:-${HPS_WS_PATH}/.sim_log}"
+  # ROS 日志格式统一（可被外部覆盖）：去重双标签 + 去掉不可读 epoch 时间，颜色分级
+  if [ -z "${RCUTILS_CONSOLE_OUTPUT_FORMAT+x}" ]; then
+    export RCUTILS_CONSOLE_OUTPUT_FORMAT='[{severity}] [{name}]: {message}'
+  fi
+  if [ -z "${RCUTILS_COLORIZED_OUTPUT+x}" ]; then
+    export RCUTILS_COLORIZED_OUTPUT=1
+  fi
 }
 
 hps_source_ros_base() {

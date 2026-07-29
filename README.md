@@ -98,3 +98,5 @@ hps run
 | `HPS_CONFIG_DIR` | HPS 配置文件路径，默认为 `${HPS_WS_PATH}/.config` |
 | `XDG_CONFIG_HOME` | XDG 配置目录，默认为 `${HPS_CONFIG_DIR}/xdg_config_home`，用于隔离 rqt 等配置 |
 | `HPS_LOG_DIR` | HPS 日志文件目录，默认为 `${HPS_WS_PATH}/.sim_log` |
+| `RCUTILS_CONSOLE_OUTPUT_FORMAT` | ROS 2 控制台日志格式，默认为 `[{severity}] [{name}]: {message}`。注意：若手动覆盖该变量，请使用**单引号**赋值避免 bash 展开问题（`export RCUTILS_CONSOLE_OUTPUT_FORMAT='[{severity}] [{name}]: {message}'`） |
+| `RCUTILS_COLORIZED_OUTPUT` | ROS 2 日志颜色分级，默认为 `1`（WARN 黄/ERROR 红。若 tee 终端日志可用 `less -R` 查看） |

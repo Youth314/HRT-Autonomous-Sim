@@ -39,7 +39,7 @@ std::string NormalizePublishMode(const std::string& publish_mode_raw)
 
 CurrentPosePubNode::CurrentPosePubNode() : Node("current_pose_pub_node")
 {
-    RCLCPP_INFO(this->get_logger(), "CurrentPosePubNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "CurrentPosePubNode has been started.");
 
     // 支持 Trigger / Timer 两种发布模式
     this->declare_parameter<int>("publish_rate", 10);

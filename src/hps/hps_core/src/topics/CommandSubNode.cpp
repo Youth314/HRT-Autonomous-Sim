@@ -5,7 +5,7 @@ namespace hps
 
 CommandSubNode::CommandSubNode() : Node("command_sub_node")
 {
-    RCLCPP_INFO(this->get_logger(), "CommandSubNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "CommandSubNode has been started.");
 
     CreateAllSubscription();
     CreateAllPublisher();

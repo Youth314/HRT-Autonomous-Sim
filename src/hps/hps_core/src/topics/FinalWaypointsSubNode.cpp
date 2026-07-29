@@ -49,7 +49,7 @@ std::string ToLower(std::string text)
 
 FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node")
 {
-    RCLCPP_INFO(this->get_logger(), "FinalWaypointsSubNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "FinalWaypointsSubNode has been started.");
     t_world_map_.setIdentity();
 
     if (!LoadMotionConfig())

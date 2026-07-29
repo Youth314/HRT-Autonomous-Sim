@@ -5,7 +5,7 @@ namespace hps
 {
     RacecarStateNode::RacecarStateNode() : Node("racecar_state_node")
     {
-        RCLCPP_INFO(this->get_logger(), "RacecarStateNode initialized");
+        RCLCPP_DEBUG(this->get_logger(), "RacecarStateNode initialized");
 
         // 注册状态变化回调函数（发布状态消息）
         state_machine_.RegisterStateChangeCallback(std::bind(&RacecarStateNode::PublishState, this, std::placeholders::_1));

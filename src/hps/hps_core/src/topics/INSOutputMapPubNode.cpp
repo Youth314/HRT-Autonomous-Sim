@@ -16,7 +16,7 @@ constexpr double kMinCosLat = 1e-9;
 
 INSOutputMapPubNode::INSOutputMapPubNode() : Node("ins_output_map_pub_node")
 {
-    RCLCPP_INFO(this->get_logger(), "INSOutputMapPubNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "INSOutputMapPubNode has been started.");
 
     this->declare_parameter<std::string>("input_topic", input_topic_);
     this->declare_parameter<std::string>("output_topic", output_topic_);

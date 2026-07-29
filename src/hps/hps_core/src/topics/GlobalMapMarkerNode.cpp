@@ -13,7 +13,7 @@ namespace hps
 GlobalMapMarkerNode::GlobalMapMarkerNode()
 : Node("global_map_marker_node")
 {
-    RCLCPP_INFO(this->get_logger(), "GlobalMapMarkerNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "GlobalMapMarkerNode has been started.");
 
     auto marker_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/core/global_map", marker_qos);

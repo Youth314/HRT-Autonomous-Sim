@@ -8,7 +8,7 @@ namespace hps
 SenseConeBBoxMarkerNode::SenseConeBBoxMarkerNode()
 : Node("sense_cone_bbox_marker_node")
 {
-    RCLCPP_INFO(this->get_logger(), "SenseConeBBoxMarkerNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "SenseConeBBoxMarkerNode has been started.");
 
     marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/sense_cone_bbox/markers", 10);
 

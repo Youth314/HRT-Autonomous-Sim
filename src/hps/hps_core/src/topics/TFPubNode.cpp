@@ -11,7 +11,7 @@ namespace hps {
 
 TFPubNode::TFPubNode() : rclcpp::Node("tf_pub_node")
 {
-    RCLCPP_INFO(this->get_logger(), "TFPubNode has been started.");
+    RCLCPP_DEBUG(this->get_logger(), "TFPubNode has been started.");
 
     // /tf: 动态 TF，常规 volatile QoS
     auto tf_qos = rclcpp::QoS(rclcpp::KeepLast(100)).reliable().durability_volatile();
