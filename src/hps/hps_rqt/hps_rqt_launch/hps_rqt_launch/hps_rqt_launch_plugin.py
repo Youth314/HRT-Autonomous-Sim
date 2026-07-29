@@ -3,7 +3,9 @@ import yaml
 import subprocess
 from datetime import datetime
 import shlex
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable, Tuple
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -18,19 +20,78 @@ from hps_rqt_launch.track_viewer import TrackViewer
 # 赛道文件后缀：*.track.json 是唯一信源（YAML 中间层已移除，xacro 直接解析 JSON）
 TRACK_FILE_SUFFIX = '.track.json'
 
+
+# ==================== 控件配置注册表 ====================
+# 每个配置项一条声明：launch.yaml 键、控件名、类型、默认值、双向转换。
+# 新增配置项只需在 .ui 中拖入控件后在此加一行，
+# 信号接线 / start.yaml 加载 / current_config 构建 / QSettings 保存恢复 / 迁移全部自动完成。
+
+@dataclass(frozen=True)
+class WidgetSpec:
+    """顶层配置项（launch.yaml 顶层键）与控件的映射"""
+    key: str                                        # launch.yaml 顶层键
+    attr: str                                       # 控件在 ui 对象上的属性名
+    kind: str                                       # 'bool'（CheckBox）或 'value'（SpinBox）
+    default: Any                                    # 配置侧默认值（与 launch.yaml 同单位）
+    to_config: Callable[[Any], Any] = lambda v: v   # 控件值 -> 配置值
+    from_config: Callable[[Any], Any] = lambda v: v  # 配置值 -> 控件值
+
+
+@dataclass(frozen=True)
+class TopicSpec:
+    """ros_topics 配置项：三联控件（开关 + 频率 + 模式）或仅开关"""
+    topic: str                              # ROS 话题名（launch.yaml ros_topics 下的键）
+    prefix: str                             # 控件名前缀：<prefix>CheckBox / <prefix>PubRateSpinBox / <prefix>PubModeComboBox
+    default_rate: int = 10
+    default_mode: str = 'Timer'
+    modes: Tuple[str, ...] = ('Timer', 'Trigger')  # pub_mode 可选项
+    has_rate: bool = True
+    has_mode: bool = True
+
+
+# 顶层配置项
+WIDGET_SPECS = [
+    WidgetSpec('gazebo_log', 'GazeboLogCheckBox', 'bool', False),
+    WidgetSpec('gazebo_auto_run', 'GazeboAutoRunCheckBox', 'bool', False),
+    WidgetSpec('terminal_log_output', 'TerminalLogOutputCheckBox', 'bool', False),
+    WidgetSpec('control_snapshot', 'ControlSnapshotCheckBox', 'bool', False),
+    WidgetSpec('foxglove_bridge', 'FoxgloveBridgeCheckBox', 'bool', False),
+    WidgetSpec('final_waypoints_sub_node', 'FinalWaypointsSubNodeCheckBox', 'bool', False),
+    # 执行器命令延迟：launch.yaml 存秒，UI 以毫秒显示
+    WidgetSpec('command_delay', 'ControllerDelaySpinBox', 'value', 0.0,
+               to_config=lambda ms: ms / 1000.0,
+               from_config=lambda s: int(round(float(s) * 1000.0))),
+]
+
+# ros_topics 配置项
+TOPIC_SPECS = [
+    TopicSpec('/sense_cone_bbox', 'SenseConeBBox', default_rate=20, modes=('Timer',)),
+    TopicSpec('/INSOutput', 'INSOutput', default_rate=100),
+    TopicSpec('/current_pose', 'CurrentPose', default_rate=10),
+    TopicSpec('/lidar_output', 'LidarOutput', default_rate=10, modes=('Timer',)),
+    TopicSpec('/ECU_msg', 'AutoResGo', has_rate=False, has_mode=False),
+    TopicSpec('/core/global_map', 'GlobalMapPub', has_rate=False, has_mode=False),
+]
+
+
+def _topic_settings_name(topic):
+    """QSettings 键使用的话题名（与迁移逻辑一致）：/core/global_map -> core_global_map"""
+    return topic.strip('/').replace('/', '_')
+
+
 class HpsRqtLaunchPlugin(Plugin):
     def __init__(self, context):
         """插件初始化函数"""
         super(HpsRqtLaunchPlugin, self).__init__(context)
         self.context = context
-        
+
         self.current_config = {}  # 当前 GUI 配置字典
 
         self.track_config = {}  # 当前选择赛道的配置字典（从对应的 *.track.json 文件中读取）
 
         # 初始化 rqt 插件
         self.init_plugin()
-        # 初始化路径配置 
+        # 初始化路径配置
         self.init_config()
 
         # 加载下拉列表
@@ -42,43 +103,37 @@ class HpsRqtLaunchPlugin(Plugin):
         # 初始化时同步刷新赛道缩略图
         self.update_track_thumbnail()
 
-        # 连接信号和槽
+        # 连接信号和槽（放在最后，避免初始化加载阶段触发回调）
         self.connect_signals()
-    
+
     def connect_signals(self):
         """连接信号和槽的函数"""
-        # Log 设置
-        self._ui.GazeboLogCheckBox.toggled.connect(self.on_GazeboLogCheckBox_toggled)
-        self._ui.TerminalLogOutputCheckBox.toggled.connect(self.on_TerminalLogOutputCheckBox_toggled)
-        self._ui.ControlSnapshotCheckBox.toggled.connect(self.on_ControlSnapshotCheckBox_toggled)
-        self._ui.ControllerDelaySpinBox.valueChanged.connect(self.on_ControllerDelaySpinBox_valueChanged)
+        # 顶层配置项（注册表驱动）
+        for spec in WIDGET_SPECS:
+            widget = getattr(self._ui, spec.attr)
+            if spec.kind == 'bool':
+                widget.toggled.connect(
+                    lambda checked, s=spec: self._on_bool_spec_toggled(s, checked))
+            else:
+                widget.valueChanged.connect(
+                    lambda value, s=spec: self._on_value_spec_changed(s, value))
+
+        # 话题配置项（注册表驱动）
+        for spec in TOPIC_SPECS:
+            getattr(self._ui, spec.prefix + 'CheckBox').toggled.connect(
+                lambda checked, s=spec: self._on_topic_enabled_toggled(s, checked))
+            if spec.has_rate:
+                getattr(self._ui, spec.prefix + 'PubRateSpinBox').valueChanged.connect(
+                    lambda value, s=spec: self._on_topic_rate_changed(s, value))
+            if spec.has_mode:
+                getattr(self._ui, spec.prefix + 'PubModeComboBox').currentIndexChanged.connect(
+                    lambda index, s=spec: self._on_topic_mode_changed(s, index))
+
         # 其他设置
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
-        self._ui.FoxgloveBridgeCheckBox.toggled.connect(self.on_FoxgloveBridgeCheckBox_toggled)
-        self._ui.FinalWaypointsSubNodeCheckBox.toggled.connect(self.on_FinalWaypointsSubNodeCheckBox_toggled)
-        self._ui.AutoResGoCheckBox.toggled.connect(self.on_AutoResGoCheckBox_toggled)
-        self._ui.GazeboAutoRunCheckBox.toggled.connect(self.on_GazeboAutoRunCheckBox_toggled)
-        self._ui.GlobalMapPubCheckBox.toggled.connect(self.on_GlobalMapPubCheckBox_toggled)
         # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
-        # ROS2 话题
-        # /sense_cone_bbox
-        self._ui.SenseConeBBoxCheckBox.toggled.connect(self.on_SenseConeBBoxCheckBox_toggled)
-        self._ui.SenseConeBBoxPubRateSpinBox.valueChanged.connect(self.on_SenseConeBBoxPubRateSpinBox_valueChanged)
-        self._ui.SenseConeBBoxPubModeComboBox.currentIndexChanged.connect(self.on_SenseConeBBoxPubModeComboBox_currentIndexChanged)
-        # /INSOutput
-        self._ui.INSOutputCheckBox.toggled.connect(self.on_INSOutputCheckBox_toggled)
-        self._ui.INSOutputPubRateSpinBox.valueChanged.connect(self.on_INSOutputPubRateSpinBox_valueChanged)
-        self._ui.INSOutputPubModeComboBox.currentIndexChanged.connect(self.on_INSOutputPubModeComboBox_currentIndexChanged)
-        # /current_pose
-        self._ui.CurrentPoseCheckBox.toggled.connect(self.on_CurrentPoseCheckBox_toggled)
-        self._ui.CurrentPosePubRateSpinBox.valueChanged.connect(self.on_CurrentPosePubRateSpinBox_valueChanged)
-        self._ui.CurrentPosePubModeComboBox.currentIndexChanged.connect(self.on_CurrentPosePubModeComboBox_currentIndexChanged)
-        # /lidar_output
-        self._ui.LidarOutputCheckBox.toggled.connect(self.on_LidarOutputCheckBox_toggled)
-        self._ui.LidarOutputPubRateSpinBox.valueChanged.connect(self.on_LidarOutputPubRateSpinBox_valueChanged)
-        self._ui.LidarOutputPubModeComboBox.currentIndexChanged.connect(self.on_LidarOutputPubModeComboBox_currentIndexChanged)
 
     # ========================= 初始化 =========================
 
@@ -118,29 +173,19 @@ class HpsRqtLaunchPlugin(Plugin):
 
     # rqt 插件初始化
     def load_start_config_to_gui(self):
-        """将 config.yaml 的内容加载到 GUI 上"""
-        # 首先读取配置文件，得到一个字典
-        start_config = self.read_yaml(self.start_config_path)
+        """将 start.yaml 的内容加载到 GUI 上"""
+        # 首先读取配置文件，得到一个字典（缓存供 restore_settings 兜底使用）
+        self.start_config = self.read_yaml(self.start_config_path)
+        start_config = self.start_config
 
-        # ============= 加载 Gazebo Log 设置 =============
-        gazebo_log = start_config.get('gazebo_log', False)
-        self._ui.GazeboLogCheckBox.setChecked(gazebo_log)
-
-        # ============= 加载 Gazebo 自动运行设置 =============
-        gazebo_auto_run = start_config.get('gazebo_auto_run', False)
-        self._ui.GazeboAutoRunCheckBox.setChecked(gazebo_auto_run)
-
-        # ============= 加载 Terminal Log Output 设置 =============
-        terminal_log_output = start_config.get('terminal_log_output', False)
-        self._ui.TerminalLogOutputCheckBox.setChecked(terminal_log_output)
-
-        # ============= 加载 Control Snapshot 设置 =============
-        control_snapshot = start_config.get('control_snapshot', False)
-        self._ui.ControlSnapshotCheckBox.setChecked(control_snapshot)
-
-        # ============= 加载执行器命令延迟设置（launch.yaml 存秒，UI 显示毫秒） =============
-        command_delay = start_config.get('command_delay', 0.0)
-        self._ui.ControllerDelaySpinBox.setValue(int(round(command_delay * 1000.0)))
+        # ============= 加载顶层配置项（注册表驱动） =============
+        for spec in WIDGET_SPECS:
+            widget = getattr(self._ui, spec.attr)
+            value = start_config.get(spec.key, spec.default)
+            if spec.kind == 'bool':
+                widget.setChecked(bool(value))
+            else:
+                widget.setValue(spec.from_config(value))
 
         # ============= 加载赛道列表 =============
         track = start_config.get('track', '')
@@ -158,34 +203,17 @@ class HpsRqtLaunchPlugin(Plugin):
             print(f'[WARNING] 配置文件中的赛道 "{track_name}" 不在下拉列表中，已设置为默认赛道', flush=True)
             track_combo.setCurrentIndex(0)
 
-        # ============= 加载 Foxglove Bridge 设置 =============
-        foxglove_bridge = start_config.get('foxglove_bridge', False)
-        self._ui.FoxgloveBridgeCheckBox.setChecked(foxglove_bridge)
-
-        # ============= 加载 Final Waypoints Sub Node 设置 =============
-        final_waypoints_sub_node = start_config.get('final_waypoints_sub_node', False)
-        self._ui.FinalWaypointsSubNodeCheckBox.setChecked(final_waypoints_sub_node)
-
-        # ============= 加载 ECU_msg 自动发布设置 =============
-        auto_res_go = start_config.get('ros_topics', {}).get('/ECU_msg', {}).get('enabled', False)
-        self._ui.AutoResGoCheckBox.setChecked(auto_res_go)
-
-        # ============= 加载话题设置 =============
+        # ============= 加载话题设置（注册表驱动） =============
         ros_topics = start_config.get('ros_topics', {})
-        self._ui.SenseConeBBoxCheckBox.setChecked(ros_topics.get('/sense_cone_bbox', False).get('enabled', False))
-        self._ui.SenseConeBBoxPubModeComboBox.setCurrentText(ros_topics.get('/sense_cone_bbox', {}).get('pub_mode', 'Timer'))
-        self._ui.SenseConeBBoxPubRateSpinBox.setValue(ros_topics.get('/sense_cone_bbox', {}).get('pub_rate', 10))
-        self._ui.INSOutputCheckBox.setChecked(ros_topics.get('/INSOutput', False).get('enabled', False))
-        self._ui.INSOutputPubModeComboBox.setCurrentText(ros_topics.get('/INSOutput', {}).get('pub_mode', 'Timer'))
-        self._ui.INSOutputPubRateSpinBox.setValue(ros_topics.get('/INSOutput', {}).get('pub_rate', 10))
-        self._ui.CurrentPoseCheckBox.setChecked(ros_topics.get('/current_pose', False).get('enabled', False))
-        self._ui.CurrentPosePubModeComboBox.setCurrentText(ros_topics.get('/current_pose', {}).get('pub_mode', 'Timer'))
-        self._ui.CurrentPosePubRateSpinBox.setValue(ros_topics.get('/current_pose', {}).get('pub_rate', 10))
-        self._ui.LidarOutputCheckBox.setChecked(ros_topics.get('/lidar_output', False).get('enabled', False))
-        self._ui.LidarOutputPubModeComboBox.setCurrentText(ros_topics.get('/lidar_output', {}).get('pub_mode', 'Timer'))
-        self._ui.LidarOutputPubRateSpinBox.setValue(ros_topics.get('/lidar_output', {}).get('pub_rate', 10))
-
-        self._ui.GlobalMapPubCheckBox.setChecked(ros_topics.get('/core/global_map', False).get('enabled', False))
+        for spec in TOPIC_SPECS:
+            topic_config = ros_topics.get(spec.topic, {}) or {}
+            getattr(self._ui, spec.prefix + 'CheckBox').setChecked(topic_config.get('enabled', False))
+            if spec.has_mode:
+                getattr(self._ui, spec.prefix + 'PubModeComboBox').setCurrentText(
+                    topic_config.get('pub_mode', spec.default_mode))
+            if spec.has_rate:
+                getattr(self._ui, spec.prefix + 'PubRateSpinBox').setValue(
+                    topic_config.get('pub_rate', spec.default_rate))
 
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
@@ -193,14 +221,7 @@ class HpsRqtLaunchPlugin(Plugin):
         track_name = self.relative_file_to_track_name(self._ui.TrackSelector.currentText())
 
         start_pose_from_yaml = track_config.get('start_pose', {})
-        self.terminal_log_output = self._ui.TerminalLogOutputCheckBox.isChecked()  # 记录当前 Terminal Log Output 的状态，供启动仿真时使用
         self.current_config = {
-            'gazebo_log': self._ui.GazeboLogCheckBox.isChecked(),
-            'gazebo_auto_run': self._ui.GazeboAutoRunCheckBox.isChecked(),
-            'terminal_log_output': self._ui.TerminalLogOutputCheckBox.isChecked(),
-            'foxglove_bridge': self._ui.FoxgloveBridgeCheckBox.isChecked(),
-            'final_waypoints_sub_node': self._ui.FinalWaypointsSubNodeCheckBox.isChecked(),
-            'command_delay': self._ui.ControllerDelaySpinBox.value() / 1000.0,
             'track': {
                 'name': track_name,
                 'start_pose': {
@@ -212,42 +233,31 @@ class HpsRqtLaunchPlugin(Plugin):
                     'yaw': start_pose_from_yaml.get('yaw', 0.0),
                 }
             },
-            'ros_topics': {
-                '/sense_cone_bbox': {
-                    'enabled': self._ui.SenseConeBBoxCheckBox.isChecked(),
-                    'pub_mode': self._ui.SenseConeBBoxPubModeComboBox.currentText(),
-                    'pub_rate': self._ui.SenseConeBBoxPubRateSpinBox.value()
-                },
-                '/INSOutput': {
-                    'enabled': self._ui.INSOutputCheckBox.isChecked(),
-                    'pub_mode': self._ui.INSOutputPubModeComboBox.currentText(),
-                    'pub_rate': self._ui.INSOutputPubRateSpinBox.value()
-                },
-                '/current_pose': {
-                    'enabled': self._ui.CurrentPoseCheckBox.isChecked(),
-                    'pub_mode': self._ui.CurrentPosePubModeComboBox.currentText(),
-                    'pub_rate': self._ui.CurrentPosePubRateSpinBox.value()
-                },
-                '/lidar_output': {
-                    'enabled': self._ui.LidarOutputCheckBox.isChecked(),
-                    'pub_mode': self._ui.LidarOutputPubModeComboBox.currentText(),
-                    'pub_rate': self._ui.LidarOutputPubRateSpinBox.value()
-                },
-                '/ECU_msg': {
-                    'enabled': self._ui.AutoResGoCheckBox.isChecked(),
-                },
-                '/core/global_map': {
-                    'enabled': self._ui.GlobalMapPubCheckBox.isChecked(),
-                }
-            }
+            'ros_topics': {},
         }
-        
+
+        # 顶层配置项（注册表驱动）
+        for spec in WIDGET_SPECS:
+            widget = getattr(self._ui, spec.attr)
+            if spec.kind == 'bool':
+                self.current_config[spec.key] = widget.isChecked()
+            else:
+                self.current_config[spec.key] = spec.to_config(widget.value())
+
+        # 话题配置项（注册表驱动）
+        for spec in TOPIC_SPECS:
+            topic_config = {'enabled': getattr(self._ui, spec.prefix + 'CheckBox').isChecked()}
+            if spec.has_mode:
+                topic_config['pub_mode'] = getattr(self._ui, spec.prefix + 'PubModeComboBox').currentText()
+            if spec.has_rate:
+                topic_config['pub_rate'] = getattr(self._ui, spec.prefix + 'PubRateSpinBox').value()
+            self.current_config['ros_topics'][spec.topic] = topic_config
 
     def init_plugin(self):
         """插件初始化"""
         # 设置对象名称
         self.setObjectName('HpsRqtLaunchPlugin')
-        # 创建QWidget实例
+        # 创建QWidget实例并设置到widget上
         self._widget = QWidget()
         # 创建UI实例并设置到widget上
         self._ui = Ui_HRTPerceptionSimLaunch()
@@ -332,52 +342,36 @@ class HpsRqtLaunchPlugin(Plugin):
             print(f'{name} 目录不存在: {directory}', flush=True)
         # 加载完成后恢复信号
         combo.blockSignals(False)
-    
+
     def load_qcombo(self):
         """加载所有下拉列表"""
         self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, TRACK_FILE_SUFFIX)
-        # ROS2 话题发布模式下拉列表
-        pub_mode_options = ["Trigger", "Timer"]
-        self._ui.SenseConeBBoxPubModeComboBox.addItems(["Timer"])
-        self._ui.INSOutputPubModeComboBox.addItems(pub_mode_options)
-        self._ui.CurrentPosePubModeComboBox.addItems(pub_mode_options)
-        self._ui.LidarOutputPubModeComboBox.addItems(["Timer"])
+        # 话题发布模式下拉列表（注册表驱动）
+        for spec in TOPIC_SPECS:
+            if spec.has_mode:
+                getattr(self._ui, spec.prefix + 'PubModeComboBox').addItems(list(spec.modes))
 
     def save_settings(self, plugin_settings, instance_settings):
         """Save all widget states to instance_settings for rqt perspective persistence."""
         ui = self._ui
 
-        # Top-level checkboxes
-        instance_settings.set_value('widgets/gazebo_log', ui.GazeboLogCheckBox.isChecked())
-        instance_settings.set_value('widgets/gazebo_auto_run', ui.GazeboAutoRunCheckBox.isChecked())
-        instance_settings.set_value('widgets/terminal_log_output', ui.TerminalLogOutputCheckBox.isChecked())
-        instance_settings.set_value('widgets/control_snapshot', ui.ControlSnapshotCheckBox.isChecked())
-        instance_settings.set_value('widgets/command_delay', ui.ControllerDelaySpinBox.value())
-        instance_settings.set_value('widgets/foxglove_bridge', ui.FoxgloveBridgeCheckBox.isChecked())
-        instance_settings.set_value('widgets/final_waypoints_sub_node', ui.FinalWaypointsSubNodeCheckBox.isChecked())
-        instance_settings.set_value('widgets/auto_res_go', ui.AutoResGoCheckBox.isChecked())
-        instance_settings.set_value('widgets/global_map_pub', ui.GlobalMapPubCheckBox.isChecked())
+        # 顶层配置项（注册表驱动，存控件侧原始值）
+        for spec in WIDGET_SPECS:
+            widget = getattr(ui, spec.attr)
+            value = widget.isChecked() if spec.kind == 'bool' else widget.value()
+            instance_settings.set_value(f'widgets/{spec.key}', value)
 
-        # ROS topic widgets — triplets (CheckBox + PubRateSpinBox + PubModeComboBox)
-        instance_settings.set_value('widgets/ros_topics/sense_cone_bbox/enabled', ui.SenseConeBBoxCheckBox.isChecked())
-        instance_settings.set_value('widgets/ros_topics/sense_cone_bbox/pub_rate', ui.SenseConeBBoxPubRateSpinBox.value())
-        instance_settings.set_value('widgets/ros_topics/sense_cone_bbox/pub_mode', ui.SenseConeBBoxPubModeComboBox.currentText())
-
-        instance_settings.set_value('widgets/ros_topics/INSOutput/enabled', ui.INSOutputCheckBox.isChecked())
-        instance_settings.set_value('widgets/ros_topics/INSOutput/pub_rate', ui.INSOutputPubRateSpinBox.value())
-        instance_settings.set_value('widgets/ros_topics/INSOutput/pub_mode', ui.INSOutputPubModeComboBox.currentText())
-
-        instance_settings.set_value('widgets/ros_topics/current_pose/enabled', ui.CurrentPoseCheckBox.isChecked())
-        instance_settings.set_value('widgets/ros_topics/current_pose/pub_rate', ui.CurrentPosePubRateSpinBox.value())
-        instance_settings.set_value('widgets/ros_topics/current_pose/pub_mode', ui.CurrentPosePubModeComboBox.currentText())
-
-        instance_settings.set_value('widgets/ros_topics/lidar_output/enabled', ui.LidarOutputCheckBox.isChecked())
-        instance_settings.set_value('widgets/ros_topics/lidar_output/pub_rate', ui.LidarOutputPubRateSpinBox.value())
-        instance_settings.set_value('widgets/ros_topics/lidar_output/pub_mode', ui.LidarOutputPubModeComboBox.currentText())
-
-        # ROS topic singles (checkbox-only, no pub_rate or pub_mode)
-        instance_settings.set_value('widgets/ros_topics/ECU_msg/enabled', ui.AutoResGoCheckBox.isChecked())
-        instance_settings.set_value('widgets/ros_topics/global_map/enabled', ui.GlobalMapPubCheckBox.isChecked())
+        # 话题配置项（注册表驱动）
+        for spec in TOPIC_SPECS:
+            clean_name = _topic_settings_name(spec.topic)
+            instance_settings.set_value(f'widgets/ros_topics/{clean_name}/enabled',
+                                        getattr(ui, spec.prefix + 'CheckBox').isChecked())
+            if spec.has_rate:
+                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_rate',
+                                            getattr(ui, spec.prefix + 'PubRateSpinBox').value())
+            if spec.has_mode:
+                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_mode',
+                                            getattr(ui, spec.prefix + 'PubModeComboBox').currentText())
 
         instance_settings.set_value('widgets/track/name', ui.TrackSelector.currentText())
 
@@ -398,30 +392,28 @@ class HpsRqtLaunchPlugin(Plugin):
             try:
                 launch_config = self.read_yaml(launch_path)
                 if launch_config:
-                    # Migrate top-level bools
-                    for key in ['gazebo_log', 'gazebo_auto_run', 'foxglove_bridge', 'final_waypoints_sub_node',
-                                'terminal_log_output', 'control_snapshot']:
-                        if key in launch_config:
-                            instance_settings.set_value(f'widgets/{key}', launch_config[key])
-
-                    # Migrate command delay（launch.yaml 存秒，UI/QSettings 存毫秒）
-                    if 'command_delay' in launch_config:
-                        instance_settings.set_value('widgets/command_delay', float(launch_config['command_delay']) * 1000.0)
+                    # 迁移顶层配置项（注册表驱动，value 型转为控件侧单位）
+                    for spec in WIDGET_SPECS:
+                        if spec.key in launch_config:
+                            value = launch_config[spec.key]
+                            if spec.kind != 'bool':
+                                value = spec.from_config(value)
+                            instance_settings.set_value(f'widgets/{spec.key}', value)
 
                     # Migrate track name
                     if 'track' in launch_config and 'name' in launch_config['track']:
                         instance_settings.set_value('widgets/track/name', launch_config['track']['name'])
 
-                    # Migrate ROS topics
+                    # 迁移话题配置（注册表驱动）
                     if 'ros_topics' in launch_config:
-                        for topic_name, topic_config in launch_config['ros_topics'].items():
-                            # Normalize topic name: /sense_cone_bbox → sense_cone_bbox
-                            clean_name = topic_name.strip('/').replace('/', '_')
+                        for spec in TOPIC_SPECS:
+                            topic_config = launch_config['ros_topics'][spec.topic]
+                            clean_name = _topic_settings_name(spec.topic)
                             if 'enabled' in topic_config:
                                 instance_settings.set_value(f'widgets/ros_topics/{clean_name}/enabled', topic_config['enabled'])
-                            if 'pub_mode' in topic_config:
+                            if spec.has_mode and 'pub_mode' in topic_config:
                                 instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_mode', topic_config['pub_mode'])
-                            if 'pub_rate' in topic_config:
+                            if spec.has_rate and 'pub_rate' in topic_config:
                                 instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_rate', topic_config['pub_rate'])
             except Exception:
                 pass  # Migration failure is non-fatal
@@ -431,73 +423,34 @@ class HpsRqtLaunchPlugin(Plugin):
         ros_defaults = start.get('ros_topics', {})
         ui = self._ui
 
-        # Top-level checkboxes
-        ui.GazeboLogCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/gazebo_log', start.get('gazebo_log', False))))
-        ui.GazeboAutoRunCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/gazebo_auto_run', start.get('gazebo_auto_run', False))))
-        ui.TerminalLogOutputCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/terminal_log_output', start.get('terminal_log_output', False))))
-        ui.ControlSnapshotCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/control_snapshot', start.get('control_snapshot', False))))
-        ui.ControllerDelaySpinBox.setValue(
-            int(round(float(instance_settings.value('widgets/command_delay', start.get('command_delay', 0.0) * 1000.0)))))
-        ui.FoxgloveBridgeCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/foxglove_bridge', start.get('foxglove_bridge', False))))
-        ui.FinalWaypointsSubNodeCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/final_waypoints_sub_node', start.get('final_waypoints_sub_node', False))))
+        # 顶层配置项（注册表驱动）
+        for spec in WIDGET_SPECS:
+            widget = getattr(ui, spec.attr)
+            fallback = start.get(spec.key, spec.default)
+            if spec.kind == 'bool':
+                widget.setChecked(
+                    self._coerce_bool(instance_settings.value(f'widgets/{spec.key}', fallback)))
+            else:
+                stored = instance_settings.value(f'widgets/{spec.key}', None)
+                if stored is None:
+                    # 无存档值：从配置侧默认值转换为控件侧单位
+                    widget.setValue(spec.from_config(fallback))
+                else:
+                    # 存档值为控件侧原始单位，直接回填
+                    widget.setValue(int(round(float(stored))))
 
-        ui.AutoResGoCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/auto_res_go', False)))
-        ui.GlobalMapPubCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/global_map_pub', False)))
-
-        # ROS topic widgets — match the key names used in save_settings
-        # sense_cone_bbox
-        topic = ros_defaults.get('/sense_cone_bbox', {})
-        ui.SenseConeBBoxCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/ros_topics/sense_cone_bbox/enabled', topic.get('enabled', False))))
-        ui.SenseConeBBoxPubRateSpinBox.setValue(
-            int(instance_settings.value('widgets/ros_topics/sense_cone_bbox/pub_rate', topic.get('pub_rate', 10))))
-        ui.SenseConeBBoxPubModeComboBox.setCurrentText(
-            str(instance_settings.value('widgets/ros_topics/sense_cone_bbox/pub_mode', topic.get('pub_mode', 'Timer'))))
-
-        # INSOutput
-        topic = ros_defaults.get('/INSOutput', {})
-        ui.INSOutputCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/ros_topics/INSOutput/enabled', topic.get('enabled', False))))
-        ui.INSOutputPubRateSpinBox.setValue(
-            int(instance_settings.value('widgets/ros_topics/INSOutput/pub_rate', topic.get('pub_rate', 10))))
-        ui.INSOutputPubModeComboBox.setCurrentText(
-            str(instance_settings.value('widgets/ros_topics/INSOutput/pub_mode', topic.get('pub_mode', 'Timer'))))
-
-        # current_pose
-        topic = ros_defaults.get('/current_pose', {})
-        ui.CurrentPoseCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/ros_topics/current_pose/enabled', topic.get('enabled', False))))
-        ui.CurrentPosePubRateSpinBox.setValue(
-            int(instance_settings.value('widgets/ros_topics/current_pose/pub_rate', topic.get('pub_rate', 10))))
-        ui.CurrentPosePubModeComboBox.setCurrentText(
-            str(instance_settings.value('widgets/ros_topics/current_pose/pub_mode', topic.get('pub_mode', 'Timer'))))
-
-        # lidar_output
-        topic = ros_defaults.get('/lidar_output', {})
-        ui.LidarOutputCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/ros_topics/lidar_output/enabled', topic.get('enabled', False))))
-        ui.LidarOutputPubRateSpinBox.setValue(
-            int(instance_settings.value('widgets/ros_topics/lidar_output/pub_rate', topic.get('pub_rate', 10))))
-        ui.LidarOutputPubModeComboBox.setCurrentText(
-            str(instance_settings.value('widgets/ros_topics/lidar_output/pub_mode', topic.get('pub_mode', 'Timer'))))
-
-        # ECU_msg (AutoResGo)
-        topic = ros_defaults.get('/ECU_msg', {})
-        ui.AutoResGoCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/ros_topics/ECU_msg/enabled', topic.get('enabled', False))))
-
-        # global_map
-        topic = ros_defaults.get('/core/global_map', {})
-        ui.GlobalMapPubCheckBox.setChecked(
-            self._coerce_bool(instance_settings.value('widgets/ros_topics/global_map/enabled', topic.get('enabled', False))))
+        # 话题配置项（注册表驱动）
+        for spec in TOPIC_SPECS:
+            clean_name = _topic_settings_name(spec.topic)
+            topic = ros_defaults.get(spec.topic, {})
+            getattr(ui, spec.prefix + 'CheckBox').setChecked(
+                self._coerce_bool(instance_settings.value(f'widgets/ros_topics/{clean_name}/enabled', topic.get('enabled', False))))
+            if spec.has_rate:
+                getattr(ui, spec.prefix + 'PubRateSpinBox').setValue(
+                    int(instance_settings.value(f'widgets/ros_topics/{clean_name}/pub_rate', topic.get('pub_rate', spec.default_rate))))
+            if spec.has_mode:
+                getattr(ui, spec.prefix + 'PubModeComboBox').setCurrentText(
+                    str(instance_settings.value(f'widgets/ros_topics/{clean_name}/pub_mode', topic.get('pub_mode', spec.default_mode))))
 
         # Track selector
         start_track = start.get('track', {}).get('name', '')
@@ -508,36 +461,36 @@ class HpsRqtLaunchPlugin(Plugin):
         ui.TrackSelector.setCurrentText(saved_track)
 
     # ======================== GUI 回调 =========================
-    # 回调函数命名规范：on_<组件名>_<事件名>
-    
-    def on_GazeboLogCheckBox_toggled(self, checked):
-        """处理 Gazebo Log 复选框切换事件的回调函数"""
-        self.current_config['gazebo_log'] = checked
+    # 注册表配置项由通用回调处理；专用回调保持 on_<组件名>_<事件名> 命名
 
-    def on_GazeboAutoRunCheckBox_toggled(self, checked):
-        """处理 Gazebo 自动运行复选框切换事件的回调函数"""
-        self.current_config['gazebo_auto_run'] = checked
+    def _on_bool_spec_toggled(self, spec, checked):
+        """布尔配置项（CheckBox）切换的通用回调"""
+        self.current_config[spec.key] = checked
 
-    def on_TerminalLogOutputCheckBox_toggled(self, checked):
-        """处理 Terminal Log Output 复选框切换事件的回调函数"""
-        self.current_config['terminal_log_output'] = checked
-        self.terminal_log_output = checked
+    def _on_value_spec_changed(self, spec, value):
+        """数值配置项（SpinBox）变化的通用回调（经 to_config 转换后写入配置）"""
+        self.current_config[spec.key] = spec.to_config(value)
 
-    def on_ControlSnapshotCheckBox_toggled(self, checked):
-        """处理 Control Snapshot 复选框切换事件的回调函数"""
-        self.current_config['control_snapshot'] = checked
+    def _on_topic_enabled_toggled(self, spec, checked):
+        """话题开关切换的通用回调"""
+        self.current_config['ros_topics'][spec.topic]['enabled'] = checked
 
-    def on_ControllerDelaySpinBox_valueChanged(self, value):
-        """处理执行器命令延迟数值变化事件的回调函数（UI 单位 ms，落盘 launch.yaml 为秒）"""
-        self.current_config['command_delay'] = value / 1000.0
+    def _on_topic_rate_changed(self, spec, value):
+        """话题发布频率变化的通用回调"""
+        self.current_config['ros_topics'][spec.topic]['pub_rate'] = value
+
+    def _on_topic_mode_changed(self, spec, index):
+        """话题发布模式变化的通用回调（索引无用，统一取 currentText）"""
+        combo = getattr(self._ui, spec.prefix + 'PubModeComboBox')
+        self.current_config['ros_topics'][spec.topic]['pub_mode'] = combo.currentText()
 
     def on_StartSimulation_clicked(self):
         """处理start按钮点击事件的回调函数"""
         self.save_config_to_yaml(self.hps_core_config_path)
         # 启动 Gazebo 仿真（通过 subprocess 启动 ros2 launch 命令）
         try:
-            command = f"ros2 launch hps_core hps_core.launch.py "
-            if self.terminal_log_output:
+            command = "ros2 launch hps_core hps_core.launch.py "
+            if self._ui.TerminalLogOutputCheckBox.isChecked():
                 # 使用 HPS_LOG_DIR
                 log_dir = os.path.join(os.getenv('HPS_LOG_DIR'), 'terminal_logs')
                 os.makedirs(log_dir, exist_ok=True)
@@ -575,72 +528,4 @@ class HpsRqtLaunchPlugin(Plugin):
         self.load_files_to_qcombo("Tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, TRACK_FILE_SUFFIX)
         # 刷新赛道缩略图
         self.update_track_thumbnail()
-    
-    def on_FoxgloveBridgeCheckBox_toggled(self, checked):
-        """处理 Foxglove Bridge 复选框切换事件的回调函数"""
-        self.current_config['foxglove_bridge'] = checked
-
-    def on_FinalWaypointsSubNodeCheckBox_toggled(self, checked):
-        """处理 Final Waypoints Sub Node 复选框切换事件的回调函数"""
-        self.current_config['final_waypoints_sub_node'] = checked
-
-    def on_AutoResGoCheckBox_toggled(self, checked):
-        """处理自动发布 ECU_msg 的复选框切换事件的回调函数"""
-        self.current_config['ros_topics']['/ECU_msg']['enabled'] = checked
-
-    def on_SenseConeBBoxCheckBox_toggled(self, checked):
-        """处理 /sense_cone_bbox 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/sense_cone_bbox']['enabled'] = checked
-
-    def on_SenseConeBBoxPubRateSpinBox_valueChanged(self, value):
-        """处理 /sense_cone_bbox 发布频率数值变化事件的回调函数"""
-        self.current_config['ros_topics']['/sense_cone_bbox']['pub_rate'] = value
-
-    def on_SenseConeBBoxPubModeComboBox_currentIndexChanged(self, index):
-        """处理 /sense_cone_bbox 发布模式变化事件的回调函数"""
-        mode = self._ui.SenseConeBBoxPubModeComboBox.currentText()
-        self.current_config['ros_topics']['/sense_cone_bbox']['pub_mode'] = mode
-
-    def on_INSOutputCheckBox_toggled(self, checked):
-        """处理 /INSOutput 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/INSOutput']['enabled'] = checked
-
-    def on_INSOutputPubRateSpinBox_valueChanged(self, value):
-        """处理 /INSOutput 发布频率数值变化事件的回调函数"""
-        self.current_config['ros_topics']['/INSOutput']['pub_rate'] = value
-
-    def on_INSOutputPubModeComboBox_currentIndexChanged(self, index):
-        """处理 /INSOutput 发布模式变化事件的回调函数"""
-        mode = self._ui.INSOutputPubModeComboBox.currentText()
-        self.current_config['ros_topics']['/INSOutput']['pub_mode'] = mode
-
-    def on_CurrentPoseCheckBox_toggled(self, checked):
-        """处理 /current_pose 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/current_pose']['enabled'] = checked
-
-    def on_CurrentPosePubRateSpinBox_valueChanged(self, value):
-        """处理 /current_pose 发布频率数值变化事件的回调函数"""
-        self.current_config['ros_topics']['/current_pose']['pub_rate'] = value
-
-    def on_CurrentPosePubModeComboBox_currentIndexChanged(self, index):
-        """处理 /current_pose 发布模式变化事件的回调函数"""
-        mode = self._ui.CurrentPosePubModeComboBox.currentText()
-        self.current_config['ros_topics']['/current_pose']['pub_mode'] = mode
-
-    def on_LidarOutputCheckBox_toggled(self, checked):
-        """处理 /lidar_output 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/lidar_output']['enabled'] = checked
-
-    def on_LidarOutputPubRateSpinBox_valueChanged(self, value):
-        """处理 /lidar_output 发布频率数值变化事件的回调函数"""
-        self.current_config['ros_topics']['/lidar_output']['pub_rate'] = value
-
-    def on_LidarOutputPubModeComboBox_currentIndexChanged(self, index):
-        """处理 /lidar_output 发布模式变化事件的回调函数"""
-        mode = self._ui.LidarOutputPubModeComboBox.currentText()
-        self.current_config['ros_topics']['/lidar_output']['pub_mode'] = mode
-
-    def on_GlobalMapPubCheckBox_toggled(self, checked):
-        """处理 /core/global_map 话题开关切换事件的回调函数"""
-        self.current_config['ros_topics']['/core/global_map']['enabled'] = checked
     # ==========================================================
