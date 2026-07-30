@@ -29,6 +29,12 @@ public:
         this->dynamics_ = initialDynamics;
         this->wheelState_ = initialWheelState;
         this->tireForces_ = {};
+
+        // 执行器状态以初始轮状态播种（默认全零，即静止直行）
+        this->steerCmd_ = (initialWheelState.front_left.steering_angle +
+                           initialWheelState.front_right.steering_angle) / 2.0;
+        this->wheelSpeedCmd_ = initialWheelState.rear_left.wheel_speed;
+
         this->prevVXBody_ = 0.0;
         this->vXBodyInitialized_ = false;
     }
@@ -50,6 +56,7 @@ public:
             StepTires(body, subDt);
             const BodyWrench wrench = ComputeWrench(body);
             IntegrateState(subDt, body, wrench);
+            ApplyStandstillClamp(cmd);
         }
     }
 
@@ -85,6 +92,11 @@ private:
     static constexpr double kSlipRatioEps = 1e-3;
     // Ackermann 单轮转向半径下限（m）：小于此值时退化为平均转角
     static constexpr double kMinAckermannRadius = 0.1;
+    // 零速箝位阈值（m/s 与 rad/s）：命令为零且整车运动量低于此值时直接停住。
+    // 纵向力在 vx 穿越 0 时会反向，本质是干摩擦，不箝位会留下约
+    // 加速度*子步长 量级的往复颤振。
+    static constexpr double kStandstillSpeed = 0.02;
+    static constexpr double kStandstillYawRate = 0.02;
     // 参数兜底下限，用于避免除零
     static constexpr double kParamEps = 1e-6;
 
@@ -129,29 +141,30 @@ private:
         const double maxWheelSpeed = this->params_.max_wheel_speed;
 
         // 1) 方向执行器：目标转角限幅 + 角速度限幅
+        // 执行器自身持有转角状态，不从左右前轮角反推：启用 Ackermann 几何后
+        // 左右轮角的平均值并不等于下发的平均转角（atan 非线性，满舵时偏差约 3%），
+        // 反推会把这个偏差喂回限幅器，形成稳态误差。
         const double targetSteer = std::clamp(
             cmd.steering_angle,
             -maxSteeringAngle,
             maxSteeringAngle);
 
-        const double currentSteer =
-            (this->wheelState_.front_left.steering_angle + this->wheelState_.front_right.steering_angle) / 2.0;
-        const double steerDelta = targetSteer - currentSteer;
+        const double steerDelta = targetSteer - this->steerCmd_;
         const double maxSteerStep = maxSteeringRate * dt;
-        const double nextSteer = currentSteer + std::clamp(steerDelta, -maxSteerStep, maxSteerStep);
+        this->steerCmd_ += std::clamp(steerDelta, -maxSteerStep, maxSteerStep);
 
         // 写入下一个转角（后轮不转；前轮按是否启用 Ackermann 几何区分左右）
         if(this->params_.ackermann_steering)
         {
             const double wheelbase = this->params_.Wheelbase();
             const double trackWidth = this->params_.track_width;
-            this->wheelState_.front_left.steering_angle = CalculateAckermannAngle(nextSteer, wheelbase, trackWidth, true);
-            this->wheelState_.front_right.steering_angle = CalculateAckermannAngle(nextSteer, wheelbase, trackWidth, false);
+            this->wheelState_.front_left.steering_angle = CalculateAckermannAngle(this->steerCmd_, wheelbase, trackWidth, true);
+            this->wheelState_.front_right.steering_angle = CalculateAckermannAngle(this->steerCmd_, wheelbase, trackWidth, false);
         }
         else
         {
-            this->wheelState_.front_left.steering_angle = nextSteer;
-            this->wheelState_.front_right.steering_angle = nextSteer;
+            this->wheelState_.front_left.steering_angle = this->steerCmd_;
+            this->wheelState_.front_right.steering_angle = this->steerCmd_;
         }
         this->wheelState_.rear_left.steering_angle = 0.0;
         this->wheelState_.rear_right.steering_angle = 0.0;
@@ -162,18 +175,35 @@ private:
             -maxWheelSpeed,
             maxWheelSpeed);
 
-        const double currentWheelSpeed = this->wheelState_.rear_left.wheel_speed;
-        const double speedDelta = targetWheelSpeed - currentWheelSpeed;
+        const double speedDelta = targetWheelSpeed - this->wheelSpeedCmd_;
         const double maxWheelAccelStep = this->params_.max_wheel_acceleration * dt;
         const double maxWheelDecelStep = this->params_.max_wheel_deceleration * dt;
         const double maxWheelStep = speedDelta >= 0.0 ? maxWheelAccelStep : maxWheelDecelStep;
-        const double nextWheelSpeed = currentWheelSpeed + std::clamp(speedDelta, -maxWheelStep, maxWheelStep);
+        this->wheelSpeedCmd_ += std::clamp(speedDelta, -maxWheelStep, maxWheelStep);
 
         // 写入下一个轮速（四轮同速）
-        this->wheelState_.front_left.wheel_speed = nextWheelSpeed;
-        this->wheelState_.front_right.wheel_speed = nextWheelSpeed;
-        this->wheelState_.rear_left.wheel_speed = nextWheelSpeed;
-        this->wheelState_.rear_right.wheel_speed = nextWheelSpeed;
+        this->wheelState_.front_left.wheel_speed = this->wheelSpeedCmd_;
+        this->wheelState_.front_right.wheel_speed = this->wheelSpeedCmd_;
+        this->wheelState_.rear_left.wheel_speed = this->wheelSpeedCmd_;
+        this->wheelState_.rear_right.wheel_speed = this->wheelSpeedCmd_;
+    }
+
+    // 零速箝位：命令为零且整车运动量已经很小时，直接把速度与角速度归零。
+    // 纵向力来自 Pacejka 的滑移率支路，在 vx 穿越 0 时符号翻转（干摩擦特性），
+    // 不箝位时会在 0 附近往复颤振，位姿差分出的 /sim/odom 速度也会跟着抖。
+    void ApplyStandstillClamp(const ControlCommand &cmd)
+    {
+        if(std::abs(cmd.linear_velocity) > kStandstillSpeed)
+            return;
+        // 速度幅值与坐标系无关，直接用世界系分量判断即可
+        if(std::hypot(this->dynamics_.x_vel, this->dynamics_.y_vel) > kStandstillSpeed)
+            return;
+        if(std::abs(this->dynamics_.yaw_rate) > kStandstillYawRate)
+            return;
+
+        this->dynamics_.x_vel = 0.0;
+        this->dynamics_.y_vel = 0.0;
+        this->dynamics_.yaw_rate = 0.0;
     }
 
     // 根据平均转向角和 Ackermann 几何计算单个轮的转角
@@ -448,6 +478,9 @@ private:
     RacecarDynamics dynamics_; // 当前整车状态
     RacecarWheel wheelState_; // 当前轮状态
     RacecarTire tireForces_; // 当前轮胎力
+
+    double steerCmd_ = 0.0; // 执行器当前转角（限幅后的平均转角，Ackermann 前）
+    double wheelSpeedCmd_ = 0.0; // 执行器当前轮速（rad/s）
 
     double prevVXBody_ = 0.0; // 上一子步的车体系纵向速度（载荷转移差分用）
     bool vXBodyInitialized_ = false;
