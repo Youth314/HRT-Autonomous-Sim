@@ -197,19 +197,24 @@ private:
             radius = -radius;
 
         // Ackermann 几何：计算左右轮的转向半径
+        // 左转时 radius > 0，左轮为内轮（半径更小）；右转时 radius < 0，
+        // 两轮半径同为负值，|radius - trackOffset| 更大，此时右轮才是内轮。
         double trackOffset = trackWidth / 2.0;
         double radiusAtWheel;
         if(isLeft)
-            radiusAtWheel = radius - trackOffset;  // 左轮转向半径（内轮，更小）
+            radiusAtWheel = radius - trackOffset;  // 左轮转向半径
         else
-            radiusAtWheel = radius + trackOffset;  // 右轮转向半径（外轮，更大）
+            radiusAtWheel = radius + trackOffset;  // 右轮转向半径
 
         // 防止数值异常：当转向半径过小或接近0时的保护
         if(std::abs(radiusAtWheel) < kMinAckermannRadius)  // radiusAtWheel 太小时
             return avgSteer;  // 直接返回平均转角作为近似
 
-        // 计算实际转角：δ = atan(L / R)
-        double steerAngle = std::atan2(wheelbase, radiusAtWheel);
+        // 计算实际转角：δ = atan(L / R)，转角符号由转向半径的符号带出。
+        // 注意不能写成 atan2(wheelbase, radiusAtWheel)：wheelbase 恒为正，
+        // atan2 的返回值恒落在 (0, π)，右转（radiusAtWheel < 0）时会得到
+        // π - |δ| 这样接近 180° 的转角。
+        double steerAngle = std::atan(wheelbase / radiusAtWheel);
 
         return steerAngle;
     }
