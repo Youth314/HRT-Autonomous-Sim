@@ -1,9 +1,10 @@
-#include "hps_gazebo/racecar/control/NeuralModelController.h"
+#include "hps_gazebo/racecar/control/models/NeuralModel.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -38,94 +39,70 @@ std::vector<std::string> ReadStringList(const YAML::Node &node, const char *fiel
 
 } // namespace
 
-NeuralModelController::NeuralModelController(const Options &options)
+NeuralModel::NeuralModel(const Options &options)
     : options_(options)
 {
     if(this->options_.history_length == 0)
         this->options_.history_length = 10;
-}
 
-NeuralModelController::~NeuralModelController()
-{
-    this->StopRuntimeProcess();
-}
-
-void NeuralModelController::Init(const RacecarParams params,
-                                 const RacecarDynamics initialDynamics,
-                                 const RacecarWheel initialWheelState)
-{
-    this->params_ = params;
+    // bundle 解析、spec 校验与 sidecar 启动在构造时一次完成；
+    // 失败会抛出异常并使装配终止（与原 Init 阶段的语义一致）。
     this->ResolveBundlePaths();
     this->LoadBundleSpec();
     this->ValidateBundleSpec();
     this->ResolveRuntimePaths();
     this->StartRuntimeProcess();
-    this->Reset(initialDynamics, initialWheelState);
-    this->initialized_ = true;
 }
 
-void NeuralModelController::Reset(const RacecarDynamics &initialDynamics,
-                                  const RacecarWheel &initialWheelState)
+NeuralModel::~NeuralModel()
+{
+    this->StopRuntimeProcess();
+}
+
+void NeuralModel::SetParams(const RacecarParams &params)
+{
+    this->params_ = params;
+}
+
+void NeuralModel::Reset(const RacecarDynamics &initialDynamics,
+                        const RacecarWheel &initialWheelState)
 {
     this->dynamics_ = initialDynamics;
     this->wheelState_ = initialWheelState;
-    this->lastStepSnapshot_ = {};
-    this->lastStepSnapshot_.dynamics = this->dynamics_;
-    this->lastStepSnapshot_.wheel_state = this->wheelState_;
-
-    {
-        std::lock_guard<std::mutex> lock(this->controlCmdMutex_);
-        this->controlCmd_ = {};
-        this->lastStepSnapshot_.command = this->controlCmd_;
-    }
 
     this->ResetGhostStateFromDynamics(this->dynamics_);
     this->PrimeHistory();
 }
 
-void NeuralModelController::SetControlCmd(const ControlCommand &cmd)
+void NeuralModel::Step(const ControlCommand &cmd, double dt)
 {
-    std::lock_guard<std::mutex> lock(this->controlCmdMutex_);
-    this->controlCmd_ = cmd;
-}
-
-void NeuralModelController::Update(double dt)
-{
-    if(!this->initialized_)
-        return;
     if(dt <= 0.0)
         return;
-
-    ControlCommand cmdSnapshot;
-    {
-        std::lock_guard<std::mutex> lock(this->controlCmdMutex_);
-        cmdSnapshot = this->controlCmd_;
-    }
 
     if(!this->warnedPlaceholder_)
     {
         if(this->runtimeReady_)
         {
-            ignwarn << "controller_mode=neural-model loaded bundle spec from "
+            ignwarn << "vehicle_model=NeuralModel loaded bundle spec from "
                     << this->inferenceSpecPath_.string()
                     << " and will execute a persistent Python sidecar for inference." << std::endl;
         }
         else
         {
-            ignwarn << "controller_mode=neural-model is currently a skeleton only; "
-                    << "bundle loading is not ready. The controller will preserve the current "
+            ignwarn << "vehicle_model=NeuralModel is currently a skeleton only; "
+                    << "bundle loading is not ready. The model will preserve the current "
                     << "dynamics state until runtime integration is implemented." << std::endl;
         }
         this->warnedPlaceholder_ = true;
     }
 
     const std::size_t historyLength = this->bundleSpec_ ? this->bundleSpec_->history_length : this->options_.history_length;
-    this->history_.push_back(this->BuildHistoryEntryFromCurrentState(cmdSnapshot));
+    this->history_.push_back(this->BuildHistoryEntryFromCurrentState(cmd));
     while(this->history_.size() > historyLength)
         this->history_.pop_front();
 
     if(this->runtimeReady_)
-        this->RunPythonInference(cmdSnapshot);
+        this->RunPythonInference(cmd);
 
     this->dynamics_.yaw = WrapAngle(this->yawUnwrapped_);
     this->dynamics_.yaw_rate = this->yawRate_;
@@ -136,27 +113,19 @@ void NeuralModelController::Update(double dt)
     const double s = std::sin(this->dynamics_.yaw);
     this->dynamics_.x_vel = c * this->vxBody_ - s * this->vyBody_;
     this->dynamics_.y_vel = s * this->vxBody_ + c * this->vyBody_;
-
-    this->lastStepSnapshot_.dt = dt;
-    this->lastStepSnapshot_.command = cmdSnapshot;
-    this->lastStepSnapshot_.wheel_state = this->wheelState_;
-    this->lastStepSnapshot_.dynamics = this->dynamics_;
-
-    if(this->setPoseWritebackFunc_)
-        this->setPoseWritebackFunc_(this->dynamics_);
 }
 
-const RacecarDebugSnapshot &NeuralModelController::GetLastStepSnapshot() const
+const RacecarDynamics &NeuralModel::GetDynamics() const
 {
-    return this->lastStepSnapshot_;
+    return this->dynamics_;
 }
 
-void NeuralModelController::SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc)
+void NeuralModel::FillDebugSnapshot(RacecarDebugSnapshot &snapshot) const
 {
-    this->setPoseWritebackFunc_ = setPoseFunc;
+    snapshot.wheel_state = this->wheelState_;
 }
 
-void NeuralModelController::ResolveBundlePaths()
+void NeuralModel::ResolveBundlePaths()
 {
     this->bundleDir_.clear();
     this->checkpointPath_.clear();
@@ -177,16 +146,16 @@ void NeuralModelController::ResolveBundlePaths()
         this->inferenceSpecPath_ = std::filesystem::absolute(std::filesystem::path(this->options_.config_path));
 }
 
-void NeuralModelController::LoadBundleSpec()
+void NeuralModel::LoadBundleSpec()
 {
     if(this->checkpointPath_.empty())
-        throw std::runtime_error("neural-model requires a checkpoint path or bundle directory.");
+        throw std::runtime_error("NeuralModel requires a checkpoint path or bundle directory.");
     if(this->inferenceSpecPath_.empty())
-        throw std::runtime_error("neural-model requires an inference_spec.json path or bundle directory.");
+        throw std::runtime_error("NeuralModel requires an inference_spec.json path or bundle directory.");
     if(!std::filesystem::exists(this->checkpointPath_))
-        throw std::runtime_error("Neural-model checkpoint does not exist: " + this->checkpointPath_.string());
+        throw std::runtime_error("NeuralModel checkpoint does not exist: " + this->checkpointPath_.string());
     if(!std::filesystem::exists(this->inferenceSpecPath_))
-        throw std::runtime_error("Neural-model inference spec does not exist: " + this->inferenceSpecPath_.string());
+        throw std::runtime_error("NeuralModel inference spec does not exist: " + this->inferenceSpecPath_.string());
 
     const YAML::Node specNode = YAML::LoadFile(this->inferenceSpecPath_.string());
 
@@ -207,38 +176,38 @@ void NeuralModelController::LoadBundleSpec()
     this->bundleReady_ = true;
 }
 
-void NeuralModelController::ValidateBundleSpec() const
+void NeuralModel::ValidateBundleSpec() const
 {
     if(!this->bundleSpec_)
         throw std::runtime_error("Bundle spec was not loaded before validation.");
 
     const BundleSpec &spec = *this->bundleSpec_;
     if(spec.model_name != "ghost_graph_v1")
-        throw std::runtime_error("Unsupported neural-model bundle model_name: " + spec.model_name);
+        throw std::runtime_error("Unsupported NeuralModel bundle model_name: " + spec.model_name);
 
     const std::vector<std::string> expectedInputFeatures = {
         "command_speed", "command_angle", "vx_body", "vy_body", "yaw_rate"};
     if(spec.input_features != expectedInputFeatures)
-        throw std::runtime_error("neural-model bundle input_features do not match ghost_graph_v1 runtime expectation.");
+        throw std::runtime_error("NeuralModel bundle input_features do not match ghost_graph_v1 runtime expectation.");
 
     const std::vector<std::string> expectedGhostStateOrder = {
         "x", "y", "yaw_unwrapped", "vx", "vy", "yaw_rate"};
     if(spec.ghost_state_order != expectedGhostStateOrder)
-        throw std::runtime_error("neural-model bundle ghost_state_order does not match runtime expectation.");
+        throw std::runtime_error("NeuralModel bundle ghost_state_order does not match runtime expectation.");
 
     const std::vector<std::string> expectedCommandOrder = {"speed", "angle"};
     if(spec.command_order != expectedCommandOrder)
-        throw std::runtime_error("neural-model bundle command_order does not match runtime expectation.");
+        throw std::runtime_error("NeuralModel bundle command_order does not match runtime expectation.");
 
     if(this->options_.history_length != spec.history_length)
     {
-        ignwarn << "neural-model history_length option (" << this->options_.history_length
+        ignwarn << "NeuralModel history_length option (" << this->options_.history_length
                 << ") does not match bundle spec (" << spec.history_length
                 << "). Runtime buffer length will follow the bundle spec." << std::endl;
     }
 }
 
-void NeuralModelController::ResolveRuntimePaths()
+void NeuralModel::ResolveRuntimePaths()
 {
     this->runtimeReady_ = false;
     this->pythonModuleRoot_.clear();
@@ -253,12 +222,12 @@ void NeuralModelController::ResolveRuntimePaths()
     this->runtimeReady_ = std::filesystem::exists(this->runtimeScriptPath_);
     if(!this->runtimeReady_)
     {
-        ignwarn << "neural-model runtime script not found at " << this->runtimeScriptPath_.string()
-                << ". Controller will stay in placeholder mode." << std::endl;
+        ignwarn << "NeuralModel runtime script not found at " << this->runtimeScriptPath_.string()
+                << ". Model will stay in placeholder mode." << std::endl;
     }
 }
 
-void NeuralModelController::StartRuntimeProcess()
+void NeuralModel::StartRuntimeProcess()
 {
     if(!this->runtimeReady_)
         return;
@@ -269,7 +238,7 @@ void NeuralModelController::StartRuntimeProcess()
     int stdoutPipe[2]{-1, -1};
     if(pipe(stdinPipe) != 0 || pipe(stdoutPipe) != 0)
     {
-        ignwarn << "Failed to create pipes for neural-model runtime sidecar." << std::endl;
+        ignwarn << "Failed to create pipes for NeuralModel runtime sidecar." << std::endl;
         this->runtimeReady_ = false;
         return;
     }
@@ -277,7 +246,7 @@ void NeuralModelController::StartRuntimeProcess()
     const pid_t pid = fork();
     if(pid < 0)
     {
-        ignwarn << "fork() failed for neural-model runtime sidecar." << std::endl;
+        ignwarn << "fork() failed for NeuralModel runtime sidecar." << std::endl;
         close(stdinPipe[0]);
         close(stdinPipe[1]);
         close(stdoutPipe[0]);
@@ -312,7 +281,7 @@ void NeuralModelController::StartRuntimeProcess()
     this->childStdout_ = fdopen(stdoutPipe[0], "r");
     if(this->childStdin_ == nullptr || this->childStdout_ == nullptr)
     {
-        ignwarn << "fdopen() failed for neural-model runtime sidecar." << std::endl;
+        ignwarn << "fdopen() failed for NeuralModel runtime sidecar." << std::endl;
         this->StopRuntimeProcess();
         this->runtimeReady_ = false;
         return;
@@ -325,13 +294,13 @@ void NeuralModelController::StartRuntimeProcess()
     free(readyLine);
     if(ready.rfind("READY", 0) != 0)
     {
-        ignwarn << "neural-model runtime sidecar failed to become ready. First line: " << ready << std::endl;
+        ignwarn << "NeuralModel runtime sidecar failed to become ready. First line: " << ready << std::endl;
         this->StopRuntimeProcess();
         this->runtimeReady_ = false;
     }
 }
 
-void NeuralModelController::StopRuntimeProcess()
+void NeuralModel::StopRuntimeProcess()
 {
     if(this->childStdin_ != nullptr)
     {
@@ -353,7 +322,7 @@ void NeuralModelController::StopRuntimeProcess()
     }
 }
 
-bool NeuralModelController::RunPythonInference(const ControlCommand &cmd)
+bool NeuralModel::RunPythonInference(const ControlCommand &cmd)
 {
     if(!this->runtimeReady_ || this->childStdin_ == nullptr || this->childStdout_ == nullptr)
         return false;
@@ -388,7 +357,7 @@ bool NeuralModelController::RunPythonInference(const ControlCommand &cmd)
         "\",\"current_global\":\"" + globalStream.str() + "\"}\n";
     if(std::fputs(request.c_str(), this->childStdin_) == EOF || std::fflush(this->childStdin_) != 0)
     {
-        ignwarn << "Failed to write request to neural-model runtime sidecar." << std::endl;
+        ignwarn << "Failed to write request to NeuralModel runtime sidecar." << std::endl;
         return false;
     }
 
@@ -398,14 +367,14 @@ bool NeuralModelController::RunPythonInference(const ControlCommand &cmd)
     if(len <= 0)
     {
         free(line);
-        ignwarn << "Failed to read response from neural-model runtime sidecar." << std::endl;
+        ignwarn << "Failed to read response from NeuralModel runtime sidecar." << std::endl;
         return false;
     }
     std::string output(line, static_cast<std::size_t>(len));
     free(line);
     if(output.rfind("ERROR ", 0) == 0)
     {
-        ignwarn << "neural-model runtime sidecar returned error: " << output << std::endl;
+        ignwarn << "NeuralModel runtime sidecar returned error: " << output << std::endl;
         return false;
     }
 
@@ -418,7 +387,7 @@ bool NeuralModelController::RunPythonInference(const ControlCommand &cmd)
     double yawRateNext = 0.0;
     if(!(parsed >> xNext >> yNext >> yawUnwrappedNext >> vxNext >> vyNext >> yawRateNext))
     {
-        ignwarn << "Failed to parse neural-model runtime output: " << output << std::endl;
+        ignwarn << "Failed to parse NeuralModel runtime output: " << output << std::endl;
         return false;
     }
 
@@ -432,7 +401,7 @@ bool NeuralModelController::RunPythonInference(const ControlCommand &cmd)
     return true;
 }
 
-void NeuralModelController::ResetGhostStateFromDynamics(const RacecarDynamics &dynamics)
+void NeuralModel::ResetGhostStateFromDynamics(const RacecarDynamics &dynamics)
 {
     this->x_ = dynamics.x;
     this->y_ = dynamics.y;
@@ -445,7 +414,7 @@ void NeuralModelController::ResetGhostStateFromDynamics(const RacecarDynamics &d
     this->vyBody_ = -s * dynamics.x_vel + c * dynamics.y_vel;
 }
 
-void NeuralModelController::PrimeHistory()
+void NeuralModel::PrimeHistory()
 {
     this->history_.clear();
     const HistoryEntry entry = this->BuildHistoryEntryFromCurrentState({});
@@ -454,7 +423,7 @@ void NeuralModelController::PrimeHistory()
         this->history_.push_back(entry);
 }
 
-NeuralModelController::HistoryEntry NeuralModelController::BuildHistoryEntryFromCurrentState(
+NeuralModel::HistoryEntry NeuralModel::BuildHistoryEntryFromCurrentState(
     const ControlCommand &cmd) const
 {
     HistoryEntry entry;

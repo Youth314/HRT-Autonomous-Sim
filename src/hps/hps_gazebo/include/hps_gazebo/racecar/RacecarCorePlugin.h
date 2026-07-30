@@ -16,7 +16,7 @@
 #include <string>
 
 #include "hps_gazebo/racecar/RacecarData.hpp"
-#include "hps_gazebo/racecar/control/IRacecarController.h"
+#include "hps_gazebo/racecar/control/RacecarController.h"
 #include "hps_gazebo/racecar/control/DebugSnapshotWriter.h"
 
 class RacecarCorePlugin : public gz::sim::System,
@@ -64,11 +64,10 @@ private:
     std::shared_ptr<gz::transport::Node> node_;
     void InitializeNode();
     
-    // ========== 车辆控制器（持有状态、参数、命令、动力学模型） =========
-    std::unique_ptr<IRacecarController> controller;
+    // ========== 车辆控制器（持有整车模型、状态、参数、命令） =========
+    std::unique_ptr<RacecarController> controller;
     mutable std::mutex controllerMutex_; // 保护 controller 的并发访问
     RacecarDynamics initialDynamics; // 车辆的初始状态
-    std::string controllerMode_{"classic"}; // 控制器模式：classic / neural-model
     gz::sim::EntityComponentManager *activeEcm_{nullptr}; // 当前仿真步可用的 ECM（用于注入回调）
     void LoadInitialDynamics(); // 读取配置并加载初始状态
     bool GetDebugSnapshotEnabledFromLaunch() const; // 从 launch.yaml 读取 debug snapshot 启用开关

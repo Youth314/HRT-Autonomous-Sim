@@ -1,10 +1,10 @@
 #pragma once
 
 #include "hps_gazebo/racecar/RacecarData.hpp"
-#include "hps_gazebo/racecar/control/IRacecarController.h"
 #include "hps_gazebo/racecar/control/VehicleModel.hpp"
 
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -22,30 +22,32 @@
 // 4. 在控制指令回调时调用 SetControlCmd 设置最新的控制指令
 // 5. 可以随时调用 Reset 重置位姿
 // 6. 可选：通过 SetCommandDelay 设置命令延迟（秒），默认 0 表示无延迟
-class RacecarController : public IRacecarController
+class RacecarController
 {
 public:
+    using SetPoseFunc = std::function<void(const RacecarDynamics &)>;
+
     // 初始化，包括传入车辆参数，初始位姿，四轮状态等
-    void Init(const RacecarParams params, const RacecarDynamics initialDynamics, const RacecarWheel initialWheelState = {}) override;
+    void Init(const RacecarParams params, const RacecarDynamics initialDynamics, const RacecarWheel initialWheelState = {});
 
     // 重置（位姿）
-    void Reset(const RacecarDynamics &initialDynamics, const RacecarWheel &initialWheelState = {}) override;
+    void Reset(const RacecarDynamics &initialDynamics, const RacecarWheel &initialWheelState = {});
 
     // 设置整车模型
     void SetVehicleModel(std::unique_ptr<VehicleModel> model);
     // 设置命令延迟（秒），负值钳到 0（即无延迟）
     void SetCommandDelay(double delay);
     // 注入位姿写回回调（一次注册，多次复用）
-    void SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc) override;
+    void SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc);
 
     // 设置控制指令（控制命令回调时调用此函数）
-    void SetControlCmd(const ControlCommand &cmd) override;
+    void SetControlCmd(const ControlCommand &cmd);
 
     // 每帧调用，计算状态更新并按已注册回调写回位姿
-    void Update(double dt) override;
+    void Update(double dt);
 
     // 获取最近一次 Update 生成的调试快照（只读）
-    const RacecarDebugSnapshot &GetLastStepSnapshot() const override;
+    const RacecarDebugSnapshot &GetLastStepSnapshot() const;
 
 private:
     // 推进延迟线并取出当前生效命令（零阶保持）
@@ -68,7 +70,7 @@ private:
     std::unique_ptr<VehicleModel> vehicleModel; // 整车模型
     SetPoseFunc setPoseWritebackFunc; // 位姿写回回调（由仿真层注入）
 
-    // 命令延迟线（原 ExecutorModel 基类的模板方法逻辑，语义不变）
+    // 命令延迟线（基于仿真时间的零阶保持）
     double commandDelay = 0.0; // 命令延迟时长（秒）
     double commandSimTime = 0.0; // 延迟线使用的仿真时间（dt 累加）
     std::deque<std::pair<double, ControlCommand>> commandHistory; // 命令变化点队列（入队时刻, 命令）

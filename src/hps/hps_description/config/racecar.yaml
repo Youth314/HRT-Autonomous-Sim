@@ -9,20 +9,16 @@ racecar:
   static: false
 
 core_plugin:
-  # 控制器模式：
-  # - classic: 控制器 + 单一整车模型（由 vehicle_model 选择）
-  # - neural-model: 神经模型控制器骨架（当前仅完成模式分流与状态容器）
-  controller_mode: classic #neural-model
-
   # ==================== 核心模型选择 ====================
-  # 整车模型（仅 classic 模式下生效）：
+  # 整车模型：
   # - PacejkaFourWheelModel: Pacejka 四轮模型（执行器限幅 + 轮胎载荷转移 + 平面刚体积分）
+  # - NeuralModel: ghost_graph_v1 神经整车模型（需配置下方 Neural Model 参数）
   vehicle_model: PacejkaFourWheelModel
   # 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
   ackermann_steering: false
 
   # ==================== Neural Model 参数 ====================
-  # 仅在 controller_mode=neural-model 时生效
+  # 仅在 vehicle_model=NeuralModel 时生效
   neural_bundle_dir: "/home/youth/HRT/Simulation/HPS_ws/src/hps/hps_gazebo/neural_dynamics/artifacts/export/run_20260511_231123"
   neural_model_path: ""
   neural_model_config_path: ""

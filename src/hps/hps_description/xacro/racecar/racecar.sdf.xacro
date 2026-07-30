@@ -20,7 +20,6 @@
 
     <!-- 核心车辆插件 -->
     <plugin name="RacecarCorePlugin" filename="libracecar_core_plugin.so">
-      <controller_mode>${cfg['core_plugin']['controller_mode']}</controller_mode>
       <!-- 整车模型选择 -->
       <vehicle_model>${cfg['core_plugin']['vehicle_model']}</vehicle_model>
       <ackermann_steering>${'true' if cfg['core_plugin']['ackermann_steering'] else 'false'}</ackermann_steering>

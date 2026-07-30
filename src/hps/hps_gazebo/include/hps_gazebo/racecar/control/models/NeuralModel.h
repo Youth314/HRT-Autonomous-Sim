@@ -1,19 +1,19 @@
 #pragma once
 
+#include <cstdio>
 #include <deque>
 #include <filesystem>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "hps_gazebo/racecar/control/IRacecarController.h"
+#include "hps_gazebo/racecar/control/VehicleModel.hpp"
 
-// neural-model 控制器骨架：
-// - 目标是承接后续 ghost_graph_v1 的 runtime 接入；
-// - 当前版本仅完成模式分流、状态容器和调试快照骨架；
-// - 默认 classic 模式完全不受影响。
-class NeuralModelController : public IRacecarController
+// ghost_graph_v1 神经整车模型：
+// - 构造时解析 bundle、加载并校验 inference spec、启动持久化 Python 推理 sidecar；
+// - Step 维护 (命令, 车体系速度) 历史窗口，经 sidecar 推理得到下一步全局状态；
+// - runtime 未就绪时退化为占位模式：保持当前状态不动。
+class NeuralModel : public VehicleModel
 {
 public:
     struct Options
@@ -25,18 +25,15 @@ public:
         std::size_t history_length = 10;
     };
 
-    explicit NeuralModelController(const Options &options);
-    ~NeuralModelController() override;
+    explicit NeuralModel(const Options &options);
+    ~NeuralModel() override;
 
-    void Init(const RacecarParams params,
-              const RacecarDynamics initialDynamics,
-              const RacecarWheel initialWheelState = {}) override;
+    void SetParams(const RacecarParams &params) override;
     void Reset(const RacecarDynamics &initialDynamics,
                const RacecarWheel &initialWheelState = {}) override;
-    void SetControlCmd(const ControlCommand &cmd) override;
-    void Update(double dt) override;
-    const RacecarDebugSnapshot &GetLastStepSnapshot() const override;
-    void SetPoseWritebackFunc(const SetPoseFunc &setPoseFunc) override;
+    void Step(const ControlCommand &cmd, double dt) override;
+    const RacecarDynamics &GetDynamics() const override;
+    void FillDebugSnapshot(RacecarDebugSnapshot &snapshot) const override;
 
 private:
     struct BundleSpec
@@ -83,13 +80,7 @@ private:
     RacecarParams params_;
     RacecarDynamics dynamics_;
     RacecarWheel wheelState_;
-    RacecarDebugSnapshot lastStepSnapshot_;
 
-    ControlCommand controlCmd_;
-    mutable std::mutex controlCmdMutex_;
-    SetPoseFunc setPoseWritebackFunc_;
-
-    bool initialized_{false};
     bool warnedPlaceholder_{false};
     bool bundleReady_{false};
     bool runtimeReady_{false};

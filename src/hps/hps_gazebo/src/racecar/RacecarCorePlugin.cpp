@@ -3,9 +3,8 @@
 #include <hps_core/common/LaunchConfig.hpp>
 #include <hps_core/common/TrackProvider.hpp>
 
-#include "hps_gazebo/racecar/control/NeuralModelController.h"
-#include "hps_gazebo/racecar/control/RacecarController.h"
 #include "hps_gazebo/racecar/control/RacecarModelFactory.h"
+#include "hps_gazebo/racecar/control/models/NeuralModel.h"
 
 #include <gz/common/Console.hh>
 #include <gz/math/Pose3.hh>
@@ -272,55 +271,42 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     // 是否启用 Ackermann 左右轮转向几何（四轮模型使用）
     params.ackermann_steering              = sdf_->Get<bool>("ackermann_steering",        params.ackermann_steering).first;
 
-    this->controllerMode_ = this->sdf_->Get<std::string>("controller_mode", "classic").first;
-    if(this->controllerMode_ != "classic" && this->controllerMode_ != "neural-model")
-    {
-        ignwarn << "Unknown controller_mode: " << this->controllerMode_
-                << ", falling back to classic." << std::endl;
-        this->controllerMode_ = "classic";
-    }
-
-    // 命令延迟（秒）仅来自 launch.yaml 的 command_delay，装配时下发给 classic 控制器。
+    // 命令延迟（秒）仅来自 launch.yaml 的 command_delay。
     const double commandDelay = this->GetCommandDelayFromLaunch();
     ignmsg << "Command delay from launch.yaml command_delay: " << commandDelay << " s" << std::endl;
 
-    // classic 模式：控制器负责编排杂务，具体车辆行为由单一整车模型承担。
-    if(this->controllerMode_ == "classic")
+    // 2、选择整车模型：NeuralModel 需要额外的 bundle 配置，在这里单独装配；
+    // 其余无参模型统一走工厂注册表。
+    const std::string vehicleType = this->sdf_->Get<std::string>("vehicle_model", "PacejkaFourWheelModel").first;
+
+    std::unique_ptr<VehicleModel> vehicleModel;
+    if(vehicleType == "NeuralModel")
     {
-        auto classicController = std::make_unique<RacecarController>();
-
-        classicController->Init(params, this->initialDynamics);
-        classicController->SetCommandDelay(commandDelay);
-
-        const std::string vehicleType = this->sdf_->Get<std::string>("vehicle_model", "PacejkaFourWheelModel").first;
-        classicController->SetVehicleModel(RacecarModelFactory::CreateVehicleModel(vehicleType));
-
-        classicController->Reset(this->initialDynamics);
-        SetPose(ecm, model_.Entity(), initialDynamics);
-
-        classicController->SetPoseWritebackFunc(
-            std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
-
-        this->controller = std::move(classicController);
-    }
-    else // neural-model
-    {
-        NeuralModelController::Options options;
+        NeuralModel::Options options;
         options.bundle_dir = this->sdf_->Get<std::string>("neural_bundle_dir", "").first;
         options.model_path = this->sdf_->Get<std::string>("neural_model_path", "").first;
         options.config_path = this->sdf_->Get<std::string>("neural_model_config_path", "").first;
         options.python_executable = this->sdf_->Get<std::string>("neural_python_executable", "python3").first;
         options.history_length = this->sdf_->Get<unsigned int>("neural_history_length", 10u).first;
-
-        auto neuralController = std::make_unique<NeuralModelController>(options);
-        neuralController->Init(params, this->initialDynamics);
-        neuralController->Reset(this->initialDynamics);
-        neuralController->SetPoseWritebackFunc(
-            std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
-        this->controller = std::move(neuralController);
-
-        SetPose(ecm, model_.Entity(), initialDynamics);
+        vehicleModel = std::make_unique<NeuralModel>(options);
     }
+    else
+    {
+        vehicleModel = RacecarModelFactory::CreateVehicleModel(vehicleType);
+    }
+
+    // 3、装配控制器
+    auto racecarController = std::make_unique<RacecarController>();
+    racecarController->Init(params, this->initialDynamics);
+    racecarController->SetCommandDelay(commandDelay);
+    racecarController->SetVehicleModel(std::move(vehicleModel));
+    racecarController->Reset(this->initialDynamics);
+    SetPose(ecm, model_.Entity(), initialDynamics);
+
+    racecarController->SetPoseWritebackFunc(
+        std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
+
+    this->controller = std::move(racecarController);
 }
 
 void RacecarCorePlugin::OnUnloaded()
