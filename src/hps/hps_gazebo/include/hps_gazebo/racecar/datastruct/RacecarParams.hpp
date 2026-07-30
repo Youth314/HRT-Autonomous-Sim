@@ -32,7 +32,8 @@ struct RacecarParams
                ", tire_pacejka_b=" + std::to_string(tire_pacejka_b) +
                ", tire_pacejka_c=" + std::to_string(tire_pacejka_c) +
                ", tire_pacejka_d=" + std::to_string(tire_pacejka_d) +
-               ", tire_pacejka_e=" + std::to_string(tire_pacejka_e) + "}";
+               ", tire_pacejka_e=" + std::to_string(tire_pacejka_e) +
+               ", ackermann_steering=" + std::to_string(ackermann_steering) + "}";
     }
 
     double cog_to_front_axle = 0.819; // 质心到前轴距离（m）
@@ -56,4 +57,5 @@ struct RacecarParams
     double tire_pacejka_c = 1.3; // Pacejka C
     double tire_pacejka_d = 1.0; // Pacejka D
     double tire_pacejka_e = 0.97; // Pacejka E
+    bool ackermann_steering = false; // 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
 };

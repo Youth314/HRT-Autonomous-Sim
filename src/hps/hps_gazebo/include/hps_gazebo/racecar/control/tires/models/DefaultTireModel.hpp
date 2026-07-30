@@ -57,6 +57,10 @@ public:
         const double vXSafe = std::max(0.1, std::abs(vXBody));
         const double eps = 1e-3;
 
+        // 低速侧向力压制因子：静止时轮胎滑移角模型不适用，
+        // 转向不会产生侧向力，0.5 m/s 以上恢复正常。
+        const double lateralSpeedScale = std::min(1.0, std::abs(vXBody) / 0.5);
+
         // 纵向加速度（用于载荷转移），从前一步速度差分获得
         double ax = 0.0;
         if (this->vXBodyInitialized_) {
@@ -119,28 +123,28 @@ public:
         // 前左轮
         const double slipFrontLeft = std::atan2(vYBody + lF * r, vXSafe) - steerFL;
         const double slipRatioFL = (wheelSpeedFL * wheelRadius - vXBody) / (vXSafe + eps);
-        const double fyFL = -fzFL_safe * pacejkaMu(slipFrontLeft);
+        const double fyFL = -lateralSpeedScale * fzFL_safe * pacejkaMu(slipFrontLeft);
         const double fxFL = fzFL_safe * pacejkaMu(slipRatioFL);
         auto [fxFL_clamped, fyFL_clamped] = clampFrictionCircle(fxFL, fyFL, std::abs(D) * fzFL_safe);
 
         // 前右轮
         const double slipFrontRight = std::atan2(vYBody + lF * r, vXSafe) - steerFR;
         const double slipRatioFR = (wheelSpeedFR * wheelRadius - vXBody) / (vXSafe + eps);
-        const double fyFR = -fzFR_safe * pacejkaMu(slipFrontRight);
+        const double fyFR = -lateralSpeedScale * fzFR_safe * pacejkaMu(slipFrontRight);
         const double fxFR = fzFR_safe * pacejkaMu(slipRatioFR);
         auto [fxFR_clamped, fyFR_clamped] = clampFrictionCircle(fxFR, fyFR, std::abs(D) * fzFR_safe);
 
         // 后左轮
         const double slipRearLeft = std::atan2(vYBody - lR * r, vXSafe);
         const double slipRatioRL = (wheelSpeedRL * wheelRadius - vXBody) / (vXSafe + eps);
-        const double fyRL = -fzRL_safe * pacejkaMu(slipRearLeft);
+        const double fyRL = -lateralSpeedScale * fzRL_safe * pacejkaMu(slipRearLeft);
         const double fxRL = fzRL_safe * pacejkaMu(slipRatioRL);
         auto [fxRL_clamped, fyRL_clamped] = clampFrictionCircle(fxRL, fyRL, std::abs(D) * fzRL_safe);
 
         // 后右轮
         const double slipRearRight = std::atan2(vYBody - lR * r, vXSafe);
         const double slipRatioRR = (wheelSpeedRR * wheelRadius - vXBody) / (vXSafe + eps);
-        const double fyRR = -fzRR_safe * pacejkaMu(slipRearRight);
+        const double fyRR = -lateralSpeedScale * fzRR_safe * pacejkaMu(slipRearRight);
         const double fxRR = fzRR_safe * pacejkaMu(slipRatioRR);
         auto [fxRR_clamped, fyRR_clamped] = clampFrictionCircle(fxRR, fyRR, std::abs(D) * fzRR_safe);
 

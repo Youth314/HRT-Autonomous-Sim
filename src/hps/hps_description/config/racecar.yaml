@@ -10,18 +10,16 @@ racecar:
 
 core_plugin:
   # 控制器模式：
-  # - classic: 传统 Executor -> Tire -> Dynamics 链路
+  # - classic: 控制器 + 单一整车模型（由 vehicle_model 选择）
   # - neural-model: 神经模型控制器骨架（当前仅完成模式分流与状态容器）
   controller_mode: classic #neural-model
 
   # ==================== 核心模型选择 ====================
-  # 执行器模型
-  executor_model: BicycleExecutorModel
-  # 轮胎模型
-  tire_model: DefaultTireModel
-  # 动力学模型
-  dynamics_model: DefaultDynamicsModel
-  # dynamics_model: GazeboPhysicsDynamicsModel
+  # 整车模型（仅 classic 模式下生效）：
+  # - PacejkaFourWheelModel: Pacejka 四轮模型（执行器限幅 + 轮胎载荷转移 + 平面刚体积分）
+  vehicle_model: PacejkaFourWheelModel
+  # 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
+  ackermann_steering: false
 
   # ==================== Neural Model 参数 ====================
   # 仅在 controller_mode=neural-model 时生效

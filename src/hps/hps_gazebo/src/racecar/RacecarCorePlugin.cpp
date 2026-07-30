@@ -9,9 +9,6 @@
 
 #include <gz/common/Console.hh>
 #include <gz/math/Pose3.hh>
-#include <gz/sim/Link.hh>
-#include <gz/sim/components/LinearVelocity.hh>
-#include <gz/sim/components/AngularVelocity.hh>
 #include <gz/sim/components/PoseCmd.hh>
 #include <ignition/msgs/empty.pb.h>
 #include <ignition/msgs/pose.pb.h>
@@ -272,14 +269,22 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     params.tire_pacejka_c                  = sdf_->Get<double>("tire_pacejka_c",          params.tire_pacejka_c).first;
     params.tire_pacejka_d                  = sdf_->Get<double>("tire_pacejka_d",          params.tire_pacejka_d).first;
     params.tire_pacejka_e                  = sdf_->Get<double>("tire_pacejka_e",          params.tire_pacejka_e).first;
-    
-    this->controllerMode_ = this->sdf_->Get<std::string>("controller_mode", "classic").first;
+    // 是否启用 Ackermann 左右轮转向几何（四轮模型使用）
+    params.ackermann_steering              = sdf_->Get<bool>("ackermann_steering",        params.ackermann_steering).first;
 
-    // 执行器命令延迟（秒）仅来自 launch.yaml 的 command_delay，装配时下发给 classic 控制器。
+    this->controllerMode_ = this->sdf_->Get<std::string>("controller_mode", "classic").first;
+    if(this->controllerMode_ != "classic" && this->controllerMode_ != "neural-model")
+    {
+        ignwarn << "Unknown controller_mode: " << this->controllerMode_
+                << ", falling back to classic." << std::endl;
+        this->controllerMode_ = "classic";
+    }
+
+    // 命令延迟（秒）仅来自 launch.yaml 的 command_delay，装配时下发给 classic 控制器。
     const double commandDelay = this->GetCommandDelayFromLaunch();
     ignmsg << "Command delay from launch.yaml command_delay: " << commandDelay << " s" << std::endl;
 
-    // classic 模式保留现有 Executor -> Tire -> Dynamics 链路。
+    // classic 模式：控制器负责编排杂务，具体车辆行为由单一整车模型承担。
     if(this->controllerMode_ == "classic")
     {
         auto classicController = std::make_unique<RacecarController>();
@@ -287,29 +292,19 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
         classicController->Init(params, this->initialDynamics);
         classicController->SetCommandDelay(commandDelay);
 
-        const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
-        classicController->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
-
-        const std::string tireType = this->sdf_->Get<std::string>("tire_model", "DefaultTireModel").first;
-        classicController->SetTireModel(RacecarModelFactory::CreateTireModel(tireType));
+        const std::string vehicleType = this->sdf_->Get<std::string>("vehicle_model", "PacejkaFourWheelModel").first;
+        classicController->SetVehicleModel(RacecarModelFactory::CreateVehicleModel(vehicleType));
 
         classicController->Reset(this->initialDynamics);
         SetPose(ecm, model_.Entity(), initialDynamics);
-
-        this->dynamicsModelType_ = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
-        this->physicsDynamicsEnabled_ = (this->dynamicsModelType_ == "GazeboPhysicsDynamicsModel");
-        classicController->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
 
         classicController->SetPoseWritebackFunc(
             std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
 
         this->controller = std::move(classicController);
     }
-    else if(this->controllerMode_ == "neural-model")
+    else // neural-model
     {
-        this->physicsDynamicsEnabled_ = false;
-        this->dynamicsModelType_ = "neural-model";
-
         NeuralModelController::Options options;
         options.bundle_dir = this->sdf_->Get<std::string>("neural_bundle_dir", "").first;
         options.model_path = this->sdf_->Get<std::string>("neural_model_path", "").first;
@@ -325,60 +320,6 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
         this->controller = std::move(neuralController);
 
         SetPose(ecm, model_.Entity(), initialDynamics);
-    }
-    else
-    {
-        ignwarn << "Unknown controller_mode: " << this->controllerMode_
-                << ", falling back to classic." << std::endl;
-        this->controllerMode_ = "classic";
-        auto classicController = std::make_unique<RacecarController>();
-        classicController->Init(params, this->initialDynamics);
-        classicController->SetCommandDelay(commandDelay);
-
-        const std::string executorType = this->sdf_->Get<std::string>("executor_model", "BicycleExecutorModel").first;
-        classicController->SetExecutorModel(RacecarModelFactory::CreateExecutorModel(executorType));
-
-        const std::string tireType = this->sdf_->Get<std::string>("tire_model", "DefaultTireModel").first;
-        classicController->SetTireModel(RacecarModelFactory::CreateTireModel(tireType));
-
-        classicController->Reset(this->initialDynamics);
-        SetPose(ecm, model_.Entity(), initialDynamics);
-
-        this->dynamicsModelType_ = this->sdf_->Get<std::string>("dynamics_model", "DefaultDynamicsModel").first;
-        this->physicsDynamicsEnabled_ = (this->dynamicsModelType_ == "GazeboPhysicsDynamicsModel");
-        classicController->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
-        classicController->SetPoseWritebackFunc(
-            std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
-        this->controller = std::move(classicController);
-    }
-
-    // Gazebo 物理动力学模式仅 classic controller 支持。
-    if(this->physicsDynamicsEnabled_)
-    {
-        this->physicsLinkEntity_ = this->model_.CanonicalLink(ecm);
-        if(this->physicsLinkEntity_ == gz::sim::kNullEntity) // 未找到 canonical link，无法启用物理动力学模式，回退到默认动力学模型并保持位姿写回功能
-        {
-            ignwarn << "GazeboPhysicsDynamicsModel enabled but canonical link not found, "
-                    << "falling back to DefaultDynamicsModel." << std::endl;
-            this->dynamicsModelType_ = "DefaultDynamicsModel";
-            this->controller->SetDynamicsModel(RacecarModelFactory::CreateDynamicsModel(this->dynamicsModelType_));
-            this->controller->SetPoseWritebackFunc(
-                std::bind(&RacecarCorePlugin::SetPoseFromController, this, std::placeholders::_1));
-            this->physicsDynamicsEnabled_ = false;
-        }
-        else
-        {
-            gz::sim::Link physicsLink(this->physicsLinkEntity_);
-            physicsLink.EnableVelocityChecks(ecm, true);
-
-            // 物理模式下禁用强写位姿，避免与物理引擎积分冲突。
-            this->controller->SetPoseWritebackFunc(IRacecarController::SetPoseFunc{});
-
-            // 物理动力学回调一次性注册：Step 内按需调用。
-            this->controller->SetDynamicsRuntimeCallbacks(
-                std::bind(&RacecarCorePlugin::ApplyWrenchToPhysics, this, std::placeholders::_1),
-                std::bind(&RacecarCorePlugin::ReadDynamicsFromPhysics, this, std::placeholders::_1));
-        }
     }
 }
 
@@ -471,57 +412,6 @@ void RacecarCorePlugin::SetPoseFromController(const RacecarDynamics &dynamics)
     if(!this->activeEcm_)
         return;
     SetPose(*this->activeEcm_, this->model_.Entity(), dynamics);
-}
-
-void RacecarCorePlugin::ApplyWrenchToPhysics(const VehicleWrench &wrench)
-{
-    if(!this->activeEcm_)
-        return;
-    if(this->physicsLinkEntity_ == gz::sim::kNullEntity)
-        return;
-
-    const gz::sim::Link physicsLink(this->physicsLinkEntity_);
-    physicsLink.AddWorldWrench(
-        *this->activeEcm_,
-        gz::math::Vector3d(wrench.force_x, wrench.force_y, wrench.force_z),
-        gz::math::Vector3d(wrench.torque_x, wrench.torque_y, wrench.torque_z));
-}
-
-bool RacecarCorePlugin::ReadDynamicsFromPhysics(RacecarDynamics &state)
-{
-    if(!this->activeEcm_)
-        return false;
-    if(this->physicsLinkEntity_ == gz::sim::kNullEntity)
-        return false;
-
-    const auto *poseComp = this->activeEcm_->Component<gz::sim::components::Pose>(this->model_.Entity());
-    if(!poseComp)
-        return false;
-
-    const gz::sim::Link physicsLink(this->physicsLinkEntity_);
-    const auto linearVelOpt = physicsLink.WorldLinearVelocity(*this->activeEcm_);
-    const auto angularVelOpt = physicsLink.WorldAngularVelocity(*this->activeEcm_);
-    if(!linearVelOpt || !angularVelOpt)
-        return false;
-
-    const auto pose = poseComp->Data();
-    const auto rot = pose.Rot();
-    const auto &linearVel = *linearVelOpt;
-    const auto &angularVel = *angularVelOpt;
-
-    state.x = pose.Pos().X();
-    state.y = pose.Pos().Y();
-    state.z = pose.Pos().Z();
-    state.roll = rot.Roll();
-    state.pitch = rot.Pitch();
-    state.yaw = rot.Yaw();
-    state.x_vel = linearVel.X();
-    state.y_vel = linearVel.Y();
-    state.z_vel = linearVel.Z();
-    state.roll_rate = angularVel.X();
-    state.pitch_rate = angularVel.Y();
-    state.yaw_rate = angularVel.Z();
-    return true;
 }
 
 void RacecarCorePlugin::OnCompleted()
@@ -626,8 +516,6 @@ void RacecarCorePlugin::SetPose(gz::sim::EntityComponentManager &ecm,
 {
     // 使用命名空间别名简化代码
     using gz::sim::components::WorldPoseCmd;
-    using gz::sim::components::LinearVelocity;
-    using gz::sim::components::AngularVelocity;
     using gz::sim::ComponentState;
 
     // 将自定义的 pose 格式转为 gz 的 pose
@@ -650,31 +538,6 @@ void RacecarCorePlugin::SetPose(gz::sim::EntityComponentManager &ecm,
         ecm.CreateComponent(ent, WorldPoseCmd(gzPose));
     }
     ecm.SetChanged(ent, WorldPoseCmd::typeId, ComponentState::OneTimeChange);
-
-    // 物理模式下，SetPose 后同步将 canonical link 速度清零，避免 reset/回位后沿用旧速度。
-    if(this->physicsDynamicsEnabled_ && this->physicsLinkEntity_ != gz::sim::kNullEntity)
-    {
-        const gz::math::Vector3d zeroVec(0.0, 0.0, 0.0);
-        if(auto *linearVel = ecm.Component<LinearVelocity>(this->physicsLinkEntity_))
-        {
-            linearVel->Data() = zeroVec;
-        }
-        else
-        {
-            ecm.CreateComponent(this->physicsLinkEntity_, LinearVelocity(zeroVec));
-        }
-        ecm.SetChanged(this->physicsLinkEntity_, LinearVelocity::typeId, ComponentState::OneTimeChange);
-
-        if(auto *angularVel = ecm.Component<AngularVelocity>(this->physicsLinkEntity_))
-        {
-            angularVel->Data() = zeroVec;
-        }
-        else
-        {
-            ecm.CreateComponent(this->physicsLinkEntity_, AngularVelocity(zeroVec));
-        }
-        ecm.SetChanged(this->physicsLinkEntity_, AngularVelocity::typeId, ComponentState::OneTimeChange);
-    }
 }
 
 void RacecarCorePlugin::PreUpdate(

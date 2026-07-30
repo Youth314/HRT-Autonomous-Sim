@@ -58,6 +58,14 @@ public:
         const double fDrag = cDrag * vXBody * std::abs(vXBody);
         fxBodyTotal -= fDrag;
 
+        // 低速偏航阻尼：静止时轮胎被横向拖拽产生阻力矩，
+        // 消除减速过程中积累的残余横摆角速度。
+        // 0.5 m/s 以下按车速线性介入，高速时 Pacejka 自身提供偏航阻尼。
+        const double r = this->dynamics.yaw_rate;
+        const double lowSpeedFactor = std::max(0.0, 1.0 - std::abs(vXBody) / 0.5);
+        const double yawDamping = 1000.0; // N·m·s/rad
+        mzTotal -= yawDamping * lowSpeedFactor * r;
+
         VehicleWrench wrench;
         wrench.force_x = c * fxBodyTotal - s * fyBodyTotal;
         wrench.force_y = s * fxBodyTotal + c * fyBodyTotal;

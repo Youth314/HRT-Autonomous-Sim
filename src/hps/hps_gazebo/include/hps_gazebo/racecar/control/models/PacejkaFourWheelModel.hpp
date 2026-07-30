@@ -1,0 +1,431 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+#include "hps_gazebo/racecar/control/VehicleModel.hpp"
+
+// Pacejka 四轮整车模型（原 Executor -> Tire -> Force -> Integrator 链路的合并版）：
+// - 执行器段：转向角/轮速限幅（可选 Ackermann 左右轮转向几何）；
+// - 轮胎段：Pacejka Magic Formula + 载荷转移 + 摩擦圆限幅；
+// - 合力段：四轮局部力转车体系合成整车力与偏航力矩（含气动阻力、低速偏航阻尼）；
+// - 积分段：平面刚体显式欧拉。
+// 内部以不超过 1ms 的子步推进整条链，保证显式积分稳定性。
+class PacejkaFourWheelModel : public VehicleModel
+{
+public:
+    virtual ~PacejkaFourWheelModel() = default;
+
+    void SetParams(const RacecarParams &params) override
+    {
+        this->params_ = params;
+    }
+
+    void Reset(const RacecarDynamics &initialDynamics,
+               const RacecarWheel &initialWheelState = {}) override
+    {
+        this->dynamics_ = initialDynamics;
+        this->wheelState_ = initialWheelState;
+        this->tireForces_ = {};
+        this->prevVXBody_ = 0.0;
+        this->vXBodyInitialized_ = false;
+    }
+
+    void Step(const ControlCommand &cmd, double dt) override
+    {
+        if(dt <= 0.0)
+            return;
+
+        // 将外部 dt 分解为不超过 1ms 的内部子步，保证显式积分稳定性
+        const double maxSubStep = 0.001;
+        const int nSteps = std::max(1, static_cast<int>(std::ceil(dt / maxSubStep)));
+        const double subDt = dt / static_cast<double>(nSteps);
+
+        for(int i = 0; i < nSteps; i++)
+        {
+            StepActuators(cmd, subDt);
+            StepTires(subDt);
+            const WorldWrench wrench = ComputeWrench();
+            IntegrateState(subDt, wrench);
+        }
+    }
+
+    const RacecarDynamics &GetDynamics() const override
+    {
+        return this->dynamics_;
+    }
+
+    void FillDebugSnapshot(RacecarDebugSnapshot &snapshot) const override
+    {
+        snapshot.wheel_state = this->wheelState_;
+        snapshot.tire_forces = this->tireForces_;
+    }
+
+private:
+    // 整车等效 wrench（世界系，平面模型只用到这三个分量）
+    struct WorldWrench
+    {
+        double force_x = 0.0;
+        double force_y = 0.0;
+        double torque_z = 0.0;
+    };
+
+    // ============================================================================
+    // 执行器段：命令 -> 轮状态（转向角/轮速限幅）
+    // ============================================================================
+    void StepActuators(const ControlCommand &cmd, double dt)
+    {
+        // 提取参数
+        const double maxSteeringAngle = this->params_.max_steering_angle;
+        const double maxSteeringRate = this->params_.max_steering_angle_rate;
+        const double wheelRadius = this->params_.wheel_radius;
+        const double maxWheelSpeed = this->params_.max_wheel_speed;
+
+        // 1) 方向执行器：目标转角限幅 + 角速度限幅
+        const double targetSteer = std::clamp(
+            cmd.steering_angle,
+            -maxSteeringAngle,
+            maxSteeringAngle);
+
+        const double currentSteer =
+            (this->wheelState_.front_left.steering_angle + this->wheelState_.front_right.steering_angle) / 2.0;
+        const double steerDelta = targetSteer - currentSteer;
+        const double maxSteerStep = maxSteeringRate * dt;
+        const double nextSteer = currentSteer + std::clamp(steerDelta, -maxSteerStep, maxSteerStep);
+
+        // 写入下一个转角（后轮不转；前轮按是否启用 Ackermann 几何区分左右）
+        if(this->params_.ackermann_steering)
+        {
+            const double wheelbase = this->params_.Wheelbase();
+            const double trackWidth = this->params_.track_width;
+            this->wheelState_.front_left.steering_angle = CalculateAckermannAngle(nextSteer, wheelbase, trackWidth, true);
+            this->wheelState_.front_right.steering_angle = CalculateAckermannAngle(nextSteer, wheelbase, trackWidth, false);
+        }
+        else
+        {
+            this->wheelState_.front_left.steering_angle = nextSteer;
+            this->wheelState_.front_right.steering_angle = nextSteer;
+        }
+        this->wheelState_.rear_left.steering_angle = 0.0;
+        this->wheelState_.rear_right.steering_angle = 0.0;
+
+        // 2) 纵向执行器：线速度指令转轮速 + 加减速度限幅（分正反向）
+        const double targetWheelSpeed = std::clamp(
+            cmd.linear_velocity / wheelRadius,
+            -maxWheelSpeed,
+            maxWheelSpeed);
+
+        const double currentWheelSpeed = this->wheelState_.rear_left.wheel_speed;
+        const double speedDelta = targetWheelSpeed - currentWheelSpeed;
+        const double maxWheelAccelStep = this->params_.max_wheel_acceleration * dt;
+        const double maxWheelDecelStep = this->params_.max_wheel_deceleration * dt;
+        const double maxWheelStep = speedDelta >= 0.0 ? maxWheelAccelStep : maxWheelDecelStep;
+        const double nextWheelSpeed = currentWheelSpeed + std::clamp(speedDelta, -maxWheelStep, maxWheelStep);
+
+        // 写入下一个轮速（四轮同速）
+        this->wheelState_.front_left.wheel_speed = nextWheelSpeed;
+        this->wheelState_.front_right.wheel_speed = nextWheelSpeed;
+        this->wheelState_.rear_left.wheel_speed = nextWheelSpeed;
+        this->wheelState_.rear_right.wheel_speed = nextWheelSpeed;
+    }
+
+    // 根据平均转向角和 Ackermann 几何计算单个轮的转角
+    // 标准 Ackermann 公式：左轮 δL = atan(L / (R - tw/2)), 右轮 δR = atan(L / (R + tw/2))
+    // isLeft: true 为左轮，false 为右轮
+    double CalculateAckermannAngle(double avgSteer, double wheelbase, double trackWidth, bool isLeft) const
+    {
+        // 直行判断
+        if(std::abs(avgSteer) < 1e-6)
+            return 0.0;
+
+        // 根据平均转向角反解转向半径
+        // 使用 tan 的倒数公式以提高数值稳定性：1/tan(θ) = cot(θ)
+        // R = wheelbase / tan(avgSteer) = wheelbase * cot(avgSteer)
+        double absAvgSteer = std::abs(avgSteer);
+        double cot_avgSteer = 1.0 / std::tan(absAvgSteer);  // cot(avgSteer)
+        double radius = wheelbase * cot_avgSteer;
+
+        // 符号：根据平均转向角的符号决定转向半径的符号
+        if(avgSteer < 0.0)
+            radius = -radius;
+
+        // Ackermann 几何：计算左右轮的转向半径
+        double trackOffset = trackWidth / 2.0;
+        double radiusAtWheel;
+        if(isLeft)
+            radiusAtWheel = radius - trackOffset;  // 左轮转向半径（内轮，更小）
+        else
+            radiusAtWheel = radius + trackOffset;  // 右轮转向半径（外轮，更大）
+
+        // 防止数值异常：当转向半径过小或接近0时的保护
+        if(std::abs(radiusAtWheel) < 0.1)  // radiusAtWheel 太小时
+            return avgSteer;  // 直接返回平均转角作为近似
+
+        // 计算实际转角：δ = atan(L / R)
+        double steerAngle = std::atan2(wheelbase, radiusAtWheel);
+
+        return steerAngle;
+    }
+
+    // ============================================================================
+    // 轮胎段：轮状态 + 整车状态 -> 四轮轮胎力（Pacejka + 载荷转移 + 摩擦圆）
+    // ============================================================================
+    void StepTires(double dt)
+    {
+        // Part 1: 取 Pacejka 参数 (从 RacecarParams 读取常数)
+        const double B = this->params_.tire_pacejka_b;
+        const double C = this->params_.tire_pacejka_c;
+        const double D = this->params_.tire_pacejka_d;
+        const double E = this->params_.tire_pacejka_e;
+
+        // Pacejka Magic Formula：计算滑移角/滑移率对应的附着系数 mu
+        const auto pacejkaMu = [B, C, D, E](double slip) {
+            return D * std::sin(C * std::atan(B * (1.0 - E) * slip + E * std::atan(B * slip)));
+        };
+
+        // Part 2: 取 Pacejka 变量 (从车辆动力学状态提取滑移角、滑移率等)
+        // 车辆物理参数
+        const double m = std::max(this->params_.mass, 1e-6);
+        const double g = this->params_.gravity;
+        const double lF = this->params_.cog_to_front_axle;
+        const double lR = this->params_.cog_to_rear_axle;
+        const double wheelRadius = std::max(this->params_.wheel_radius, 1e-6);
+
+        // 全局坐标系 -> 车体坐标系变换
+        const double yaw = this->dynamics_.yaw;
+        const double c = std::cos(yaw);
+        const double s = std::sin(yaw);
+        const double vXBody = c * this->dynamics_.x_vel + s * this->dynamics_.y_vel;
+        const double vYBody = -s * this->dynamics_.x_vel + c * this->dynamics_.y_vel;
+        const double r = this->dynamics_.yaw_rate;
+
+        // 基础法向载荷（重力 + 下压力）
+        const double fDown = this->params_.aero_downforce_coeff * vXBody * vXBody;
+        const double fzTotal = m * g + fDown;
+        const double frontRatio = std::clamp(this->params_.front_axle_load_ratio, 0.0, 1.0);
+        const double fzFrontAxleTotal = frontRatio * fzTotal;
+        const double fzRearAxleTotal = (1.0 - frontRatio) * fzTotal;
+
+        // 低速保护（0.1 m/s 以下才箝位，避免低速时持续的伪侧向力）
+        const double vXSafe = std::max(0.1, std::abs(vXBody));
+        const double eps = 1e-3;
+
+        // 低速侧向力压制因子：静止时轮胎滑移角模型不适用，
+        // 转向不会产生侧向力，0.5 m/s 以上恢复正常。
+        const double lateralSpeedScale = std::min(1.0, std::abs(vXBody) / 0.5);
+
+        // 纵向加速度（用于载荷转移），从前一步速度差分获得
+        double ax = 0.0;
+        if (this->vXBodyInitialized_) {
+            ax = (vXBody - this->prevVXBody_) / std::max(dt, 1e-6);
+        }
+        this->prevVXBody_ = vXBody;
+        this->vXBodyInitialized_ = true;
+
+        // 各轮的转向角和轮速
+        const double steerFL = this->wheelState_.front_left.steering_angle;
+        const double steerFR = this->wheelState_.front_right.steering_angle;
+        const double wheelSpeedFL = this->wheelState_.front_left.wheel_speed;
+        const double wheelSpeedFR = this->wheelState_.front_right.wheel_speed;
+        const double wheelSpeedRL = this->wheelState_.rear_left.wheel_speed;
+        const double wheelSpeedRR = this->wheelState_.rear_right.wheel_speed;
+
+        // 摩擦圆限幅函数
+        const auto clampFrictionCircle = [](double fx, double fy, double limit) {
+            const double mag = std::hypot(fx, fy);
+            if(mag <= limit || limit <= 0.0)
+                return std::pair<double, double>(fx, fy);
+
+            const double scale = limit / mag;
+            return std::pair<double, double>(fx * scale, fy * scale);
+        };
+
+        // Part 3: 计算各方向力（前左、前右、后左、后右各轮独立）
+        // 侧向和纵向加速度（用于载荷转移计算）
+        const double ay = r * vXBody;  // 横向加速度 = yaw_rate * v_x
+        const double hCoG = this->params_.height_COG;
+        const double trackWidth = this->params_.track_width;
+
+        // 侧向载荷转移（轮对间）：内轮增加，外轮减少
+        const double dFzSideLateral = (m * ay * hCoG) / trackWidth;
+
+        // 纵向载荷转移（加速抬前轴压后轴，刹车抬后轴压前轴）
+        const double dFzAxial = (m * ax * hCoG) / this->params_.Wheelbase();
+
+        // 考虑纵倾后的轴荷
+        const double fzFrontAxle = fzFrontAxleTotal - dFzAxial;
+        const double fzRearAxle = fzRearAxleTotal + dFzAxial;
+
+        // 动态法向载荷（前轴）
+        const double fzFL_dynamic = fzFrontAxle * 0.5 + dFzSideLateral;  // 左轮（内轮增加）
+        const double fzFR_dynamic = fzFrontAxle * 0.5 - dFzSideLateral;  // 右轮（外轮减少）
+
+        // 保证法向载荷非负（轮离地保护）
+        const double fzFL_safe = std::max(fzFL_dynamic, 1e-3);
+        const double fzFR_safe = std::max(fzFR_dynamic, 1e-3);
+
+        // 动态法向载荷（后轴）
+        const double fzRL_dynamic = fzRearAxle * 0.5 + dFzSideLateral;
+        const double fzRR_dynamic = fzRearAxle * 0.5 - dFzSideLateral;
+
+        const double fzRL_safe = std::max(fzRL_dynamic, 1e-3);
+        const double fzRR_safe = std::max(fzRR_dynamic, 1e-3);
+
+        // 前左轮
+        const double slipFrontLeft = std::atan2(vYBody + lF * r, vXSafe) - steerFL;
+        const double slipRatioFL = (wheelSpeedFL * wheelRadius - vXBody) / (vXSafe + eps);
+        const double fyFL = -lateralSpeedScale * fzFL_safe * pacejkaMu(slipFrontLeft);
+        const double fxFL = fzFL_safe * pacejkaMu(slipRatioFL);
+        auto [fxFL_clamped, fyFL_clamped] = clampFrictionCircle(fxFL, fyFL, std::abs(D) * fzFL_safe);
+
+        // 前右轮
+        const double slipFrontRight = std::atan2(vYBody + lF * r, vXSafe) - steerFR;
+        const double slipRatioFR = (wheelSpeedFR * wheelRadius - vXBody) / (vXSafe + eps);
+        const double fyFR = -lateralSpeedScale * fzFR_safe * pacejkaMu(slipFrontRight);
+        const double fxFR = fzFR_safe * pacejkaMu(slipRatioFR);
+        auto [fxFR_clamped, fyFR_clamped] = clampFrictionCircle(fxFR, fyFR, std::abs(D) * fzFR_safe);
+
+        // 后左轮
+        const double slipRearLeft = std::atan2(vYBody - lR * r, vXSafe);
+        const double slipRatioRL = (wheelSpeedRL * wheelRadius - vXBody) / (vXSafe + eps);
+        const double fyRL = -lateralSpeedScale * fzRL_safe * pacejkaMu(slipRearLeft);
+        const double fxRL = fzRL_safe * pacejkaMu(slipRatioRL);
+        auto [fxRL_clamped, fyRL_clamped] = clampFrictionCircle(fxRL, fyRL, std::abs(D) * fzRL_safe);
+
+        // 后右轮
+        const double slipRearRight = std::atan2(vYBody - lR * r, vXSafe);
+        const double slipRatioRR = (wheelSpeedRR * wheelRadius - vXBody) / (vXSafe + eps);
+        const double fyRR = -lateralSpeedScale * fzRR_safe * pacejkaMu(slipRearRight);
+        const double fxRR = fzRR_safe * pacejkaMu(slipRatioRR);
+        auto [fxRR_clamped, fyRR_clamped] = clampFrictionCircle(fxRR, fyRR, std::abs(D) * fzRR_safe);
+
+        // Part 4: 赋值
+        this->tireForces_.front_left.longitudinal_force = fxFL_clamped;
+        this->tireForces_.front_right.longitudinal_force = fxFR_clamped;
+        this->tireForces_.rear_left.longitudinal_force = fxRL_clamped;
+        this->tireForces_.rear_right.longitudinal_force = fxRR_clamped;
+
+        this->tireForces_.front_left.lateral_force = fyFL_clamped;
+        this->tireForces_.front_right.lateral_force = fyFR_clamped;
+        this->tireForces_.rear_left.lateral_force = fyRL_clamped;
+        this->tireForces_.rear_right.lateral_force = fyRR_clamped;
+    }
+
+    // ============================================================================
+    // 合力段：四轮局部轮胎力 -> 整车等效 wrench（世界系）
+    // ============================================================================
+    WorldWrench ComputeWrench() const
+    {
+        const double lF = this->params_.cog_to_front_axle;
+        const double lR = this->params_.cog_to_rear_axle;
+        const double halfTrack = 0.5 * this->params_.track_width;
+        const double cDrag = this->params_.aero_drag_coeff;
+
+        struct WheelInput
+        {
+            double x;
+            double y;
+            double steer;
+            TireForce force;
+        };
+
+        const WheelInput wheels[4] = {
+            {lF, +halfTrack, this->wheelState_.front_left.steering_angle, this->tireForces_.front_left},
+            {lF, -halfTrack, this->wheelState_.front_right.steering_angle, this->tireForces_.front_right},
+            {-lR, +halfTrack, this->wheelState_.rear_left.steering_angle, this->tireForces_.rear_left},
+            {-lR, -halfTrack, this->wheelState_.rear_right.steering_angle, this->tireForces_.rear_right},
+        };
+
+        double fxBodyTotal = 0.0;
+        double fyBodyTotal = 0.0;
+        double mzTotal = 0.0;
+
+        for(const auto &wheel : wheels)
+        {
+            const double cs = std::cos(wheel.steer);
+            const double ss = std::sin(wheel.steer);
+
+            const double fxBody = cs * wheel.force.longitudinal_force - ss * wheel.force.lateral_force;
+            const double fyBody = ss * wheel.force.longitudinal_force + cs * wheel.force.lateral_force;
+
+            fxBodyTotal += fxBody;
+            fyBodyTotal += fyBody;
+            mzTotal += wheel.x * fyBody - wheel.y * fxBody;
+        }
+
+        // 在车体系纵向加入气动阻力。
+        const double yaw = this->dynamics_.yaw;
+        const double c = std::cos(yaw);
+        const double s = std::sin(yaw);
+        const double vXBody = c * this->dynamics_.x_vel + s * this->dynamics_.y_vel;
+        const double fDrag = cDrag * vXBody * std::abs(vXBody);
+        fxBodyTotal -= fDrag;
+
+        // 低速偏航阻尼：静止时轮胎被横向拖拽产生阻力矩，
+        // 消除减速过程中积累的残余横摆角速度。
+        // 0.5 m/s 以下按车速线性介入，高速时 Pacejka 自身提供偏航阻尼。
+        const double r = this->dynamics_.yaw_rate;
+        const double lowSpeedFactor = std::max(0.0, 1.0 - std::abs(vXBody) / 0.5);
+        const double yawDamping = 1000.0; // N·m·s/rad
+        mzTotal -= yawDamping * lowSpeedFactor * r;
+
+        WorldWrench wrench;
+        wrench.force_x = c * fxBodyTotal - s * fyBodyTotal;
+        wrench.force_y = s * fxBodyTotal + c * fyBodyTotal;
+        wrench.torque_z = mzTotal;
+        return wrench;
+    }
+
+    // ============================================================================
+    // 积分段：整车 wrench -> 整车状态（平面刚体显式欧拉）
+    // ============================================================================
+    void IntegrateState(double dt, const WorldWrench &wrench)
+    {
+        const double m = std::max(this->params_.mass, 1e-6);
+        const double iz = std::max(this->params_.yaw_inertia, 1e-6);
+
+        const double yaw = this->dynamics_.yaw;
+        const double c = std::cos(yaw);
+        const double s = std::sin(yaw);
+
+        const double vXBody = c * this->dynamics_.x_vel + s * this->dynamics_.y_vel;
+        const double vYBody = -s * this->dynamics_.x_vel + c * this->dynamics_.y_vel;
+        const double r = this->dynamics_.yaw_rate;
+
+        // 世界系总力转回车体系，供平面动力学方程使用。
+        const double fxBodyTotal = c * wrench.force_x + s * wrench.force_y;
+        const double fyBodyTotal = -s * wrench.force_x + c * wrench.force_y;
+        const double mzTotal = wrench.torque_z;
+
+        const double vXDot = r * vYBody + fxBodyTotal / m;
+        const double vYDot = -r * vXBody + fyBodyTotal / m;
+        const double rDot = mzTotal / iz;
+
+        const double vXNext = vXBody + vXDot * dt;
+        const double vYNext = vYBody + vYDot * dt;
+        const double rNext = r + rDot * dt;
+
+        // 先更新偏航角（用新角速度），再以新偏航角一致地做坐标变换
+        this->dynamics_.yaw += rNext * dt;
+        const double newYaw = this->dynamics_.yaw;
+        const double cNew = std::cos(newYaw);
+        const double sNew = std::sin(newYaw);
+
+        this->dynamics_.x += (cNew * vXNext - sNew * vYNext) * dt;
+        this->dynamics_.y += (sNew * vXNext + cNew * vYNext) * dt;
+
+        this->dynamics_.x_vel = cNew * vXNext - sNew * vYNext;
+        this->dynamics_.y_vel = sNew * vXNext + cNew * vYNext;
+        this->dynamics_.yaw_rate = rNext;
+    }
+
+    RacecarParams params_; // 车辆参数
+
+    RacecarDynamics dynamics_; // 当前整车状态
+    RacecarWheel wheelState_; // 当前轮状态
+    RacecarTire tireForces_; // 当前轮胎力
+
+    double prevVXBody_ = 0.0; // 上一子步的车体系纵向速度（载荷转移差分用）
+    bool vXBodyInitialized_ = false;
+};
