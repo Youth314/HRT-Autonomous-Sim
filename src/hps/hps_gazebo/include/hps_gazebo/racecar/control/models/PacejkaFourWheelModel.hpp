@@ -35,8 +35,8 @@ public:
                            initialWheelState.front_right.steering_angle) / 2.0;
         this->wheelSpeedCmd_ = initialWheelState.rear_left.wheel_speed;
 
-        this->prevVXBody_ = 0.0;
-        this->vXBodyInitialized_ = false;
+        this->prevFxBody_ = 0.0;
+        this->prevFyBody_ = 0.0;
     }
 
     void Step(const ControlCommand &cmd, double dt) override
@@ -53,8 +53,11 @@ public:
             StepActuators(cmd, subDt);
             // 车体系速度状态每子步只解算一次，后续各段共用
             const BodyState body = CurrentBodyState();
-            StepTires(body, subDt);
+            StepTires(body);
             const BodyWrench wrench = ComputeWrench(body);
+            // 缓存车体系合力，供下一子步的载荷转移取用（a = F/m）
+            this->prevFxBody_ = wrench.force_x;
+            this->prevFyBody_ = wrench.force_y;
             IntegrateState(subDt, body, wrench);
             ApplyStandstillClamp(cmd);
         }
@@ -252,7 +255,7 @@ private:
     // ============================================================================
     // 轮胎段：轮状态 + 整车状态 -> 四轮轮胎力（Pacejka + 载荷转移 + 摩擦圆）
     // ============================================================================
-    void StepTires(const BodyState &body, double dt)
+    void StepTires(const BodyState &body)
     {
         // Part 1: 取 Pacejka 参数 (从 RacecarParams 读取常数)
         const double B = this->params_.tire_pacejka_b;
@@ -287,13 +290,11 @@ private:
         // 转向不会产生侧向力，kLowSpeedThreshold 以上恢复正常。
         const double lateralSpeedScale = std::min(1.0, std::abs(body.vx) / kLowSpeedThreshold);
 
-        // 纵向加速度（用于载荷转移），从前一步速度差分获得
-        double ax = 0.0;
-        if (this->vXBodyInitialized_) {
-            ax = (body.vx - this->prevVXBody_) / std::max(dt, kParamEps);
-        }
-        this->prevVXBody_ = body.vx;
-        this->vXBodyInitialized_ = true;
+        // 质心加速度：取上一子步的车体系合力（a = F/m）。
+        // 不用速度差分：一是 dvx/dt = ax + r*vy，差分值会混入 r*vy 这一项；
+        // 二是除以子步长相当于把状态里的抖动放大 1/dt 倍。
+        const double ax = this->prevFxBody_ / m;
+        const double ay = this->prevFyBody_ / m;
 
         // 各轮的转向角和轮速
         const double steerFL = this->wheelState_.front_left.steering_angle;
@@ -314,13 +315,8 @@ private:
         };
 
         // Part 3: 计算各方向力（前左、前右、后左、后右各轮独立）
-        // 侧向和纵向加速度（用于载荷转移计算）
-        const double ay = body.r * body.vx;  // 横向加速度 = yaw_rate * v_x
         const double hCoG = this->params_.height_COG;
         const double trackWidth = this->params_.track_width;
-
-        // 侧向载荷转移（轮对间）：内轮增加，外轮减少
-        const double dFzSideLateral = (m * ay * hCoG) / trackWidth;
 
         // 纵向载荷转移（加速抬前轴压后轴，刹车抬后轴压前轴）
         const double dFzAxial = (m * ax * hCoG) / this->params_.Wheelbase();
@@ -329,17 +325,26 @@ private:
         const double fzFrontAxle = fzFrontAxleTotal - dFzAxial;
         const double fzRearAxle = fzRearAxleTotal + dFzAxial;
 
+        // 侧向载荷转移：外侧车轮加载、内侧卸载。
+        // 车体系 +y 朝左，左转时 ay > 0，外侧为右轮。
+        // 绕滚转轴取矩得到的是「前后轴转移量之和」等于 m*ay*h/track，
+        // 需按轴分配（此处按静态轴荷比例；讲究的做法是按前后侧倾刚度分配），
+        // 不能两轴各用全量——那样整车总转移量会是正确值的两倍。
+        const double dFzLateralTotal = (m * ay * hCoG) / trackWidth;
+        const double dFzLateralFront = frontRatio * dFzLateralTotal;
+        const double dFzLateralRear = (1.0 - frontRatio) * dFzLateralTotal;
+
         // 动态法向载荷（前轴）
-        const double fzFL_dynamic = fzFrontAxle * 0.5 + dFzSideLateral;  // 左轮（内轮增加）
-        const double fzFR_dynamic = fzFrontAxle * 0.5 - dFzSideLateral;  // 右轮（外轮减少）
+        const double fzFL_dynamic = fzFrontAxle * 0.5 - dFzLateralFront;  // 左轮（左转时为内轮，卸载）
+        const double fzFR_dynamic = fzFrontAxle * 0.5 + dFzLateralFront;  // 右轮（左转时为外轮，加载）
 
         // 保证法向载荷非负（轮离地保护）
         const double fzFL_safe = std::max(fzFL_dynamic, kMinNormalLoad);
         const double fzFR_safe = std::max(fzFR_dynamic, kMinNormalLoad);
 
         // 动态法向载荷（后轴）
-        const double fzRL_dynamic = fzRearAxle * 0.5 + dFzSideLateral;
-        const double fzRR_dynamic = fzRearAxle * 0.5 - dFzSideLateral;
+        const double fzRL_dynamic = fzRearAxle * 0.5 - dFzLateralRear;
+        const double fzRR_dynamic = fzRearAxle * 0.5 + dFzLateralRear;
 
         const double fzRL_safe = std::max(fzRL_dynamic, kMinNormalLoad);
         const double fzRR_safe = std::max(fzRR_dynamic, kMinNormalLoad);
@@ -482,6 +487,6 @@ private:
     double steerCmd_ = 0.0; // 执行器当前转角（限幅后的平均转角，Ackermann 前）
     double wheelSpeedCmd_ = 0.0; // 执行器当前轮速（rad/s）
 
-    double prevVXBody_ = 0.0; // 上一子步的车体系纵向速度（载荷转移差分用）
-    bool vXBodyInitialized_ = false;
+    double prevFxBody_ = 0.0; // 上一子步的车体系纵向合力（N），用于求纵向加速度
+    double prevFyBody_ = 0.0; // 上一子步的车体系侧向合力（N），用于求侧向加速度
 };
