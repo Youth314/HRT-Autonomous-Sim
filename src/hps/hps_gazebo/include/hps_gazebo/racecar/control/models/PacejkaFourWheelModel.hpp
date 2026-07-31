@@ -255,6 +255,52 @@ private:
     // ============================================================================
     // 轮胎段：轮状态 + 整车状态 -> 四轮轮胎力（Pacejka + 载荷转移 + 摩擦圆）
     // ============================================================================
+    // 单轮滑移量
+    struct WheelSlip
+    {
+        double alpha = 0.0; // 滑移角（rad）
+        double kappa = 0.0; // 滑移率（无量纲）
+    };
+
+    // 把整车速度换算到轮心，再投影到该轮所在平面，得到这个轮的滑移量。
+    // xOffset/yOffset 为轮心在车体系的位置（x 向前、y 向左为正）。
+    WheelSlip ComputeWheelSlip(const BodyState &body,
+                               double xOffset, double yOffset,
+                               double steer, double wheelSpeed) const
+    {
+        const double wheelRadius = std::max(this->params_.wheel_radius, kParamEps);
+
+        // 轮心速度（车体系）：-y*r 一项即左右轮的纵向速度差
+        const double vxWheel = body.vx - yOffset * body.r;
+        const double vyWheel = body.vy + xOffset * body.r;
+
+        // 投影到轮平面（随该轮转角旋转）
+        const double cs = std::cos(steer);
+        const double ss = std::sin(steer);
+        const double vLong = cs * vxWheel + ss * vyWheel;
+        const double vLat = -ss * vxWheel + cs * vyWheel;
+
+        // 低速保护：参考速度取幅值下限，避免低速时滑移量发散
+        const double vLongSafe = std::max(kMinReferenceSpeed, std::abs(vLong));
+
+        WheelSlip slip;
+
+        // 滑移角：用该轮自己的速度在轮平面内取角，等价于 atan2(vy轮, vx轮) - steer，
+        // 但把 -y*r 与转角投影都算进去了。
+        slip.alpha = std::atan2(vLat, vLongSafe);
+
+        // 滑移率：参考速度取质心纵向速度，而不是该轮自己的 vLong。
+        // 四轮共用一个轮速命令、且模型没有传动系，若逐轮各取自己的参考速度，
+        // 内外轮的地面速度差会全部变成滑移率差 —— 等价于装了一个刚性锁死的
+        // 差速器（实测使稳态转弯半径变成运动学值的 1.85 倍），并且让本应从动的
+        // 前轮也产生驱动力。这两者都是模型结构撑不住的伪效应。
+        // 要让逐轮滑移率有意义，前提是先有轮转动自由度与差速器模型。
+        const double vRefSafe = std::max(kMinReferenceSpeed, std::abs(body.vx));
+        slip.kappa = (wheelSpeed * wheelRadius - body.vx) / (vRefSafe + kSlipRatioEps);
+
+        return slip;
+    }
+
     void StepTires(const BodyState &body)
     {
         // Part 1: 取 Pacejka 参数 (从 RacecarParams 读取常数)
@@ -274,7 +320,6 @@ private:
         const double g = this->params_.gravity;
         const double lF = this->params_.cog_to_front_axle;
         const double lR = this->params_.cog_to_rear_axle;
-        const double wheelRadius = std::max(this->params_.wheel_radius, kParamEps);
 
         // 基础法向载荷（重力 + 下压力）
         const double fDown = this->params_.aero_downforce_coeff * body.vx * body.vx;
@@ -282,9 +327,6 @@ private:
         const double frontRatio = std::clamp(this->params_.front_axle_load_ratio, 0.0, 1.0);
         const double fzFrontAxleTotal = frontRatio * fzTotal;
         const double fzRearAxleTotal = (1.0 - frontRatio) * fzTotal;
-
-        // 低速保护（kMinReferenceSpeed 以下才箝位，避免低速时持续的伪侧向力）
-        const double vXSafe = std::max(kMinReferenceSpeed, std::abs(body.vx));
 
         // 低速侧向力压制因子：静止时轮胎滑移角模型不适用，
         // 转向不会产生侧向力，kLowSpeedThreshold 以上恢复正常。
@@ -295,14 +337,6 @@ private:
         // 二是除以子步长相当于把状态里的抖动放大 1/dt 倍。
         const double ax = this->prevFxBody_ / m;
         const double ay = this->prevFyBody_ / m;
-
-        // 各轮的转向角和轮速
-        const double steerFL = this->wheelState_.front_left.steering_angle;
-        const double steerFR = this->wheelState_.front_right.steering_angle;
-        const double wheelSpeedFL = this->wheelState_.front_left.wheel_speed;
-        const double wheelSpeedFR = this->wheelState_.front_right.wheel_speed;
-        const double wheelSpeedRL = this->wheelState_.rear_left.wheel_speed;
-        const double wheelSpeedRR = this->wheelState_.rear_right.wheel_speed;
 
         // 摩擦圆限幅函数
         const auto clampFrictionCircle = [](double fx, double fy, double limit) {
@@ -349,44 +383,38 @@ private:
         const double fzRL_safe = std::max(fzRL_dynamic, kMinNormalLoad);
         const double fzRR_safe = std::max(fzRR_dynamic, kMinNormalLoad);
 
-        // 前左轮
-        const double slipFrontLeft = std::atan2(body.vy + lF * body.r, vXSafe) - steerFL;
-        const double slipRatioFL = (wheelSpeedFL * wheelRadius - body.vx) / (vXSafe + kSlipRatioEps);
-        const double fyFL = -lateralSpeedScale * fzFL_safe * pacejkaMu(slipFrontLeft);
-        const double fxFL = fzFL_safe * pacejkaMu(slipRatioFL);
-        auto [fxFL_clamped, fyFL_clamped] = clampFrictionCircle(fxFL, fyFL, std::abs(D) * fzFL_safe);
+        // Part 4: 逐轮解算轮胎力（结果表达在各自的轮平面内，由合力段再转到车体系）
+        const double halfTrack = 0.5 * trackWidth;
 
-        // 前右轮
-        const double slipFrontRight = std::atan2(body.vy + lF * body.r, vXSafe) - steerFR;
-        const double slipRatioFR = (wheelSpeedFR * wheelRadius - body.vx) / (vXSafe + kSlipRatioEps);
-        const double fyFR = -lateralSpeedScale * fzFR_safe * pacejkaMu(slipFrontRight);
-        const double fxFR = fzFR_safe * pacejkaMu(slipRatioFR);
-        auto [fxFR_clamped, fyFR_clamped] = clampFrictionCircle(fxFR, fyFR, std::abs(D) * fzFR_safe);
+        struct WheelInput
+        {
+            double x; // 轮心纵向位置（车体系，m）
+            double y; // 轮心侧向位置（车体系，左正，m）
+            const WheelState *state; // 该轮的转角与轮速
+            double fz; // 该轮法向载荷（N）
+            TireForce *force; // 输出
+        };
 
-        // 后左轮
-        const double slipRearLeft = std::atan2(body.vy - lR * body.r, vXSafe);
-        const double slipRatioRL = (wheelSpeedRL * wheelRadius - body.vx) / (vXSafe + kSlipRatioEps);
-        const double fyRL = -lateralSpeedScale * fzRL_safe * pacejkaMu(slipRearLeft);
-        const double fxRL = fzRL_safe * pacejkaMu(slipRatioRL);
-        auto [fxRL_clamped, fyRL_clamped] = clampFrictionCircle(fxRL, fyRL, std::abs(D) * fzRL_safe);
+        const WheelInput wheels[4] = {
+            {lF, +halfTrack, &this->wheelState_.front_left, fzFL_safe, &this->tireForces_.front_left},
+            {lF, -halfTrack, &this->wheelState_.front_right, fzFR_safe, &this->tireForces_.front_right},
+            {-lR, +halfTrack, &this->wheelState_.rear_left, fzRL_safe, &this->tireForces_.rear_left},
+            {-lR, -halfTrack, &this->wheelState_.rear_right, fzRR_safe, &this->tireForces_.rear_right},
+        };
 
-        // 后右轮
-        const double slipRearRight = std::atan2(body.vy - lR * body.r, vXSafe);
-        const double slipRatioRR = (wheelSpeedRR * wheelRadius - body.vx) / (vXSafe + kSlipRatioEps);
-        const double fyRR = -lateralSpeedScale * fzRR_safe * pacejkaMu(slipRearRight);
-        const double fxRR = fzRR_safe * pacejkaMu(slipRatioRR);
-        auto [fxRR_clamped, fyRR_clamped] = clampFrictionCircle(fxRR, fyRR, std::abs(D) * fzRR_safe);
+        for(const auto &wheel : wheels)
+        {
+            const WheelSlip slip = ComputeWheelSlip(body, wheel.x, wheel.y,
+                                                    wheel.state->steering_angle,
+                                                    wheel.state->wheel_speed);
 
-        // Part 4: 赋值
-        this->tireForces_.front_left.longitudinal_force = fxFL_clamped;
-        this->tireForces_.front_right.longitudinal_force = fxFR_clamped;
-        this->tireForces_.rear_left.longitudinal_force = fxRL_clamped;
-        this->tireForces_.rear_right.longitudinal_force = fxRR_clamped;
+            const double fy = -lateralSpeedScale * wheel.fz * pacejkaMu(slip.alpha);
+            const double fx = wheel.fz * pacejkaMu(slip.kappa);
+            const auto [fxClamped, fyClamped] = clampFrictionCircle(fx, fy, std::abs(D) * wheel.fz);
 
-        this->tireForces_.front_left.lateral_force = fyFL_clamped;
-        this->tireForces_.front_right.lateral_force = fyFR_clamped;
-        this->tireForces_.rear_left.lateral_force = fyRL_clamped;
-        this->tireForces_.rear_right.lateral_force = fyRR_clamped;
+            wheel.force->longitudinal_force = fxClamped;
+            wheel.force->lateral_force = fyClamped;
+        }
     }
 
     // ============================================================================
