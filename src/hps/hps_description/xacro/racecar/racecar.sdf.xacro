@@ -54,6 +54,7 @@
       <tire_pacejka_c>${cfg['core_plugin']['tire_pacejka_c']}</tire_pacejka_c>
       <tire_pacejka_d>${cfg['core_plugin']['tire_pacejka_d']}</tire_pacejka_d>
       <tire_pacejka_e>${cfg['core_plugin']['tire_pacejka_e']}</tire_pacejka_e>
+      <tire_load_sensitivity>${cfg['core_plugin']['tire_load_sensitivity']}</tire_load_sensitivity>
 
       <!-- 空气动力学参数 -->
       <aero_drag_coeff>${cfg['core_plugin']['aero_drag_coeff']}</aero_drag_coeff>

@@ -34,6 +34,7 @@ struct RacecarParams
                ", tire_pacejka_c=" + std::to_string(tire_pacejka_c) +
                ", tire_pacejka_d=" + std::to_string(tire_pacejka_d) +
                ", tire_pacejka_e=" + std::to_string(tire_pacejka_e) +
+               ", tire_load_sensitivity=" + std::to_string(tire_load_sensitivity) +
                ", ackermann_steering=" + std::to_string(ackermann_steering) + "}";
     }
 
@@ -66,5 +67,9 @@ struct RacecarParams
     double tire_pacejka_c = 1.38; // Pacejka C
     double tire_pacejka_d = 1.60; // Pacejka D
     double tire_pacejka_e = -0.58; // Pacejka E
+    // 轮胎载荷敏感性（0~1，0 表示关闭）。真实轮胎的峰值附着系数随法向载荷上升而
+    // 下降，这是载荷转移之所以影响操纵特性的根本原因：D_eff = D * (1 - k * (Fz/Fz0 - 1))，
+    // Fz0 取静态单轮载荷 m*g/4。k=0 时 D_eff 恒为 D，行为与关闭前完全一致。
+    double tire_load_sensitivity = 0.0;
     bool ackermann_steering = false; // 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
 };

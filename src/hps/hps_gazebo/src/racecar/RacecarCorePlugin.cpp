@@ -268,6 +268,7 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     params.tire_pacejka_c                  = sdf_->Get<double>("tire_pacejka_c",          params.tire_pacejka_c).first;
     params.tire_pacejka_d                  = sdf_->Get<double>("tire_pacejka_d",          params.tire_pacejka_d).first;
     params.tire_pacejka_e                  = sdf_->Get<double>("tire_pacejka_e",          params.tire_pacejka_e).first;
+    params.tire_load_sensitivity           = sdf_->Get<double>("tire_load_sensitivity",   params.tire_load_sensitivity).first;
     // 是否启用 Ackermann 左右轮转向几何（四轮模型使用）
     params.ackermann_steering              = sdf_->Get<bool>("ackermann_steering",        params.ackermann_steering).first;
 

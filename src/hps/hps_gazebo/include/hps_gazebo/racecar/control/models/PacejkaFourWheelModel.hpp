@@ -304,14 +304,15 @@ private:
     void StepTires(const BodyState &body)
     {
         // Part 1: 取 Pacejka 参数 (从 RacecarParams 读取常数)
+        // D（峰值附着系数）不在这里直接取用：它逐轮经 EffectivePeakMu 折算
         const double B = this->params_.tire_pacejka_b;
         const double C = this->params_.tire_pacejka_c;
-        const double D = this->params_.tire_pacejka_d;
         const double E = this->params_.tire_pacejka_e;
 
-        // Pacejka Magic Formula：计算滑移角/滑移率对应的附着系数 mu
-        const auto pacejkaMu = [B, C, D, E](double slip) {
-            return D * std::sin(C * std::atan(B * (1.0 - E) * slip + E * std::atan(B * slip)));
+        // Pacejka Magic Formula：给定滑移量与该轮当前的峰值附着系数，算出附着系数 mu。
+        // 峰值 dEff 逐轮给入（见下面的载荷敏感性），关闭时它恒等于 D。
+        const auto pacejkaMu = [B, C, E](double slip, double dEff) {
+            return dEff * std::sin(C * std::atan(B * (1.0 - E) * slip + E * std::atan(B * slip)));
         };
 
         // Part 2: 取 Pacejka 变量 (从车辆动力学状态提取滑移角、滑移率等)
@@ -327,6 +328,10 @@ private:
         const double frontRatio = std::clamp(this->params_.front_axle_load_ratio, 0.0, 1.0);
         const double fzFrontAxleTotal = frontRatio * fzTotal;
         const double fzRearAxleTotal = (1.0 - frontRatio) * fzTotal;
+
+        // 载荷敏感性的标称单轮载荷：取静态整车重量的四分之一（不含下压力，
+        // 使它是一个与车速无关的固定参考值）
+        const double fzNominalPerWheel = 0.25 * m * g;
 
         // 低速侧向力压制因子：静止时轮胎滑移角模型不适用，
         // 转向不会产生侧向力，kLowSpeedThreshold 以上恢复正常。
@@ -409,13 +414,30 @@ private:
                                                     wheel.state->steering_angle,
                                                     wheel.state->wheel_speed);
 
-            const double fy = -lateralSpeedScale * wheel.fz * pacejkaMu(slip.alpha);
-            const double fx = wheel.fz * pacejkaMu(slip.kappa);
-            const auto [fxClamped, fyClamped] = clampFrictionCircle(fx, fy, std::abs(D) * wheel.fz);
+            // 载荷敏感性：该轮当前的峰值附着系数
+            const double dEff = EffectivePeakMu(wheel.fz, fzNominalPerWheel);
+
+            const double fy = -lateralSpeedScale * wheel.fz * pacejkaMu(slip.alpha, dEff);
+            const double fx = wheel.fz * pacejkaMu(slip.kappa, dEff);
+            const auto [fxClamped, fyClamped] = clampFrictionCircle(fx, fy, std::abs(dEff) * wheel.fz);
 
             wheel.force->longitudinal_force = fxClamped;
             wheel.force->lateral_force = fyClamped;
         }
+    }
+
+    // 轮胎载荷敏感性：峰值附着系数随法向载荷偏离标称值而下降。
+    // 这是载荷转移能影响操纵特性的根本原因——若 mu 峰值与 Fz 无关，
+    // 同轴两轮滑移角相同时 (Fz_L + Fz_R) * mu 恒定，载荷转移会被精确抵消。
+    // tire_load_sensitivity = 0 时恒返回 D，行为与该参数引入前完全一致。
+    double EffectivePeakMu(double fz, double fzNominal) const
+    {
+        const double D = this->params_.tire_pacejka_d;
+        const double k = this->params_.tire_load_sensitivity;
+        if(k <= 0.0)
+            return D;
+
+        return std::max(D * (1.0 - k * (fz / std::max(fzNominal, kParamEps) - 1.0)), 0.0);
     }
 
     // ============================================================================
