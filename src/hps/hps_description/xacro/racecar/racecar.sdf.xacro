@@ -145,17 +145,15 @@
         <update_rate>100</update_rate>
       </sensor>
 
-      <inertial>
-        <mass>${cfg['chassis']['inertial_mass']}</mass>
-        <inertia>
-          <ixx>${cfg['chassis']['inertia']['ixx']}</ixx>
-          <ixy>${cfg['chassis']['inertia']['ixy']}</ixy>
-          <ixz>${cfg['chassis']['inertia']['ixz']}</ixz>
-          <iyy>${cfg['chassis']['inertia']['iyy']}</iyy>
-          <iyz>${cfg['chassis']['inertia']['iyz']}</iyz>
-          <izz>${cfg['chassis']['inertia']['izz']}</izz>
-        </inertia>
-      </inertial>
+      <!-- 惯性参数已停用：当前所有 link 均为 kinematic（幽灵车），位姿由
+           RacecarCorePlugin 每步直接写回，物理引擎不对本模型做刚体积分，
+           mass/inertia 完全不参与计算。整车质量与偏航惯量由插件参数
+           core_plugin.mass / core_plugin.yaw_inertia 提供。
+           省略 inertial 时 sdformat 会填入默认惯性，对 kinematic link 无影响。
+           停用前的取值（racecar.yaml chassis 段）：
+             mass 225.0，ixx 16.3，iyy 33.6，izz 31.27，非对角项全为 0
+           若将来改为动态刚体、把刚体积分交给物理引擎，需恢复本段，并与
+           core_plugin 的质量/惯量参数保持一致（否则两套质量会打架）。 -->
 
       <!-- 雷达位置可视化 -->
       <visual name="lidar_visual">
@@ -239,17 +237,9 @@
     <link name="wheel_lf">
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${front_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <inertial>
-        <mass>${cfg['wheel']['mass']}</mass>
-        <inertia>
-          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
-          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
-          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
-          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
-          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
-          <izz>${cfg['wheel']['inertia']['izz']}</izz>
-        </inertia>
-      </inertial>
+      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_lf_visual">
         <geometry>
@@ -273,17 +263,9 @@
     <link name="wheel_rf">
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${front_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <inertial>
-        <mass>${cfg['wheel']['mass']}</mass>
-        <inertia>
-          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
-          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
-          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
-          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
-          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
-          <izz>${cfg['wheel']['inertia']['izz']}</izz>
-        </inertia>
-      </inertial>
+      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_rf_visual">
         <geometry>
@@ -307,17 +289,9 @@
     <link name="wheel_lb">
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${-rear_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <inertial>
-        <mass>${cfg['wheel']['mass']}</mass>
-        <inertia>
-          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
-          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
-          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
-          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
-          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
-          <izz>${cfg['wheel']['inertia']['izz']}</izz>
-        </inertia>
-      </inertial>
+      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_lb_visual">
         <geometry>
@@ -341,17 +315,9 @@
     <link name="wheel_rb">
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${-rear_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <inertial>
-        <mass>${cfg['wheel']['mass']}</mass>
-        <inertia>
-          <ixx>${cfg['wheel']['inertia']['ixx']}</ixx>
-          <ixy>${cfg['wheel']['inertia']['ixy']}</ixy>
-          <ixz>${cfg['wheel']['inertia']['ixz']}</ixz>
-          <iyy>${cfg['wheel']['inertia']['iyy']}</iyy>
-          <iyz>${cfg['wheel']['inertia']['iyz']}</iyz>
-          <izz>${cfg['wheel']['inertia']['izz']}</izz>
-        </inertia>
-      </inertial>
+      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_rb_visual">
         <geometry>

@@ -117,19 +117,19 @@ frames:
   imu_pose: "0 0 0 0 0 0"
 
 chassis:
-  # 车身惯性参数
-  # 原配置（未修改）:
-  # inertial_mass: 140.0
-  inertial_mass: 225.0
-  inertia:
-    ixx: 16.3
-    ixy: 0.0
-    ixz: 0.0
-    iyy: 33.6
-    iyz: 0.0
-    # 原配置（未修改）:
-    # izz: 47.9
-    izz: 31.27
+  # 车身惯性参数已停用：所有 link 均为 kinematic（幽灵车），位姿由 RacecarCorePlugin
+  # 直接写回，物理引擎不做刚体积分，这些值不参与任何计算。整车质量与偏航惯量
+  # 请改 core_plugin.mass / core_plugin.yaw_inertia。
+  # 若将来把刚体积分交给物理引擎，需恢复本段与 racecar.sdf.xacro 里对应的
+  # inertial 块，并与 core_plugin 的质量/惯量保持一致。
+  # inertial_mass: 225.0        # 原配置为 140.0
+  # inertia:
+  #   ixx: 16.3
+  #   ixy: 0.0
+  #   ixz: 0.0
+  #   iyy: 33.6
+  #   iyz: 0.0
+  #   izz: 31.27                # 原配置为 47.9
 
 lidar:
   # ==================== 激光雷达参数 ====================
@@ -190,20 +190,15 @@ imu:
       z: {stddev: 0.0, bias_stddev: 0.0}
 
 wheel:
-  # ==================== 轮胎几何与惯性参数 ====================
-  radius: 0.2525
+  # ==================== 轮胎几何参数 ====================
+  # 碰撞圆柱长度（m）。半径取 core_plugin.wheel_radius，此处不再单列
   length: 0.2
-  # 原配置（未修改）:
-  # mass: 10.0
-  mass: 0.001
-  inertia:
-    # 原配置（未修改）:
-    # ixx: 0.3
-    # iyy: 0.2
-    # izz: 0.2
-    ixx: 0.000001
-    ixy: 0.0
-    ixz: 0.0
-    iyy: 0.000001
-    iyz: 0.0
-    izz: 0.000001
+  # 轮惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）：
+  # mass: 0.001                 # 原配置为 10.0
+  # inertia:
+  #   ixx: 0.000001             # 原配置为 0.3
+  #   ixy: 0.0
+  #   ixz: 0.0
+  #   iyy: 0.000001             # 原配置为 0.2
+  #   iyz: 0.0
+  #   izz: 0.000001             # 原配置为 0.2
