@@ -159,8 +159,8 @@ private:
         // 写入下一个转角（后轮不转；前轮按是否启用 Ackermann 几何区分左右）
         if(this->params_.ackermann_steering)
         {
-            const double wheelbase = this->params_.Wheelbase();
-            const double trackWidth = this->params_.track_width;
+            const double wheelbase = std::max(this->params_.Wheelbase(), kParamEps);
+            const double trackWidth = std::max(this->params_.track_width, kParamEps);
             this->wheelState_.front_left.steering_angle = CalculateAckermannAngle(this->steerCmd_, wheelbase, trackWidth, true);
             this->wheelState_.front_right.steering_angle = CalculateAckermannAngle(this->steerCmd_, wheelbase, trackWidth, false);
         }
@@ -350,10 +350,11 @@ private:
 
         // Part 3: 计算各方向力（前左、前右、后左、后右各轮独立）
         const double hCoG = this->params_.height_COG;
-        const double trackWidth = this->params_.track_width;
+        const double trackWidth = std::max(this->params_.track_width, kParamEps);
+        const double wheelbase = std::max(this->params_.Wheelbase(), kParamEps);
 
         // 纵向载荷转移（加速抬前轴压后轴，刹车抬后轴压前轴）
-        const double dFzAxial = (m * ax * hCoG) / this->params_.Wheelbase();
+        const double dFzAxial = (m * ax * hCoG) / wheelbase;
 
         // 考虑纵倾后的轴荷
         const double fzFrontAxle = fzFrontAxleTotal - dFzAxial;

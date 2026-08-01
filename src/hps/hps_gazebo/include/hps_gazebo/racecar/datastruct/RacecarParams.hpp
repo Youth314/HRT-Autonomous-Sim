@@ -27,6 +27,7 @@ struct RacecarParams
                ", max_steering_angle_acceleration=" + std::to_string(max_steering_angle_acceleration) +
                ", max_wheel_speed=" + std::to_string(max_wheel_speed) +
                ", max_wheel_acceleration=" + std::to_string(max_wheel_acceleration) +
+               ", max_wheel_deceleration=" + std::to_string(max_wheel_deceleration) +
                ", aero_drag_coeff=" + std::to_string(aero_drag_coeff) +
                ", aero_downforce_coeff=" + std::to_string(aero_downforce_coeff) +
                ", tire_pacejka_b=" + std::to_string(tire_pacejka_b) +
@@ -36,26 +37,34 @@ struct RacecarParams
                ", ackermann_steering=" + std::to_string(ackermann_steering) + "}";
     }
 
+    // 以下默认值仅在 SDF 缺少对应键时兜底，运行时实际取值来自
+    // hps_description/config/racecar.yaml -> xacro -> SDF -> RacecarCorePlugin。
+    // 默认值与该配置保持一致，避免漏传一个键时静默变成另一台车的参数。
     double cog_to_front_axle = 0.819; // 质心到前轴距离（m）
     double cog_to_rear_axle = 0.711; // 质心到后轴距离（m）
     double track_width = 1.4; // 轮距（m）
     double wheel_radius = 0.2525; // 轮半径（m）
-    double mass = 140.0; // 整车质量（kg）
-    double yaw_inertia = 47.9; // 绕 z 轴转动惯量（kg*m^2）
+    double mass = 225.0; // 整车质量（kg）
+    // 绕 z 轴转动惯量（kg*m^2）。注意这是被调过的手感值：按几何经验估算
+    // m*lF*lR 约为 131，当前值明显偏小，会让偏航响应更灵敏，同时压缩
+    // PacejkaFourWheelModel 显式积分的稳定裕度（详见该模型 kMaxSubStep 注释）。
+    double yaw_inertia = 31.27;
     double gravity = 9.81; // 重力加速度（m/s^2）
-    double front_axle_load_ratio = 0.5; // 前轴法向载荷比例（0~1）
+    double front_axle_load_ratio = 0.45; // 前轴法向载荷比例（0~1）。几何隐含值为 lR/L≈0.465，此项会覆盖它
     double height_COG = 0.4; // 质心高度（m）
-    double max_steering_angle = 0.394; // 最大转向角（rad）
-    double max_steering_angle_rate = 1.0; // 最大转向角速度（rad/s）
-    double max_steering_angle_acceleration = 10.0; // 最大转向角加速度（rad/s^2）
-    double max_wheel_speed = 47.5; // 最大轮速（rad/s）
-    double max_wheel_acceleration = 10.0; // 最大轮加速度（rad/s^2）
+    double max_steering_angle = 0.4363323129985824; // 最大转向角（rad）
+    double max_steering_angle_rate = 0.5; // 最大转向角速度（rad/s）
+    double max_steering_angle_acceleration = 10.0; // 最大转向角加速度（rad/s^2）。当前没有任何整车模型使用
+    double max_wheel_speed = 120.0; // 最大轮速（rad/s）
+    double max_wheel_acceleration = 12.0; // 最大轮加速度（rad/s^2）
     double max_wheel_deceleration = 40.0; // 最大轮减速度（rad/s^2）
     double aero_drag_coeff = 0.5; // 空气阻力系数（N/(m/s)^2）
     double aero_downforce_coeff = 0.0; // 下压力系数（N/(m/s)^2）
-    double tire_pacejka_b = 10.0; // Pacejka B
-    double tire_pacejka_c = 1.3; // Pacejka C
-    double tire_pacejka_d = 1.0; // Pacejka D
-    double tire_pacejka_e = 0.97; // Pacejka E
+    // Pacejka BCDE：目前纵向与侧向共用一套。E 接近 1 时曲线没有明显峰值
+    // （峰值滑移量会跑到几个 rad），当前这组的侧向峰值约在 8.2 度、mu 峰值 1.6。
+    double tire_pacejka_b = 12.56; // Pacejka B
+    double tire_pacejka_c = 1.38; // Pacejka C
+    double tire_pacejka_d = 1.60; // Pacejka D
+    double tire_pacejka_e = -0.58; // Pacejka E
     bool ackermann_steering = false; // 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
 };

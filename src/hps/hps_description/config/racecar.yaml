@@ -39,10 +39,15 @@ core_plugin:
   # 车辆质量（kg）
   mass: 225.0
   # 车辆绕 z 轴转动惯量（kg*m^2）
+  # 注意：这是被调过的手感值。按几何经验估算 m*lF*lR ≈ 131，当前值明显偏小，
+  # 偏航响应会更灵敏，同时会压缩 PacejkaFourWheelModel 显式积分的稳定裕度
+  # （最快特征值约 (Cf*lF^2+Cr*lR^2)/(yaw_inertia*vx)，要求 特征值*子步长 < 2，
+  # 当前参数下 0.09~0.57 m/s 区间已越界，靠轮胎饱和把发散限制成低速小幅颤振）。
+  # 调整轮胎 B/D 或放宽模型子步长前，先连同这一项一起核算。
   yaw_inertia: 31.27
   # 重力加速度（m/s^2）
   gravity: 9.81
-  # 前轴载荷占比（0~1）
+  # 前轴载荷占比（0~1）。几何隐含的静态值为 lR/(lF+lR) ≈ 0.465，此项会覆盖它
   front_axle_load_ratio: 0.45
   # 质心高度（m）
   height_cog: 0.4
@@ -52,17 +57,19 @@ core_plugin:
   max_steering_angle: 0.4363323129985824
   # 最大转向角速度（rad/s）
   max_steering_angle_rate: 0.5
-  # 最大转向角加速度（rad/s^2）
+  # 最大转向角加速度（rad/s^2）。当前没有任何整车模型使用（转向只做速率限幅）
   max_steering_angle_acceleration: 10.0
-  # 最大轮速（单位随插件定义）
+  # 最大轮速（rad/s）
   max_wheel_speed: 120.0
-  # 最大轮加速度
+  # 最大轮加速度（rad/s^2）
   max_wheel_acceleration: 12.0
-  # 最大轮减速度
+  # 最大轮减速度（rad/s^2）
   max_wheel_deceleration: 40.0
 
   # ==================== Pacejka 轮胎参数 ====================
-  # 目前采用单套 BCDE 参数，兼容现有仿真配置
+  # 目前采用单套 BCDE 参数，纵向（滑移率）与侧向（滑移角）共用
+  # 当前这组的侧向峰值约在 8.2 度、mu 峰值 1.6；E 若取到接近 1，曲线将没有
+  # 明显峰值（峰值滑移量会跑到几个 rad），也就没有过了极限之后的抓地力下降
   tire_pacejka_b: 12.56
   tire_pacejka_c: 1.38
   tire_pacejka_d: 1.60
