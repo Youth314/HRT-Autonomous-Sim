@@ -1,0 +1,64 @@
+# PacejkaFourWheelModel 车辆模型参数
+# 从 racecar.yaml 的 core_plugin 段抽出：本文件是 Pacejka 四轮模型的动力学参数
+# 唯一来源，由 RacecarCorePlugin 加载进 RacecarParams。
+# 键名与 RacecarParams 结构字段一一对应（snake_case）。
+#
+# 几何参数（cog_to_* / track_width / wheel_radius）不在此处重复：它们同时用于
+# xacro 拼装物理模型（视觉/碰撞），继续由 racecar.yaml core_plugin 提供，
+# RacecarCorePlugin 从 SDF 读取作基线。其余模型专属参数全部收在这里。
+
+# ==================== 整车物理参数 ====================
+# 车辆质量（kg）
+mass: 225.0
+# 车辆绕 z 轴转动惯量（kg*m^2）
+# 注意：这是被调过的手感值。按几何经验估算 m*lF*lR ≈ 131，当前值明显偏小，
+# 偏航响应会更灵敏，同时会压缩 PacejkaFourWheelModel 显式积分的稳定裕度
+# （最快特征值约 (Cf*lF^2+Cr*lR^2)/(yaw_inertia*vx)，要求 特征值*子步长 < 2，
+# 当前参数下 0.09~0.57 m/s 区间已越界，靠轮胎饱和把发散限制成低速小幅颤振）。
+# 调整轮胎 B/D 或放宽模型子步长前，先连同这一项一起核算。
+yaw_inertia: 31.27
+# 重力加速度（m/s^2）
+gravity: 9.81
+# 前轴载荷占比（0~1）。几何隐含的静态值为 lR/(lF+lR) ≈ 0.465，此项会覆盖它
+front_axle_load_ratio: 0.45
+# 质心高度（m）
+height_cog: 0.4
+
+# ==================== 执行器约束 ====================
+# 最大转向角（rad）
+max_steering_angle: 0.4363323129985824
+# 最大转向角速度（rad/s）
+max_steering_angle_rate: 0.5
+# 最大转向角加速度（rad/s^2）。当前没有任何整车模型使用（转向只做速率限幅）
+max_steering_angle_acceleration: 10.0
+# 最大轮速（rad/s）
+max_wheel_speed: 120.0
+# 最大轮加速度（rad/s^2）
+max_wheel_acceleration: 12.0
+# 最大轮减速度（rad/s^2）
+max_wheel_deceleration: 40.0
+
+# ==================== Pacejka 轮胎参数 ====================
+# 目前采用单套 BCDE 参数，纵向（滑移率）与侧向（滑移角）共用
+# 当前这组的侧向峰值约在 8.2 度、mu 峰值 1.6；E 若取到接近 1，曲线将没有
+# 明显峰值（峰值滑移量会跑到几个 rad），也就没有过了极限之后的抓地力下降
+tire_pacejka_b: 12.56
+tire_pacejka_c: 1.38
+tire_pacejka_d: 1.60
+tire_pacejka_e: -0.58
+# 轮胎载荷敏感性（0~1，0 表示关闭）：峰值附着系数随法向载荷偏离静态单轮载荷
+# 而下降，D_eff = D * (1 - k * (Fz/Fz0 - 1))。
+# 这是载荷转移能影响操纵特性的前提：k=0 时 mu 峰值与 Fz 无关，同轴两轮滑移角
+# 相同的情况下载荷转移在总侧向力上被精确抵消，height_cog / track_width 这些
+# 参数也就基本不起作用。真实轮胎的量级约 0.1~0.3，调大即整车抓地力对载荷
+# 转移更敏感（过弯极限下降、前后平衡对配重更敏感）。
+# 默认 0 保持与引入该参数之前完全一致的行为。
+tire_load_sensitivity: 0.0
+
+# ==================== 空气动力学参数 ====================
+aero_drag_coeff: 0.5
+aero_downforce_coeff: 0.0
+
+# ==================== 转向几何 ====================
+# 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
+ackermann_steering: false

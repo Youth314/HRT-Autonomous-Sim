@@ -22,43 +22,22 @@
     <plugin name="RacecarCorePlugin" filename="libracecar_core_plugin.so">
       <!-- 整车模型选择 -->
       <vehicle_model>${cfg['core_plugin']['vehicle_model']}</vehicle_model>
-      <ackermann_steering>${'true' if cfg['core_plugin']['ackermann_steering'] else 'false'}</ackermann_steering>
+      <!-- 当前模型的参数配置文件路径（每个模型自持，见 hps_description/config/vehicle_models/）。
+           模型专属动力学参数（质量/轮胎/执行器/气动等）由该文件提供，
+           RacecarCorePlugin 加载后覆盖下方 SDF 兜底值 -->
+      <vehicle_model_config>${cfg['core_plugin'].get('vehicle_model_config', '')}</vehicle_model_config>
       <neural_bundle_dir>${cfg['core_plugin']['neural_bundle_dir']}</neural_bundle_dir>
       <neural_model_path>${cfg['core_plugin']['neural_model_path']}</neural_model_path>
       <neural_model_config_path>${cfg['core_plugin']['neural_model_config_path']}</neural_model_config_path>
       <neural_python_executable>${cfg['core_plugin']['neural_python_executable']}</neural_python_executable>
       <neural_history_length>${cfg['core_plugin']['neural_history_length']}</neural_history_length>
 
-      <!-- 几何参数 -->
+      <!-- 几何参数：仍由 core_plugin 提供，同时用于拼装物理模型（轮子位置/尺寸）。
+           其余动力学参数改由 vehicle_model_config 指向的模型配置文件提供 -->
       <COG_to_front_axle>${cfg['core_plugin']['cog_to_front_axle']}</COG_to_front_axle>
       <COG_to_rear_axle>${cfg['core_plugin']['cog_to_rear_axle']}</COG_to_rear_axle>
       <track_width>${cfg['core_plugin']['track_width']}</track_width>
       <wheel_radius>${cfg['core_plugin']['wheel_radius']}</wheel_radius>
-      <!-- 整车物理参数 -->
-      <mass>${cfg['core_plugin']['mass']}</mass>
-      <yaw_inertia>${cfg['core_plugin']['yaw_inertia']}</yaw_inertia>
-      <gravity>${cfg['core_plugin']['gravity']}</gravity>
-      <front_axle_load_ratio>${cfg['core_plugin']['front_axle_load_ratio']}</front_axle_load_ratio>
-      <height_COG>${cfg['core_plugin']['height_cog']}</height_COG>
-
-      <!-- 执行器约束 -->
-      <max_steering_angle>${cfg['core_plugin']['max_steering_angle']}</max_steering_angle>
-      <max_steering_angle_rate>${cfg['core_plugin']['max_steering_angle_rate']}</max_steering_angle_rate>
-      <max_steering_angle_acceleration>${cfg['core_plugin']['max_steering_angle_acceleration']}</max_steering_angle_acceleration>
-      <max_wheel_speed>${cfg['core_plugin']['max_wheel_speed']}</max_wheel_speed>
-      <max_wheel_acceleration>${cfg['core_plugin']['max_wheel_acceleration']}</max_wheel_acceleration>
-      <max_wheel_deceleration>${cfg['core_plugin']['max_wheel_deceleration']}</max_wheel_deceleration>
-
-      <!-- Pacejka 轮胎参数 -->
-      <tire_pacejka_b>${cfg['core_plugin']['tire_pacejka_b']}</tire_pacejka_b>
-      <tire_pacejka_c>${cfg['core_plugin']['tire_pacejka_c']}</tire_pacejka_c>
-      <tire_pacejka_d>${cfg['core_plugin']['tire_pacejka_d']}</tire_pacejka_d>
-      <tire_pacejka_e>${cfg['core_plugin']['tire_pacejka_e']}</tire_pacejka_e>
-      <tire_load_sensitivity>${cfg['core_plugin']['tire_load_sensitivity']}</tire_load_sensitivity>
-
-      <!-- 空气动力学参数 -->
-      <aero_drag_coeff>${cfg['core_plugin']['aero_drag_coeff']}</aero_drag_coeff>
-      <aero_downforce_coeff>${cfg['core_plugin']['aero_downforce_coeff']}</aero_downforce_coeff>
 
       <!-- debug snapshot 参数 -->
       <debug_snapshot_output_dir>${cfg['core_plugin']['debug_snapshot_output_dir']}</debug_snapshot_output_dir>

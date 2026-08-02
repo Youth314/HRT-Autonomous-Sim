@@ -4,6 +4,7 @@
 #include <hps_core/common/TrackProvider.hpp>
 
 #include "hps_gazebo/racecar/control/RacecarModelFactory.h"
+#include "hps_gazebo/racecar/control/models/DynamicBicycleModel.hpp"
 #include "hps_gazebo/racecar/control/models/NeuralModel.h"
 
 #include <gz/common/Console.hh>
@@ -13,10 +14,83 @@
 #include <ignition/msgs/pose.pb.h>
 #include <ignition/msgs/twist.pb.h>
 
+#include <yaml-cpp/yaml.h>
+
+#include <ament_index_cpp/get_package_prefix.hpp>
+#include <ament_index_cpp/get_package_share_directory.hpp>
+
 #include <memory>
 #include <cstdlib>
 #include <cmath>
 #include <functional>
+
+namespace
+{
+// 按模型名解析默认配置文件路径（相对于 hps_description 的 package share）。
+// 返回空表示该模型没有默认配置文件（如 NeuralModel，参数内联在 SDF 中）。
+std::string ResolveDefaultVehicleModelConfig(const std::string &vehicleType)
+{
+    if(vehicleType == "DynamicBicycleModel")
+        return "config/vehicle_models/dynamic_bicycle.yaml";
+    if(vehicleType == "PacejkaFourWheelModel")
+        return "config/vehicle_models/pacejka_four_wheel.yaml";
+    return "";
+}
+
+// 从模型配置文件加载 RacecarParams 型模型参数（如 PacejkaFourWheelModel）。
+// 键名与 RacecarParams 字段一一对应（snake_case）；只覆盖文件中存在的键，
+// 其余保持入参值。几何参数不在此加载（几何来自 SDF，同时驱动物理模型）。
+bool LoadRacecarParamsFromYaml(const std::string &path, RacecarParams &params)
+{
+    YAML::Node cfg;
+    try
+    {
+        cfg = YAML::LoadFile(path);
+    }
+    catch(const std::exception &e)
+    {
+        ignwarn << "LoadRacecarParamsFromYaml: failed to load " << path << ": " << e.what()
+                << std::endl;
+        return false;
+    }
+
+    bool any = false;
+    const auto set = [&cfg, &any](const char *key, double &field) {
+        if(cfg[key])
+        {
+            field = cfg[key].as<double>();
+            any = true;
+        }
+    };
+
+    set("mass", params.mass);
+    set("yaw_inertia", params.yaw_inertia);
+    set("gravity", params.gravity);
+    set("front_axle_load_ratio", params.front_axle_load_ratio);
+    set("height_cog", params.height_COG);
+    set("max_steering_angle", params.max_steering_angle);
+    set("max_steering_angle_rate", params.max_steering_angle_rate);
+    set("max_steering_angle_acceleration", params.max_steering_angle_acceleration);
+    set("max_wheel_speed", params.max_wheel_speed);
+    set("max_wheel_acceleration", params.max_wheel_acceleration);
+    set("max_wheel_deceleration", params.max_wheel_deceleration);
+    set("tire_pacejka_b", params.tire_pacejka_b);
+    set("tire_pacejka_c", params.tire_pacejka_c);
+    set("tire_pacejka_d", params.tire_pacejka_d);
+    set("tire_pacejka_e", params.tire_pacejka_e);
+    set("tire_load_sensitivity", params.tire_load_sensitivity);
+    set("aero_drag_coeff", params.aero_drag_coeff);
+    set("aero_downforce_coeff", params.aero_downforce_coeff);
+
+    if(cfg["ackermann_steering"])
+    {
+        params.ackermann_steering = cfg["ackermann_steering"].as<bool>();
+        any = true;
+    }
+
+    return any;
+}
+} // namespace
 
 RacecarCorePlugin::~RacecarCorePlugin()
 {
@@ -276,9 +350,34 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     const double commandDelay = this->GetCommandDelayFromLaunch();
     ignmsg << "Command delay from launch.yaml command_delay: " << commandDelay << " s" << std::endl;
 
-    // 2、选择整车模型：NeuralModel 需要额外的 bundle 配置，在这里单独装配；
+    // 2、选择整车模型：NeuralModel / DynamicBicycleModel 需要额外配置，在这里单独装配；
     // 其余无参模型统一走工厂注册表。
     const std::string vehicleType = this->sdf_->Get<std::string>("vehicle_model", "PacejkaFourWheelModel").first;
+    // 当前模型的参数配置文件（每个模型自持，见 hps_description/config/vehicle_models/）。
+    // 为空时按模型名自动解析默认路径（config/vehicle_models/<模型>.yaml）。
+    std::string vehicleModelConfig = this->sdf_->Get<std::string>("vehicle_model_config", "").first;
+    if(vehicleModelConfig.empty())
+    {
+        const std::string rel = ResolveDefaultVehicleModelConfig(vehicleType);
+        if(!rel.empty())
+        {
+            try
+            {
+                vehicleModelConfig =
+                    ament_index_cpp::get_package_share_directory("hps_description") + "/" + rel;
+            }
+            catch(const ament_index_cpp::PackageNotFoundError &e)
+            {
+                ignwarn << "Cannot resolve hps_description share for default model config: "
+                        << e.what() << std::endl;
+            }
+        }
+    }
+    if(!vehicleModelConfig.empty())
+    {
+        ignmsg << "vehicle_model=" << vehicleType << ", vehicle_model_config="
+               << vehicleModelConfig << std::endl;
+    }
 
     std::unique_ptr<VehicleModel> vehicleModel;
     if(vehicleType == "NeuralModel")
@@ -291,9 +390,39 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
         options.history_length = this->sdf_->Get<unsigned int>("neural_history_length", 10u).first;
         vehicleModel = std::make_unique<NeuralModel>(options);
     }
+    else if(vehicleType == "DynamicBicycleModel")
+    {
+        // 自持参数模型：必须给出配置文件路径
+        if(vehicleModelConfig.empty())
+        {
+            ignerr << "vehicle_model=DynamicBicycleModel requires <vehicle_model_config>, "
+                   << "falling back to PacejkaFourWheelModel." << std::endl;
+            vehicleModel = RacecarModelFactory::CreateVehicleModel("PacejkaFourWheelModel");
+        }
+        else
+        {
+            vehicleModel = std::make_unique<DynamicBicycleModel>(vehicleModelConfig);
+        }
+    }
     else
     {
         vehicleModel = RacecarModelFactory::CreateVehicleModel(vehicleType);
+
+        // 无参模型（如 PacejkaFourWheelModel）：若配置了模型配置文件，则从其中
+        // 加载动力学参数覆盖 SDF 基线（几何仍来自 SDF，见 racecar.yaml 注释）
+        if(!vehicleModelConfig.empty())
+        {
+            RacecarParams loaded = params;
+            if(LoadRacecarParamsFromYaml(vehicleModelConfig, loaded))
+            {
+                params = loaded;
+            }
+            else
+            {
+                ignwarn << "Failed to load vehicle_model_config: " << vehicleModelConfig
+                        << ", keeping SDF params." << std::endl;
+            }
+        }
     }
 
     // 3、装配控制器

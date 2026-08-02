@@ -12,10 +12,19 @@ core_plugin:
   # ==================== 核心模型选择 ====================
   # 整车模型：
   # - PacejkaFourWheelModel: Pacejka 四轮模型（执行器限幅 + 轮胎载荷转移 + 平面刚体积分）
+  # - DynamicBicycleModel: EUFS 单轨自行车模型（原汁原味移植，参数自持于其配置文件）
   # - NeuralModel: ghost_graph_v1 神经整车模型（需配置下方 Neural Model 参数）
-  vehicle_model: PacejkaFourWheelModel
-  # 是否启用 Ackermann 左右轮转向几何（false 时左右前轮同转角）
-  ackermann_steering: false
+  vehicle_model: DynamicBicycleModel # PacejkaFourWheelModel
+  # 当前模型的参数配置文件（每个模型自持，见 hps_description/config/vehicle_models/）。
+  # 留空（默认）时按 vehicle_model 自动解析：
+  #   DynamicBicycleModel   -> config/vehicle_models/dynamic_bicycle.yaml
+  #       （完整自持，含其自身几何/轮胎/气动/输入范围，EUFS 原值）
+  #   PacejkaFourWheelModel -> config/vehicle_models/pacejka_four_wheel.yaml
+  #       （质量/惯量/执行器/轮胎/气动/Ackermann；几何除外——几何仍来自下方 core_plugin，
+  #        因为它同时驱动 xacro 拼装物理模型）
+  # NeuralModel 的参数仍在下方 Neural Model 段内联。
+  # 需要覆盖时（如指向自定义变体），改为显式绝对路径即可。
+  vehicle_model_config: ""
 
   # ==================== Neural Model 参数 ====================
   # 仅在 vehicle_model=NeuralModel 时生效
@@ -26,6 +35,8 @@ core_plugin:
   neural_history_length: 10
 
   # ==================== 几何参数 ====================
+  # 用于 xacro 拼装物理模型（轮子位置/尺寸），同时是 RacecarCorePlugin 从 SDF
+  # 读到的几何基线；Pacejka 的动力学几何即取自此处，其余动力学参数见其配置文件。
   # 质心到前轴距离（m）
   cog_to_front_axle: 0.819
   # 质心到后轴距离（m）
@@ -35,57 +46,14 @@ core_plugin:
   # 轮胎半径（m）
   wheel_radius: 0.2525
 
-  # ==================== 整车物理参数 ====================
-  # 车辆质量（kg）
-  mass: 225.0
-  # 车辆绕 z 轴转动惯量（kg*m^2）
-  # 注意：这是被调过的手感值。按几何经验估算 m*lF*lR ≈ 131，当前值明显偏小，
-  # 偏航响应会更灵敏，同时会压缩 PacejkaFourWheelModel 显式积分的稳定裕度
-  # （最快特征值约 (Cf*lF^2+Cr*lR^2)/(yaw_inertia*vx)，要求 特征值*子步长 < 2，
-  # 当前参数下 0.09~0.57 m/s 区间已越界，靠轮胎饱和把发散限制成低速小幅颤振）。
-  # 调整轮胎 B/D 或放宽模型子步长前，先连同这一项一起核算。
-  yaw_inertia: 31.27
-  # 重力加速度（m/s^2）
-  gravity: 9.81
-  # 前轴载荷占比（0~1）。几何隐含的静态值为 lR/(lF+lR) ≈ 0.465，此项会覆盖它
-  front_axle_load_ratio: 0.45
-  # 质心高度（m）
-  height_cog: 0.4
-
-  # ==================== 执行器约束 ====================
-  # 最大转向角（rad）
-  max_steering_angle: 0.4363323129985824
-  # 最大转向角速度（rad/s）
-  max_steering_angle_rate: 0.5
-  # 最大转向角加速度（rad/s^2）。当前没有任何整车模型使用（转向只做速率限幅）
-  max_steering_angle_acceleration: 10.0
-  # 最大轮速（rad/s）
-  max_wheel_speed: 120.0
-  # 最大轮加速度（rad/s^2）
-  max_wheel_acceleration: 12.0
-  # 最大轮减速度（rad/s^2）
-  max_wheel_deceleration: 40.0
-
-  # ==================== Pacejka 轮胎参数 ====================
-  # 目前采用单套 BCDE 参数，纵向（滑移率）与侧向（滑移角）共用
-  # 当前这组的侧向峰值约在 8.2 度、mu 峰值 1.6；E 若取到接近 1，曲线将没有
-  # 明显峰值（峰值滑移量会跑到几个 rad），也就没有过了极限之后的抓地力下降
-  tire_pacejka_b: 12.56
-  tire_pacejka_c: 1.38
-  tire_pacejka_d: 1.60
-  tire_pacejka_e: -0.58
-  # 轮胎载荷敏感性（0~1，0 表示关闭）：峰值附着系数随法向载荷偏离静态单轮载荷
-  # 而下降，D_eff = D * (1 - k * (Fz/Fz0 - 1))。
-  # 这是载荷转移能影响操纵特性的前提：k=0 时 mu 峰值与 Fz 无关，同轴两轮滑移角
-  # 相同的情况下载荷转移在总侧向力上被精确抵消，height_cog / track_width 这些
-  # 参数也就基本不起作用。真实轮胎的量级约 0.1~0.3，调大即整车抓地力对载荷
-  # 转移更敏感（过弯极限下降、前后平衡对配重更敏感）。
-  # 默认 0 保持与引入该参数之前完全一致的行为。
-  tire_load_sensitivity: 0.0
-
-  # ==================== 空气动力学参数 ====================
-  aero_drag_coeff: 0.5
-  aero_downforce_coeff: 0.0
+  # ==================== 已移入 config/vehicle_models/<模型>.yaml 的参数 ====================
+  # 以下整车模型专属动力学参数不再内联于此，改由 vehicle_model_config 指向的
+  # 模型配置文件提供（每个模型自持、互不影响）：
+  #   mass / yaw_inertia / gravity / front_axle_load_ratio / height_cog
+  #   max_steering_angle / max_steering_angle_rate / max_steering_angle_acceleration
+  #   max_wheel_speed / max_wheel_acceleration / max_wheel_deceleration
+  #   tire_pacejka_b / tire_pacejka_c / tire_pacejka_d / tire_pacejka_e
+  #   tire_load_sensitivity / aero_drag_coeff / aero_downforce_coeff / ackermann_steering
 
   # ==================== Debug Snapshot 配置 ====================
   # 调试快照输出目录

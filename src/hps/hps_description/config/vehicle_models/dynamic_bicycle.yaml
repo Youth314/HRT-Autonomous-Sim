@@ -1,0 +1,52 @@
+# DynamicBicycleModel 车辆模型参数
+# 原汁原味移植自 EUFS simulation_ros2-humble：
+#   src/eufs_sim/eufs_racecar/robots/eufs/configDry.yaml（干燥赛道组）。
+# 字段名与 EUFS eufs_models 的 Param 结构一一对应，decode 语义
+# （tire_coefficient 折算、l_F/l_R 由 l,w_front 派生）在
+# DynamicBicycleModel.hpp 内原样保留，这里只存原始数值。
+# 注意几个与 PacejkaFourWheelModel 明显不同的量，勿混用：
+#   - kinematics.l 轴距 1.58（HPS racecar 几何为 1.53，视觉模型仍由
+#     racecar.yaml core_plugin 提供，二者不绑定）
+#   - tire.C 为负号（EUFS 原值，Pacejka 参数里是正的）
+#   - aero.C_Down/C_drag 与 core_plugin 里的 aero_* 值不同
+#   - steering 范围 ±0.52（HPS max_steering_angle 为 0.436）
+
+inertia:
+  m: 225       # 整车质量      [kg]
+  g: 9.81      # 重力加速度    [m/s^2]
+  I_z: 31.27   # 绕 z 轴转动惯量 [kg*m^2]
+
+kinematics:
+  l: 1.58      # 轴距          [m]
+  b_F: 0.869   # 质心到前轴距离 [m]（仅注释用；decode 时 l_F = l*(1-w_front)）
+  b_R: 0.711   # 质心到后轴距离 [m]（decode 时 l_R = l*w_front）
+  w_front: 0.45  # 前轴载荷占比
+  axle_width: 1.4  # 轮距（仅滑移角计算用） [m]
+
+tire:
+  tire_coefficient: 1.0  # 有效系数：B' = B/tire_coefficient, D' = D*tire_coefficient
+  B: 12.56
+  C: -1.38
+  D: 1.60
+  E: -0.58
+  radius: 0.2525
+
+aero:
+  C_Down: 1.9   # F_Downforce = C_Downforce * v_x^2
+  C_drag: 1     # F_Drag      = C_Drag * v_x^2
+
+input_ranges:
+  acceleration:
+    max: 3
+    min: -10
+  velocity:
+    max: 30
+    min: 0
+  steering:
+    max: 0.52
+    min: -0.52
+
+# 转向全行程用时（s）：取自 EUFS world SDF 的 <steeringLockTime>1.0</steeringLockTime>。
+# 转向速率上限 = (steering.max - steering.min) / steering_lock_time，与 EUFS
+# gazebo_ros_race_car_model.cpp 的 _max_steering_rate 计算一致。
+steering_lock_time: 1.0
