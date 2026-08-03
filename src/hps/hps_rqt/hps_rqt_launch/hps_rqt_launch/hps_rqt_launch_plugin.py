@@ -89,7 +89,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 创建UI实例并设置到widget上
         self._ui = Ui_HRTPerceptionSimLaunch()
         self._ui.setupUi(self._widget)
-        # 加载主题样式（qdarkstyle light，运行时经 pip 包加载）
+        # 加载主题样式（qdarkstyle dark，运行时经 pip 包加载）
         self._load_style_sheet()
         # 赛道缩略图渲染器
         self.track_viewer = TrackViewer(self._ui.TrackGraphicsView)
@@ -99,15 +99,15 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._widget.window().setWindowTitle('HPS Launcher')
 
     def _load_style_sheet(self):
-        """加载 qdarkstyle light 基底主题并应用到根 widget。
+        """加载 qdarkstyle dark 基底主题并应用到根 widget。
 
         主题完全来自开源 qdarkstyle（pip 依赖），不叠加任何项目自定义覆盖层。
         qdarkstyle 缺失时回退到默认样式（仅打印警告）。
         """
         try:
             import qdarkstyle
-            from qdarkstyle.light.palette import LightPalette
-            style_sheet = qdarkstyle.load_stylesheet(qt_api='pyqt5', palette=LightPalette)
+            from qdarkstyle.dark.palette import DarkPalette
+            style_sheet = qdarkstyle.load_stylesheet(qt_api='pyqt5', palette=DarkPalette)
         except Exception as e:
             print(f'[WARN] 加载 qdarkstyle 主题失败（{e}），使用默认样式。', flush=True)
             return

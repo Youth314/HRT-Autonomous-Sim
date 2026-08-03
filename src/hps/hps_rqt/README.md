@@ -25,7 +25,7 @@ hps_rqt_launch/
 # 样式与生成物约定
 
 - **`ui/*_ui.py` 是构建产物**：由 `tools/ui2py.py`（pyuic）从 `resource/*.ui` 生成，文件头带 "Do not edit" 警告。**永远改 `.ui`，产物不手改**；`hps build`（或 `hps build hps_rqt_launch`）会自动运行 ui2py 再生，手动改 `.ui` 后也可以单独执行 `python3 tools/ui2py.py`。
-- **主题 = [qdarkstyle](https://github.com/ColinDuquesnoy/QDarkStyleSheet) light**：pip 依赖，插件 `_load_style_sheet()` 运行时加载并应用到根 widget，覆盖全部控件样式。安装：`pip install qdarkstyle`；缺失时回退默认样式并打印警告。许可证：MIT（图标 CC-BY）。不叠加项目自定义覆盖层。
+- **主题 = [qdarkstyle](https://github.com/ColinDuquesnoy/QDarkStyleSheet) dark**：pip 依赖，插件 `_load_style_sheet()` 运行时加载并应用到根 widget，覆盖全部控件样式。安装：`pip install qdarkstyle`；缺失时回退默认样式并打印警告。许可证：MIT（图标 CC-BY）。不叠加项目自定义覆盖层。
 - **动态状态色**：`ui_style.py` 集中管理"状态 →（显示文本, QSS `state` 属性）"映射，后端逻辑只声明状态键（如 `apply_sim_status(label, 'running')`），不出现样式字面量。
 
 # 如何拓展
