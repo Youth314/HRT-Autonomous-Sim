@@ -1,6 +1,8 @@
 import os
 import signal
 import subprocess
+import threading
+import time
 from datetime import datetime
 
 from python_qt_binding.QtCore import QTimer
@@ -16,6 +18,11 @@ from hps_rqt_launch.control_panel import ControlPanelMixin
 
 
 class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
+    # 停止升级间隔：SIGINT 后至少等待该秒数才允许升级到 SIGTERM。
+    _STOP_GRACE_SECONDS = 5
+    # 插件关闭时派生守护线程兜底 SIGKILL 的超时（用户已无法再点击升级）。
+    _FORCE_KILL_TIMEOUT_SECONDS = 10
+
     def __init__(self, context):
         """插件初始化函数"""
         super(HpsRqtLaunchPlugin, self).__init__(context)
@@ -27,6 +34,10 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         # 仿真 launch 子进程句柄（StartSim 创建，StopSim / 插件关闭时使用）
         self.sim_process = None
+
+        # 停止升级状态：0=未发信号，1=SIGINT，2=SIGTERM，3=SIGKILL。
+        self._stop_stage = 0
+        self._stop_sent_at = None  # 最近一次发信号的单调时钟时刻
 
         # ==================== 配置侧初始化 ====================
         # 初始化 rqt 插件
@@ -122,25 +133,59 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             self.sim_process = None
             if log_stream is not None:
                 log_stream.close()
+        else:
+            # 新一次启动，复位停止升级状态
+            self._stop_stage = 0
+            self._stop_sent_at = None
         self._update_sim_controls()
 
     def on_StopSimulation_clicked(self):
-        """处理停止仿真按钮点击事件的回调函数"""
+        """处理停止仿真按钮点击事件的回调函数（三级升级：SIGINT → SIGTERM → SIGKILL）。"""
         proc = self.sim_process
         if proc is None or proc.poll() is not None:
             self.sim_process = None
+            self._stop_stage = 0
+            self._stop_sent_at = None
             print('[INFO] 仿真未在运行。', flush=True)
             self._update_sim_controls()
             return
 
+        now = time.monotonic()
+        grace_elapsed = (self._stop_sent_at is not None
+                         and (now - self._stop_sent_at) >= self._STOP_GRACE_SECONDS)
+
+        if self._stop_stage == 0:
+            sig = signal.SIGINT
+            self._stop_stage = 1
+            self._stop_sent_at = now
+            print('[INFO] 已发送 SIGINT，正在优雅停止仿真...', flush=True)
+        elif self._stop_stage == 1:
+            if not grace_elapsed:
+                print(f'[INFO] 仍在优雅停止，{self._STOP_GRACE_SECONDS}s 后可再次点击强制结束。', flush=True)
+                self._update_sim_controls()
+                return
+            sig = signal.SIGTERM
+            self._stop_stage = 2
+            self._stop_sent_at = now
+            print('[WARN] 已升级为 SIGTERM...', flush=True)
+        elif self._stop_stage == 2:
+            sig = signal.SIGKILL
+            self._stop_stage = 3
+            self._stop_sent_at = now
+            print('[WARN] 已升级为 SIGKILL 强制结束...', flush=True)
+        else:  # self._stop_stage == 3
+            sig = signal.SIGKILL
+            print('[WARN] 再次发送 SIGKILL...', flush=True)
+
         try:
-            # 向整个进程组发送 SIGINT：ros2 launch 收到后优雅关闭并终止所有子进程，
+            # 向整个进程组发送信号：ros2 launch 收到后优雅关闭并终止所有子进程，
             # 各 ManagedNode 经 rclcpp 信号处理统一走 Stop() 清理，gz 靠 on_exit_shutdown 退出。
-            os.killpg(proc.pid, signal.SIGINT)
-            print('[INFO] 已发送 SIGINT，正在停止仿真...', flush=True)
+            os.killpg(proc.pid, sig)
         except ProcessLookupError:
             print('[WARN] 仿真进程组已不存在。', flush=True)
             self.sim_process = None
+            self._stop_stage = 0
+            self._stop_sent_at = None
         self._update_sim_controls()
 
     # ======================== 仿真状态管理 ========================
@@ -150,15 +195,17 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         proc = self.sim_process
         running = proc is not None and proc.poll() is None
         if proc is not None and proc.poll() is not None:
-            # 进程已退出，回收句柄
+            # 进程已退出，回收句柄并复位停止升级状态
             self.sim_process = None
+            self._stop_stage = 0
+            self._stop_sent_at = None
 
         self._ui.StartSimButton.setEnabled(not running)
         self._ui.StopSimButton.setEnabled(running)
         self._ui.SimStatusLabel.setText('仿真运行中' if running else '仿真已停止')
 
     def shutdown_plugin(self):
-        """插件关闭时清理：若仿真仍在运行则优雅停止，避免孤儿进程。"""
+        """插件关闭时清理：若仿真仍在运行则优雅停止，并派生守护线程兜底 SIGKILL，避免孤儿进程。"""
         proc = self.sim_process
         if proc is not None and proc.poll() is None:
             try:
@@ -166,5 +213,17 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
                 print('[INFO] 插件关闭，正在停止仿真...', flush=True)
             except ProcessLookupError:
                 pass
+
+            # 插件关闭后用户无法再点击升级，派生守护线程超时兜底 SIGKILL。
+            pid = proc.pid
+
+            def _force_kill():
+                time.sleep(self._FORCE_KILL_TIMEOUT_SECONDS)
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+            threading.Thread(target=_force_kill, daemon=True).start()
         self.sim_process = None
         super(HpsRqtLaunchPlugin, self).shutdown_plugin()
