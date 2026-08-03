@@ -5,9 +5,11 @@ import threading
 import time
 from datetime import datetime
 
-from python_qt_binding.QtCore import QTimer
+from python_qt_binding.QtCore import QFile, QIODevice, QTextStream, QTimer
 from python_qt_binding.QtWidgets import QWidget
 from qt_gui.plugin import Plugin
+
+from ament_index_python.packages import get_package_share_directory
 
 # 导入pyuic生成的UI类
 from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
@@ -15,6 +17,7 @@ from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
 from hps_rqt_launch.track_viewer import TrackViewer
 from hps_rqt_launch.config_controller import ConfigControllerMixin
 from hps_rqt_launch.control_panel import ControlPanelMixin
+from hps_rqt_launch.ui_style import apply_sim_status
 
 
 class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
@@ -34,6 +37,8 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         # 仿真 launch 子进程句柄（StartSim 创建，StopSim / 插件关闭时使用）
         self.sim_process = None
+        # 是否已发起过一次启动（区分初始"未启动"与运行结束后的"已停止"）
+        self._sim_started = False
 
         # 停止升级状态：0=未发信号，1=SIGINT，2=SIGTERM，3=SIGKILL。
         self._stop_stage = 0
@@ -86,12 +91,33 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 创建UI实例并设置到widget上
         self._ui = Ui_HRTPerceptionSimLaunch()
         self._ui.setupUi(self._widget)
+        # 加载主题样式（resource/hps_style.qss，独立于 .ui 生成物）
+        self._load_style_sheet()
         # 赛道缩略图渲染器
         self.track_viewer = TrackViewer(self._ui.TrackGraphicsView)
         # 将widget添加到用户界面
         self.context.add_widget(self._widget)
         # 覆盖 rqt 默认窗口标题（默认是 "<包名>__<插件名> - rqt"）
         self._widget.window().setWindowTitle('HPS Launcher')
+
+    def _load_style_sheet(self):
+        """从包 share 目录加载全局主题 QSS 并应用到根 widget。
+
+        主题与 .ui 生成物解耦：改样式只需编辑 resource/hps_style.qss，
+        无需重新运行 ui2py。加载失败时回退到默认样式（仅打印警告）。
+        """
+        try:
+            share_dir = get_package_share_directory('hps_rqt_launch')
+            qss_path = os.path.join(share_dir, 'resource', 'hps_style.qss')
+            qss_file = QFile(qss_path)
+            if not qss_file.open(QIODevice.ReadOnly):
+                print(f'[WARN] 打开主题样式失败: {qss_path}', flush=True)
+                return
+            style_sheet = QTextStream(qss_file).readAll()
+            qss_file.close()
+            self._widget.setStyleSheet(style_sheet)
+        except Exception as e:
+            print(f'[WARN] 加载主题样式失败（{e}），使用默认样式。', flush=True)
 
     # ======================== GUI 回调 =========================
 
@@ -137,6 +163,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             # 新一次启动，复位停止升级状态
             self._stop_stage = 0
             self._stop_sent_at = None
+            self._sim_started = True
         self._update_sim_controls()
 
     def on_StopSimulation_clicked(self):
@@ -202,7 +229,18 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         self._ui.StartSimButton.setEnabled(not running)
         self._ui.StopSimButton.setEnabled(running)
-        self._ui.SimStatusLabel.setText('仿真运行中' if running else '仿真已停止')
+
+        if not running:
+            status_key = 'stopped' if self._sim_started else 'idle'
+        elif self._stop_stage == 1:
+            status_key = 'stopping'
+        elif self._stop_stage == 2:
+            status_key = 'stopping_term'
+        elif self._stop_stage == 3:
+            status_key = 'stopping_kill'
+        else:
+            status_key = 'running'
+        apply_sim_status(self._ui.SimStatusLabel, status_key)
 
     def shutdown_plugin(self):
         """插件关闭时清理：若仿真仍在运行则优雅停止，并派生守护线程兜底 SIGKILL，避免孤儿进程。"""

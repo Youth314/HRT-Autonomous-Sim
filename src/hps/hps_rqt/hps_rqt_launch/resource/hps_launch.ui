@@ -23,7 +23,7 @@
       <attribute name="title">
        <string>启动配置</string>
       </attribute>
-      <layout class="QHBoxLayout" name="LauncherHorizontalLayout" stretch="1,0">
+      <layout class="QHBoxLayout" name="LauncherHorizontalLayout" stretch="0,0">
        <item>
         <layout class="QVBoxLayout" name="verticalLayout_3" stretch="0,0">
          <item>
@@ -250,7 +250,7 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>189</width>
+               <width>263</width>
                <height>377</height>
               </rect>
              </property>
@@ -311,7 +311,7 @@
                <x>0</x>
                <y>0</y>
                <width>250</width>
-               <height>354</height>
+               <height>377</height>
               </rect>
              </property>
              <attribute name="label">
@@ -364,7 +364,7 @@
                <x>0</x>
                <y>0</y>
                <width>286</width>
-               <height>340</height>
+               <height>363</height>
               </rect>
              </property>
              <attribute name="label">

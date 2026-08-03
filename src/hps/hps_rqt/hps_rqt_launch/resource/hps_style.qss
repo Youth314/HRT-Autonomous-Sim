@@ -1,0 +1,97 @@
+/* HPS Launcher 全局主题（亮色简洁）。
+ *
+ * 独立于 .ui 生成物：改样式直接改本文件即可，无需重新运行 ui2py。
+ * 运行时由 hps_rqt_launch_plugin.py 加载并应用到根 widget。
+ * 动态状态色（SimStatusLabel 的 [state=...]）由 ui_style.py 设置 state 属性触发。
+ */
+
+/* 基础 */
+#HRTPerceptionSimLaunch { background-color: #f5f6fa; font-size: 26px; color: #2c3e50; }
+
+/* QGroupBox */
+QGroupBox {
+    background-color: #ffffff; border: 1px solid #d0d5e0; border-radius: 6px;
+    margin-top: 12px; font-weight: bold;
+}
+QGroupBox::title {
+    subcontrol-origin: margin; left: 10px; padding: 0 4px;
+    background-color: #f5f6fa; color: #2c3e50;
+}
+QGroupBox#horizontalGroupBox_3 {
+    background-color: transparent; font-weight: normal; margin-top: 0;
+}
+
+/* QTabWidget */
+QTabWidget::pane { border: 1px solid #d0d5e0; border-radius: 6px; background-color: #ffffff; top: -1px; }
+QTabBar::tab { background: transparent; color: #7f8c8d; border: none; padding: 10px 24px; font-size: 28px; font-weight: bold; }
+QTabBar::tab:selected { color: #3498db; border-bottom: 3px solid #3498db; }
+QTabBar::tab:hover:!selected { color: #2c3e50; }
+
+/* QPushButton 基础 */
+QPushButton {
+    background-color: #ffffff; color: #2c3e50; border: 1px solid #c9ced9;
+    border-radius: 5px; padding: 6px 16px; font-weight: bold;
+}
+QPushButton:hover { background-color: #eef1f6; }
+QPushButton:pressed { background-color: #e2e6ee; }
+QPushButton:disabled { background-color: #eef0f3; color: #a9b0bd; }
+QPushButton#TrackSelectorRefreshButton { padding: 4px 12px; font-weight: normal; }
+
+/* 英雄按钮：启动 / 停止 */
+QPushButton#StartSimButton { background-color: #27ae60; color: #ffffff; border: none; border-radius: 8px; padding: 14px 40px; font-size: 34px; }
+QPushButton#StartSimButton:hover { background-color: #2ecc71; }
+QPushButton#StartSimButton:pressed { background-color: #1e8449; }
+QPushButton#StartSimButton:disabled { background-color: #bdc3c7; color: #ffffff; }
+QPushButton#StopSimButton { background-color: #e74c3c; color: #ffffff; border: none; border-radius: 8px; padding: 14px 40px; font-size: 34px; }
+QPushButton#StopSimButton:hover { background-color: #ec7063; }
+QPushButton#StopSimButton:pressed { background-color: #c0392b; }
+QPushButton#StopSimButton:disabled { background-color: #bdc3c7; color: #ffffff; }
+
+/* 控制面板功能色 */
+QPushButton#GoButton { background-color: #27ae60; color: #ffffff; border: none; border-radius: 6px; padding: 12px 24px; font-size: 30px; }
+QPushButton#GoButton:hover { background-color: #2ecc71; }
+QPushButton#GoButton:pressed { background-color: #1e8449; }
+QPushButton#GoButton:disabled { background-color: #bdc3c7; color: #ffffff; }
+QPushButton#ResetButton { background-color: #e67e22; color: #ffffff; border: none; border-radius: 6px; padding: 12px 24px; font-size: 30px; }
+QPushButton#ResetButton:hover { background-color: #f39c12; }
+QPushButton#ResetButton:pressed { background-color: #d35400; }
+QPushButton#ResetButton:disabled { background-color: #bdc3c7; color: #ffffff; }
+QPushButton#ResetSpeedPushButton, QPushButton#ResetAngularPushButton { padding: 2px 4px; font-weight: normal; }
+
+/* 输入控件 */
+QComboBox, QSpinBox, QDoubleSpinBox {
+    background-color: #ffffff; border: 1px solid #c9ced9; border-radius: 4px; padding: 3px 6px;
+}
+QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: #a9b2c2; }
+QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #3498db; }
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox QAbstractItemView { background-color: #ffffff; border: 1px solid #c9ced9; selection-background-color: #3498db; selection-color: #ffffff; }
+
+/* QCheckBox */
+QCheckBox { spacing: 6px; }
+QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #c9ced9; border-radius: 3px; background-color: #ffffff; }
+QCheckBox::indicator:hover { border-color: #3498db; }
+QCheckBox::indicator:checked { background-color: #3498db; border-color: #3498db; }
+
+/* QSlider */
+QSlider::groove:horizontal { height: 6px; background: #e2e6ee; border-radius: 3px; }
+QSlider::handle:horizontal { width: 16px; height: 16px; margin: -5px 0; border-radius: 8px; background: #3498db; }
+QSlider::groove:vertical { width: 6px; background: #e2e6ee; border-radius: 3px; }
+QSlider::handle:vertical { width: 16px; height: 16px; margin: 0 -5px; border-radius: 8px; background: #3498db; }
+
+/* QToolBox */
+QToolBox { border: 1px solid #d0d5e0; border-radius: 6px; background-color: #ffffff; }
+QToolBox::tab { background: #f0f2f7; border-bottom: 1px solid #d0d5e0; padding: 8px 12px; font-weight: bold; }
+QToolBox::tab:selected { background: #e2e6ee; color: #3498db; }
+
+/* 面板与预览 */
+QFrame#RacecarStateFrame, QFrame#ControllerFrame { background-color: #ffffff; border: 1px solid #d0d5e0; border-radius: 6px; }
+QGraphicsView#TrackGraphicsView { background-color: #ffffff; border: 1px solid #c9ced9; border-radius: 4px; }
+
+/* 仿真状态标签（动态色由 ui_style.py 切 state 属性） */
+QLabel#SimStatusLabel { font-size: 32px; font-weight: bold; }
+QLabel#SimStatusLabel[state="idle"] { color: #95a5a6; }
+QLabel#SimStatusLabel[state="running"] { color: #2ecc71; }
+QLabel#SimStatusLabel[state="stopping"] { color: #e67e22; }
+QLabel#SimStatusLabel[state="stopping_term"] { color: #e74c3c; }
+QLabel#SimStatusLabel[state="stopped"] { color: #95a5a6; }
