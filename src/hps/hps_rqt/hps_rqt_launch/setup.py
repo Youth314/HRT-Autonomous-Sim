@@ -16,7 +16,6 @@ setup(
         ('share/' + package_name, ['plugin.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'config'), glob('config/*.yaml')),
-        (os.path.join('share', package_name, 'resource'), glob('resource/*.qss')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,

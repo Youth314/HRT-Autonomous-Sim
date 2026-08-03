@@ -5,11 +5,9 @@ import threading
 import time
 from datetime import datetime
 
-from python_qt_binding.QtCore import QFile, QIODevice, QTextStream, QTimer
+from python_qt_binding.QtCore import QTimer
 from python_qt_binding.QtWidgets import QWidget
 from qt_gui.plugin import Plugin
-
-from ament_index_python.packages import get_package_share_directory
 
 # 导入pyuic生成的UI类
 from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
@@ -91,7 +89,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 创建UI实例并设置到widget上
         self._ui = Ui_HRTPerceptionSimLaunch()
         self._ui.setupUi(self._widget)
-        # 加载主题样式（resource/hps_style.qss，独立于 .ui 生成物）
+        # 加载主题样式（qdarkstyle light，运行时经 pip 包加载）
         self._load_style_sheet()
         # 赛道缩略图渲染器
         self.track_viewer = TrackViewer(self._ui.TrackGraphicsView)
@@ -101,35 +99,19 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._widget.window().setWindowTitle('HPS Launcher')
 
     def _load_style_sheet(self):
-        """组合主题：qdarkstyle light 基底 + 本地覆盖层（resource/hps_style.qss）。
+        """加载 qdarkstyle light 基底主题并应用到根 widget。
 
-        基底主题由 qdarkstyle 提供（pip 依赖），覆盖全部控件的完整样式
-        （滚动条/菜单/tooltip 等长尾）；覆盖层用 objectName/[state] 选择器
-        压过基底，承载英雄按钮与动态状态色。加载顺序 = 基底 + 覆盖层，
-        因此覆盖层规则最后生效。qdarkstyle 缺失时优雅降级为仅覆盖层。
+        主题完全来自开源 qdarkstyle（pip 依赖），不叠加任何项目自定义覆盖层。
+        qdarkstyle 缺失时回退到默认样式（仅打印警告）。
         """
-        base = ''
         try:
             import qdarkstyle
             from qdarkstyle.light.palette import LightPalette
-            base = qdarkstyle.load_stylesheet(qt_api='pyqt5', palette=LightPalette)
+            style_sheet = qdarkstyle.load_stylesheet(qt_api='pyqt5', palette=LightPalette)
         except Exception as e:
-            print(f'[WARN] 加载 qdarkstyle 基底主题失败（{e}），仅使用覆盖层样式。', flush=True)
-
-        overrides = ''
-        try:
-            share_dir = get_package_share_directory('hps_rqt_launch')
-            qss_path = os.path.join(share_dir, 'resource', 'hps_style.qss')
-            qss_file = QFile(qss_path)
-            if not qss_file.open(QIODevice.ReadOnly):
-                print(f'[WARN] 打开覆盖层样式失败: {qss_path}', flush=True)
-            else:
-                overrides = QTextStream(qss_file).readAll()
-                qss_file.close()
-        except Exception as e:
-            print(f'[WARN] 加载覆盖层样式失败（{e}），使用默认样式。', flush=True)
-
-        self._widget.setStyleSheet(base + overrides)
+            print(f'[WARN] 加载 qdarkstyle 主题失败（{e}），使用默认样式。', flush=True)
+            return
+        self._widget.setStyleSheet(style_sheet)
 
     # ======================== GUI 回调 =========================
 
