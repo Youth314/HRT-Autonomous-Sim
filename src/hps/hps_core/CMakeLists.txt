@@ -52,6 +52,7 @@ target_include_directories(command_sub_node PUBLIC
 
 ament_target_dependencies(command_sub_node
   rclcpp
+  std_srvs
   autoware_msgs
   geometry_msgs
 )
@@ -77,6 +78,7 @@ target_link_libraries(tf_pub_node
 
 ament_target_dependencies(tf_pub_node
   rclcpp
+  std_srvs
   tf2
   tf2_msgs
   nav_msgs
@@ -101,6 +103,7 @@ target_include_directories(final_waypoints_pub_node PUBLIC
 
 ament_target_dependencies(final_waypoints_pub_node
   rclcpp
+  std_srvs
   autoware_msgs
   nlohmann_json
   yaml-cpp
@@ -128,6 +131,7 @@ target_link_libraries(final_waypoints_sub_node
 ament_target_dependencies(final_waypoints_sub_node
   ament_index_cpp
   rclcpp
+  std_srvs
   autoware_msgs
   geometry_msgs
   nav_msgs
@@ -157,6 +161,7 @@ ament_target_dependencies(sense_cone_bbox_pub_node
   nav_msgs
   nlohmann_json
   rclcpp
+  std_srvs
   sensor_msgs
   tf2
   tf2_msgs
@@ -185,6 +190,7 @@ target_include_directories(sense_cone_bbox_marker_node PUBLIC
 ament_target_dependencies(sense_cone_bbox_marker_node
   jsk_recognition_msgs
   rclcpp
+  std_srvs
   std_msgs
   visualization_msgs
 )
@@ -210,6 +216,7 @@ target_link_libraries(ins_output_pub_node
 
 ament_target_dependencies(ins_output_pub_node
   rclcpp
+  std_srvs
   tf2
   nav_msgs
   ins_msgs
@@ -234,6 +241,7 @@ target_include_directories(ins_output_map_pub_node PUBLIC
 
 ament_target_dependencies(ins_output_map_pub_node
   rclcpp
+  std_srvs
   geometry_msgs
   ins_msgs
   tf2
@@ -257,6 +265,7 @@ target_include_directories(lidar_output_pub_node PUBLIC
 
 ament_target_dependencies(lidar_output_pub_node
   rclcpp
+  std_srvs
   std_msgs
   lidar_msgs
   nav_msgs
@@ -290,6 +299,7 @@ target_include_directories(lidar_output_marker_node PUBLIC
 
 ament_target_dependencies(lidar_output_marker_node
   rclcpp
+  std_srvs
   std_msgs
   lidar_msgs
   jsk_recognition_msgs
@@ -317,6 +327,7 @@ target_link_libraries(global_map_marker_node
 
 ament_target_dependencies(global_map_marker_node
   rclcpp
+  std_srvs
   std_msgs
   visualization_msgs
   tf2
@@ -346,6 +357,7 @@ target_link_libraries(current_pose_pub_node
 
 ament_target_dependencies(current_pose_pub_node
   rclcpp
+  std_srvs
   tf2
   geometry_msgs
   nav_msgs
@@ -390,6 +402,7 @@ target_include_directories(ecu_msg_pub_node PUBLIC
 
 ament_target_dependencies(ecu_msg_pub_node
   rclcpp
+  std_srvs
   std_msgs
   can_msgs
 )

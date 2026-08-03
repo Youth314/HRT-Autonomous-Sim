@@ -3,7 +3,6 @@
 #include <string>
 #include <mutex>
 
-#include <rclcpp/rclcpp.hpp>
 #include <rclcpp/subscription.hpp>
 
 #include <nav_msgs/msg/odometry.hpp>
@@ -11,13 +10,15 @@
 
 #include <tf2/LinearMath/Transform.h>
 
+#include "hps_core/common/ManagedNode.hpp"
+
 #include "hps_core/common/NoiseModel.hpp"
 
 namespace hps
 {
 
 // 这个节点负责发布 /current_pose
-class CurrentPosePubNode : public rclcpp::Node
+class CurrentPosePubNode : public common::ManagedNode
 {
 public:
     CurrentPosePubNode();

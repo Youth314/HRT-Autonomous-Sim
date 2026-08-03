@@ -5,12 +5,12 @@
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <ins_msgs/msg/ins_output.hpp>
-#include <rclcpp/rclcpp.hpp>
+#include "hps_core/common/ManagedNode.hpp"
 
 namespace hps
 {
 
-class INSOutputMapPubNode : public rclcpp::Node
+class INSOutputMapPubNode : public common::ManagedNode
 {
 public:
     INSOutputMapPubNode();

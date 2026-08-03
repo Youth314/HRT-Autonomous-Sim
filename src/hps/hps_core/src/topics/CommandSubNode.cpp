@@ -3,7 +3,7 @@
 namespace hps
 {
 
-CommandSubNode::CommandSubNode() : Node("command_sub_node")
+CommandSubNode::CommandSubNode() : common::ManagedNode("command_sub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "CommandSubNode has been started.");
 

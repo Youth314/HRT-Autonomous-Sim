@@ -8,7 +8,7 @@ namespace hps
 {
 
 LidarOutputMarkerNode::LidarOutputMarkerNode()
-: Node("lidar_output_marker_node")
+: common::ManagedNode("lidar_output_marker_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "LidarOutputMarkerNode has been started.");
 

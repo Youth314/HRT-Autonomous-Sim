@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include "hps_core/common/ManagedNode.hpp"
 
 #include "hps_core/common/MapTypes.hpp"
 #include "hps_core/topics/lidar_output_pub/LidarOutputMapProcessor.h"
@@ -20,7 +20,7 @@
 namespace hps
 {
 
-class LidarOutputPubNode : public rclcpp::Node
+class LidarOutputPubNode : public common::ManagedNode
 {
 public:
     LidarOutputPubNode();

@@ -47,7 +47,7 @@ std::string ToLower(std::string text)
 
 } // namespace
 
-FinalWaypointsSubNode::FinalWaypointsSubNode() : Node("final_waypoints_sub_node")
+FinalWaypointsSubNode::FinalWaypointsSubNode() : common::ManagedNode("final_waypoints_sub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "FinalWaypointsSubNode has been started.");
     t_world_map_.setIdentity();

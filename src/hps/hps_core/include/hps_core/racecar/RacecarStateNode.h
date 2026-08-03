@@ -1,17 +1,17 @@
 #pragma once
 
-#include <rclcpp/rclcpp.hpp>
 #include <rclcpp/subscription.hpp>
 #include <std_msgs/msg/detail/string__struct.hpp>
 #include <std_msgs/msg/empty.hpp>
 #include <std_msgs/msg/string.hpp>
 
+#include "hps_core/common/ManagedNode.hpp"
 #include "hps_core/racecar/RacecarStateMachine.hpp"
 
 namespace hps
 {
 
-class RacecarStateNode : public rclcpp::Node
+class RacecarStateNode : public common::ManagedNode
 {
 public:
     RacecarStateNode();

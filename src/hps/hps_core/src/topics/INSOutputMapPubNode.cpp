@@ -14,7 +14,7 @@ constexpr double kMinCosLat = 1e-9;
 
 } // namespace
 
-INSOutputMapPubNode::INSOutputMapPubNode() : Node("ins_output_map_pub_node")
+INSOutputMapPubNode::INSOutputMapPubNode() : common::ManagedNode("ins_output_map_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "INSOutputMapPubNode has been started.");
 

@@ -11,7 +11,7 @@ namespace hps
 {
 
 GlobalMapMarkerNode::GlobalMapMarkerNode()
-: Node("global_map_marker_node")
+: common::ManagedNode("global_map_marker_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "GlobalMapMarkerNode has been started.");
 

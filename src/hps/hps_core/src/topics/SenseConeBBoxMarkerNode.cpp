@@ -6,7 +6,7 @@ namespace hps
 {
 
 SenseConeBBoxMarkerNode::SenseConeBBoxMarkerNode()
-: Node("sense_cone_bbox_marker_node")
+: common::ManagedNode("sense_cone_bbox_marker_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "SenseConeBBoxMarkerNode has been started.");
 

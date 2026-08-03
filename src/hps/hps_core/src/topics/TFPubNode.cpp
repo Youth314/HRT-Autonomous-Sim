@@ -9,7 +9,7 @@
 
 namespace hps {
 
-TFPubNode::TFPubNode() : rclcpp::Node("tf_pub_node")
+TFPubNode::TFPubNode() : common::ManagedNode("tf_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "TFPubNode has been started.");
 

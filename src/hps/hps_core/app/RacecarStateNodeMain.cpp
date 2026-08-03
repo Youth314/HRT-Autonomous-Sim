@@ -1,10 +1,7 @@
 #include "hps_core/racecar/RacecarStateNode.h"
+#include "hps_core/common/NodeMain.hpp"
 
 int main(int argc, char *argv[])
 {
-    rclcpp::init(argc, argv);
-    auto node = std::make_shared<hps::RacecarStateNode>();
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    return 0;
+    return hps::common::RunNode<hps::RacecarStateNode>(argc, argv);
 }

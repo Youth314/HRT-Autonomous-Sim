@@ -1,16 +1,16 @@
 #pragma once
 
-#include <rclcpp/rclcpp.hpp>
-
 #include <autoware_msgs/msg/command.hpp>
 #include <geometry_msgs/msg/twist.hpp>
 #include <rclcpp/subscription.hpp>
+
+#include "hps_core/common/ManagedNode.hpp"
 
 namespace hps
 {
 
 // 这个节点负责将算法模块的 /command 转接为仿真模块使用的 /algo/cmd
-class CommandSubNode : public rclcpp::Node
+class CommandSubNode : public common::ManagedNode
 {
 public:
     CommandSubNode();

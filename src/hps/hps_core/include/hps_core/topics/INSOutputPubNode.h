@@ -3,7 +3,7 @@
 #include <string>
 #include <mutex>
 
-#include <rclcpp/rclcpp.hpp>
+#include "hps_core/common/ManagedNode.hpp"
 #include <nav_msgs/msg/odometry.hpp>
 #include <ins_msgs/msg/ins_output.hpp>
 #include <rclcpp/subscription.hpp>
@@ -13,7 +13,7 @@
 namespace hps
 {
 
-class INSOutputPubNode : public rclcpp::Node
+class INSOutputPubNode : public common::ManagedNode
 {
 public:
     INSOutputPubNode();

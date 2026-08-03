@@ -1,10 +1,7 @@
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxPubNode.h"
+#include "hps_core/common/NodeMain.hpp"
 
 int main(int argc, char *argv[])
 {
-    rclcpp::init(argc, argv);
-    auto node = std::make_shared<hps::SenseConeBBoxPubNode>();
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    return 0;
+    return hps::common::RunNode<hps::SenseConeBBoxPubNode>(argc, argv);
 }

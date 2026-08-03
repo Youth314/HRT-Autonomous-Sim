@@ -37,7 +37,7 @@ std::string NormalizePublishMode(const std::string& publish_mode_raw)
 
 } // namespace
 
-CurrentPosePubNode::CurrentPosePubNode() : Node("current_pose_pub_node")
+CurrentPosePubNode::CurrentPosePubNode() : common::ManagedNode("current_pose_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "CurrentPosePubNode has been started.");
 

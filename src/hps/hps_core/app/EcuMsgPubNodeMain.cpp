@@ -1,9 +1,6 @@
 #include "hps_core/racecar/EcuMsgPubNode.h"
+#include "hps_core/common/NodeMain.hpp"
 
 int main(int argc, char* argv[]) {
-    rclcpp::init(argc, argv);
-    auto node = std::make_shared<hps::EcuMsgPubNode>();
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    return 0;
+    return hps::common::RunNode<hps::EcuMsgPubNode>(argc, argv);
 }

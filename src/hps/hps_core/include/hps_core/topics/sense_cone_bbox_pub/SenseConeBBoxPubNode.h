@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include "hps_core/common/ManagedNode.hpp"
 
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxMapProcessor.h"
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxTypes.hpp"
@@ -21,7 +21,7 @@
 namespace hps
 {
 
-class SenseConeBBoxPubNode : public rclcpp::Node
+class SenseConeBBoxPubNode : public common::ManagedNode
 {
 public:
     SenseConeBBoxPubNode();

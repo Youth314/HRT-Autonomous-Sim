@@ -5,7 +5,7 @@
 namespace hps
 {
 
-FinalWaypointsPubNode::FinalWaypointsPubNode() : Node("final_waypoints_pub_node")
+FinalWaypointsPubNode::FinalWaypointsPubNode() : common::ManagedNode("final_waypoints_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "FinalWaypointsPubNode has been started.");
 

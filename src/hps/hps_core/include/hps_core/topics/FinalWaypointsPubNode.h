@@ -1,14 +1,15 @@
 #pragma once
 
-#include <rclcpp/rclcpp.hpp>
 #include <nlohmann/json.hpp>
 
 #include <autoware_msgs/msg/lane.hpp>
 
+#include "hps_core/common/ManagedNode.hpp"
+
 namespace hps
 {
 
-class FinalWaypointsPubNode : public rclcpp::Node
+class FinalWaypointsPubNode : public common::ManagedNode
 {
 public:
     FinalWaypointsPubNode();

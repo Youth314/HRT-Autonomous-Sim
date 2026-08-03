@@ -1,18 +1,19 @@
 #pragma once
 
-#include <rclcpp/rclcpp.hpp>
 #include <tf2_msgs/msg/tf_message.hpp>
 #include <yaml-cpp/yaml.h>
 #include <nav_msgs/msg/odometry.hpp>
 #include <string>
 #include <mutex>
 
+#include "hps_core/common/ManagedNode.hpp"
+
 namespace hps {
 
 // 这个类本来应该读取从 world/pose/info 桥接的 /sim/tf 话题中的消息并筛选
 // 但是由于 gazebo 不提供完整的 TF 消息，所以现在直接按照硬编码的 TF 配置文件发布
 // 这里的订阅其实是没用的
-class TFPubNode : public rclcpp::Node {
+class TFPubNode : public common::ManagedNode {
 public:
   TFPubNode();
   ~TFPubNode();

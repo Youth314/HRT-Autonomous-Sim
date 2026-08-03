@@ -43,7 +43,7 @@ double WrapTo180(double angle_deg) {
 
 } // namespace
 
-INSOutputPubNode::INSOutputPubNode() : Node("ins_output_pub_node") {
+INSOutputPubNode::INSOutputPubNode() : common::ManagedNode("ins_output_pub_node") {
     RCLCPP_DEBUG(this->get_logger(), "INSOutputPubNode has been started.");
 
     // 支持 Trigger / Timer 两种发布模式

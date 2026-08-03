@@ -3,7 +3,7 @@
 
 namespace hps
 {
-    RacecarStateNode::RacecarStateNode() : Node("racecar_state_node")
+    RacecarStateNode::RacecarStateNode() : common::ManagedNode("racecar_state_node")
     {
         RCLCPP_DEBUG(this->get_logger(), "RacecarStateNode initialized");
 

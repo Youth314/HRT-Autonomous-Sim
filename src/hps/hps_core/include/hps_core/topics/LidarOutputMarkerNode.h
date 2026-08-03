@@ -2,7 +2,7 @@
 
 #include <unordered_set>
 
-#include "rclcpp/rclcpp.hpp"
+#include "hps_core/common/ManagedNode.hpp"
 
 #include "std_msgs/msg/color_rgba.hpp"
 #include "lidar_msgs/msg/lidar_output.hpp"
@@ -12,7 +12,7 @@
 namespace hps
 {
 
-class LidarOutputMarkerNode : public rclcpp::Node
+class LidarOutputMarkerNode : public common::ManagedNode
 {
 public:
     LidarOutputMarkerNode();

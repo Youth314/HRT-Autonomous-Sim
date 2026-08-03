@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include "hps_core/common/ManagedNode.hpp"
 
 #include <std_msgs/msg/color_rgba.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
@@ -14,7 +14,7 @@ namespace hps
 {
 
 // 这个节点负责读取 track.json，并将全局桩桶以 map 坐标系 MarkerArray 形式发布到 /core/global_map。
-class GlobalMapMarkerNode : public rclcpp::Node
+class GlobalMapMarkerNode : public common::ManagedNode
 {
 public:
     GlobalMapMarkerNode();

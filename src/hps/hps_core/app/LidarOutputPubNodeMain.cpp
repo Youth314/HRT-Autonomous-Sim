@@ -1,10 +1,7 @@
 #include "hps_core/topics/lidar_output_pub/LidarOutputPubNode.h"
+#include "hps_core/common/NodeMain.hpp"
 
 int main(int argc, char *argv[])
 {
-    rclcpp::init(argc, argv);
-    auto node = std::make_shared<hps::LidarOutputPubNode>();
-    rclcpp::spin(node);
-    rclcpp::shutdown();
-    return 0;
+    return hps::common::RunNode<hps::LidarOutputPubNode>(argc, argv);
 }

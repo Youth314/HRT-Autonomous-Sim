@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include <rclcpp/rclcpp.hpp>
+#include "hps_core/common/ManagedNode.hpp"
 
 #include <autoware_msgs/msg/command.hpp>
 #include <autoware_msgs/msg/lane.hpp>
@@ -16,7 +16,7 @@
 namespace hps
 {
 
-class FinalWaypointsSubNode : public rclcpp::Node
+class FinalWaypointsSubNode : public common::ManagedNode
 {
 public:
     FinalWaypointsSubNode();

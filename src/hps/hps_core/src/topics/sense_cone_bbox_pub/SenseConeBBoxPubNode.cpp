@@ -56,7 +56,7 @@ std::string NormalizeTimestampSource(const std::string& timestamp_source_raw)
 } // namespace
 
 SenseConeBBoxPubNode::SenseConeBBoxPubNode()
-: Node("sense_cone_bbox_pub_node")
+: common::ManagedNode("sense_cone_bbox_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "SenseConeBBoxPubNode has been started.");
 

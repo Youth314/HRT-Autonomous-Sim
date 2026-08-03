@@ -2,7 +2,7 @@
 
 #include <unordered_set>
 
-#include "rclcpp/rclcpp.hpp"
+#include "hps_core/common/ManagedNode.hpp"
 
 #include "std_msgs/msg/color_rgba.hpp"
 #include <jsk_recognition_msgs/msg/bounding_box_array.hpp>
@@ -11,7 +11,7 @@
 namespace hps
 {
 
-class SenseConeBBoxMarkerNode : public rclcpp::Node
+class SenseConeBBoxMarkerNode : public common::ManagedNode
 {
 public:
     SenseConeBBoxMarkerNode();

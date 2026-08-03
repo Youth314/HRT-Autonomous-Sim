@@ -1,14 +1,15 @@
 #pragma once
 
-#include <rclcpp/rclcpp.hpp>
 #include <rclcpp/subscription.hpp>
 #include <std_msgs/msg/string.hpp>
 
 #include <can_msgs/msg/ecu_msg.hpp>
 
+#include "hps_core/common/ManagedNode.hpp"
+
 namespace hps {
 
-class EcuMsgPubNode : public rclcpp::Node {
+class EcuMsgPubNode : public common::ManagedNode {
   public:
     EcuMsgPubNode();
 

@@ -36,7 +36,7 @@ std::string NormalizePublishMode(const std::string& publish_mode_raw)
 
 } // namespace
 
-LidarOutputPubNode::LidarOutputPubNode() : Node("lidar_output_pub_node")
+LidarOutputPubNode::LidarOutputPubNode() : common::ManagedNode("lidar_output_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "LidarOutputPubNode has been started.");
     t_world_map_.setIdentity();
