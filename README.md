@@ -43,11 +43,12 @@ sudo apt install python3-yaml python3-vcstool
 ### 3. 获取代码与依赖包
 
 ```bash
-# 克隆 HPS 主仓库（路径按实际内网仓库填写）
+# 克隆 HPS 主仓库（地址按实际内网仓库填写；目录名以克隆结果为准）
 git clone <HPS 仓库地址>
-cd HPS_ws
+cd <克隆得到的仓库目录>          # 后续命令都在仓库根目录执行
 
 # 拉取依赖包（autoware_msgs / ins_msgs 等，走内网 ssh，需有权限与 ssh key）
+# 若报错 "can't open ... dependency.repos"，说明当前不在仓库根目录
 vcs import src --input dependency.repos
 ```
 
