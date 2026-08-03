@@ -30,7 +30,7 @@ hps_rqt_launch/
   - **基底 = [qdarkstyle](https://github.com/ColinDuquesnoy/QDarkStyleSheet) light 主题**（pip 依赖，覆盖全部控件的完整样式）。安装：`pip install qdarkstyle`；缺失时插件退化为仅覆盖层并打印警告。许可证：MIT（图标 CC-BY）。
   - **覆盖层 = `resource/hps_style.qss`**：只保留项目特有规则（英雄按钮功能色、`SimStatusLabel` 动态状态色、赛道预览底色）。改样式编辑本文件即可，**无需重新生成**；`setup.py` 已将其安装到 `share/hps_rqt_launch/resource/`。
 - **动态状态色**：`ui_style.py` 集中管理"状态 →（显示文本, QSS `state` 属性）"映射；颜色本体定义在 `hps_style.qss` 的 `QLabel#X[state="..."]` 规则里。后端逻辑只声明状态键（如 `apply_sim_status(label, 'running')`），不出现样式字面量。
-- **整体缩放**：用 `QT_SCALE_FACTOR` 环境变量统一等比缩放（字体/控件/图标一起）。`hps run` 默认 1.25，可用 `HPS_UI_SCALE` 覆盖（如 `HPS_UI_SCALE=1.5 hps run`）。**不要用 QSS 逐个 px 硬调控件尺寸**——px 覆盖不随缩放、还会撑乱布局（曾导致 toolbox 边框压字）。
+- **整体缩放**：`hps run` 自动开启 `QT_AUTO_SCREEN_SCALE_FACTOR=1`，Qt 按屏幕 DPI 计算 DPR（高分屏归一，字体/控件一致）。如需在此基础上再整体放大，用 `HPS_UI_SCALE` 额外乘（如 `HPS_UI_SCALE=1.25 hps run`）。**不要用 QSS 逐个 px 硬调控件尺寸**——px 覆盖不随缩放、还会撑乱布局（曾导致 toolbox 边框压字）。
 
 # 如何拓展
 ## 拓展 GUI 功能
