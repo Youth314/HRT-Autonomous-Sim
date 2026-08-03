@@ -118,10 +118,12 @@ HPS_ws/
 README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指南（`guides/`，"怎么做"）与设计决策记录（`design/`，"为什么"）两类：
 
 - [碰撞调试指南](docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
+- [启动链路指南](docs/guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式、如何新增节点
 - [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
 - [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
 - [TrackProvider 设计与实施计划](docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
 - [赛道中线流水线计划](docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
+- [节点生命周期与受控关闭设计](docs/design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍
 
 新增文档请同步更新 `docs/README.md` 索引与本节链接。
 
@@ -196,6 +198,10 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 编辑器可以使用 Clangd，并指定其读取 ROS2 的编译配置文件 `compile_commands.json` 来获得更好的代码提示和错误检查，尤其是头文件查找的问题。
 
 ## 开发计划
+* **优化ui界面**: 改进用户界面，提升用户体验。点击话题可以直接显示配置文件，去掉发布模式
+
+* **控制器**
+
 * **将配置和 git 解耦**: 将配置文件与 git 仓库解耦，以便更好地管理配置。
 
 * **感知仿真**: 实现感知仿真功能，支持激光雷达、摄像头的仿真数据输出。
@@ -209,8 +215,6 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 * **赛道旋转**：实现赛道的旋转功能，以支持不同角度的仿真测试。
 
 * **轮胎可视化**：添加 joint，让 Gazebo 可以可视化轮胎的转向和旋转状态。
-
-* **优化ui界面**: 改进用户界面，提升用户体验。
 
 * **Gazebo GUI 相机**
 

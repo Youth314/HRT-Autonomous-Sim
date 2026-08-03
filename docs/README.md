@@ -10,9 +10,11 @@
 ### 指南
 
 - [碰撞调试指南](guides/collision-debug.md)：碰撞体/接触点的可视化方法、Gazebo 命令行调试工具、headless 复现测试套路
+- [启动链路指南](guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式、如何新增节点
 
 ### 设计决策
 
+- [节点生命周期与受控关闭设计](design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍（备选方案与后果）
 - [锥桶碰撞检测设计](design/cone-collision-detection.md)：contact sensor 方案的完整约束推导与最终形态（为什么锥桶是"无重力大质量动态体"等）
 - [新老仿真功能对比与迁移取舍](design/legacy-sim-comparison.md)：与老仿真（Simulation_ws / EUFS 魔改版）的逐项功能对比，列出值得吸收的功能（含源文件位置与迁移建议）、不带过来的糟粕与理由、两代共同缺口、算法接口对照表
 - [TrackProvider 设计与实施计划](design/track-provider-plan.md)：赛道信息统一门面——三坐标系模型、API 蓝图、已定决策与分期实施清单

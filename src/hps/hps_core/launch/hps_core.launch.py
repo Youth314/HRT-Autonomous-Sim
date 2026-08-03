@@ -1,5 +1,5 @@
 from launch import LaunchDescription
-from launch.actions import OpaqueFunction, LogInfo, IncludeLaunchDescription, ExecuteProcess, Shutdown
+from launch.actions import OpaqueFunction, LogInfo, IncludeLaunchDescription, Shutdown
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 from launch.substitutions import PathJoinSubstitution
@@ -254,12 +254,8 @@ def generate_launch_description():
     )
     ld.add_action(final_waypoints_pub_node)
 
-    # 启动控制 GUI
-    control_gui = ExecuteProcess(
-        cmd=['rqt', '--standalone', 'hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin'],
-        output='screen',
-    )
-    ld.add_action(control_gui)
+    # 运行控制面板已并入 hps_rqt_launch（use_gui 模式），此处不再单独启动 hps_rqt_control。
+    # 需要手动控制面板时：ros2 run rqt --standalone hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin
 
     # launch_gazebo
     gazebo = IncludeLaunchDescription(
