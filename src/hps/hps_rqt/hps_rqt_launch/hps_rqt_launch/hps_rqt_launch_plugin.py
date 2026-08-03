@@ -101,23 +101,35 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._widget.window().setWindowTitle('HPS Launcher')
 
     def _load_style_sheet(self):
-        """从包 share 目录加载全局主题 QSS 并应用到根 widget。
+        """组合主题：qdarkstyle light 基底 + 本地覆盖层（resource/hps_style.qss）。
 
-        主题与 .ui 生成物解耦：改样式只需编辑 resource/hps_style.qss，
-        无需重新运行 ui2py。加载失败时回退到默认样式（仅打印警告）。
+        基底主题由 qdarkstyle 提供（pip 依赖），覆盖全部控件的完整样式
+        （滚动条/菜单/tooltip 等长尾）；覆盖层用 objectName/[state] 选择器
+        压过基底，承载英雄按钮与动态状态色。加载顺序 = 基底 + 覆盖层，
+        因此覆盖层规则最后生效。qdarkstyle 缺失时优雅降级为仅覆盖层。
         """
+        base = ''
+        try:
+            import qdarkstyle
+            from qdarkstyle.light.palette import LightPalette
+            base = qdarkstyle.load_stylesheet(qt_api='pyqt5', palette=LightPalette)
+        except Exception as e:
+            print(f'[WARN] 加载 qdarkstyle 基底主题失败（{e}），仅使用覆盖层样式。', flush=True)
+
+        overrides = ''
         try:
             share_dir = get_package_share_directory('hps_rqt_launch')
             qss_path = os.path.join(share_dir, 'resource', 'hps_style.qss')
             qss_file = QFile(qss_path)
             if not qss_file.open(QIODevice.ReadOnly):
-                print(f'[WARN] 打开主题样式失败: {qss_path}', flush=True)
-                return
-            style_sheet = QTextStream(qss_file).readAll()
-            qss_file.close()
-            self._widget.setStyleSheet(style_sheet)
+                print(f'[WARN] 打开覆盖层样式失败: {qss_path}', flush=True)
+            else:
+                overrides = QTextStream(qss_file).readAll()
+                qss_file.close()
         except Exception as e:
-            print(f'[WARN] 加载主题样式失败（{e}），使用默认样式。', flush=True)
+            print(f'[WARN] 加载覆盖层样式失败（{e}），使用默认样式。', flush=True)
+
+        self._widget.setStyleSheet(base + overrides)
 
     # ======================== GUI 回调 =========================
 
