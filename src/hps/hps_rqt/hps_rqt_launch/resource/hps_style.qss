@@ -61,71 +61,74 @@ QGraphicsView#TrackGraphicsView {
 
 /* QCheckBox */
 QCheckBox::indicator {
-    width: 20px; height: 20px;
+    width: 40px; height: 40px;
 }
 
 /* QComboBox */
 QComboBox {
-    min-height: 34px;
+    min-height: 68px;
 }
 QComboBox::drop-down {
-    width: 24px;
+    width: 48px;
 }
 QComboBox::down-arrow {
-    width: 16px; height: 16px;
+    width: 32px; height: 32px;
 }
 
 /* QSpinBox / QDoubleSpinBox */
+QSpinBox, QDoubleSpinBox {
+    min-height: 48px;
+}
 QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow {
-    width: 14px; height: 14px;
+    width: 28px; height: 28px;
 }
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
-    width: 18px;
+    width: 36px;
 }
 
 /* QSlider */
 QSlider::groove:horizontal {
-    height: 8px;
+    height: 16px;
 }
 QSlider::handle:horizontal {
-    width: 18px; height: 18px; margin: -6px 0px;
+    width: 36px; height: 36px; margin: -10px 0px;
 }
 QSlider::groove:vertical {
-    width: 8px;
+    width: 16px;
 }
 QSlider::handle:vertical {
-    width: 18px; height: 18px; margin: 0px -6px;
+    width: 36px; height: 36px; margin: 0px -10px;
 }
 
 /* QScrollBar */
 QScrollBar:horizontal {
-    height: 16px;
+    height: 32px;
 }
 QScrollBar:vertical {
-    width: 16px;
+    width: 32px;
 }
 QScrollBar::handle:horizontal {
-    min-width: 16px;
+    min-width: 32px;
 }
 QScrollBar::handle:vertical {
-    min-height: 16px;
+    min-height: 32px;
 }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-    width: 18px; height: 18px;
+    width: 36px; height: 36px;
 }
 
 /* QTabBar */
 QTabBar::tab {
-    padding: 10px 24px;
+    padding: 20px 48px;
 }
 
 /* QToolBox */
 QToolBox::tab {
-    padding: 10px 14px;
+    padding: 20px 28px;
 }
 
 /* QGroupBox */
 QGroupBox {
-    margin-top: 14px; padding-top: 8px;
+    margin-top: 28px; padding-top: 16px;
 }
