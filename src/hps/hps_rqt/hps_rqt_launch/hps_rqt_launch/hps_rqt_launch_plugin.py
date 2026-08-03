@@ -5,8 +5,9 @@ import threading
 import time
 from datetime import datetime
 
-from python_qt_binding.QtCore import QTimer
-from python_qt_binding.QtWidgets import QWidget
+from python_qt_binding.QtCore import Qt, QTimer
+from python_qt_binding.QtGui import QColor, QPalette
+from python_qt_binding.QtWidgets import QApplication, QWidget
 from qt_gui.plugin import Plugin
 
 # 导入pyuic生成的UI类
@@ -99,10 +100,13 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._widget.window().setWindowTitle('HPS Launcher')
 
     def _load_style_sheet(self):
-        """加载 qdarkstyle dark 基底主题并应用到根 widget。
+        """加载 qdarkstyle dark 主题并应用到整个 QApplication。
 
-        主题完全来自开源 qdarkstyle（pip 依赖），不叠加任何项目自定义覆盖层。
-        qdarkstyle 缺失时回退到默认样式（仅打印警告）。
+        主题应用在 app 级而非插件 widget：
+          - qdarkstyle 的 QSS 含全局 QWidget 背景规则，widget 级应用时 rqt
+            主窗口/dock 的裸背景仍是默认浅色，顶部/底部会出现白条；
+          - 同时把 app 的 QPalette 设为深色，并让插件根 widget 绘制 QSS 背景，
+            保证未覆盖区域（主窗口背景、根 widget 自身）也是深色。
         """
         try:
             import qdarkstyle
@@ -111,7 +115,25 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         except Exception as e:
             print(f'[WARN] 加载 qdarkstyle 主题失败（{e}），使用默认样式。', flush=True)
             return
-        self._widget.setStyleSheet(style_sheet)
+
+        app = QApplication.instance()
+        app.setStyleSheet(style_sheet)
+
+        # app 级深色 palette：主窗口/裸背景走 QPalette，不用 palette 会留下浅色底
+        palette = app.palette()
+        palette.setColor(QPalette.Window, QColor(DarkPalette.COLOR_BACKGROUND_1))
+        palette.setColor(QPalette.WindowText, QColor(DarkPalette.COLOR_TEXT_1))
+        palette.setColor(QPalette.Base, QColor(DarkPalette.COLOR_BACKGROUND_2))
+        palette.setColor(QPalette.AlternateBase, QColor(DarkPalette.COLOR_BACKGROUND_3))
+        palette.setColor(QPalette.Text, QColor(DarkPalette.COLOR_TEXT_1))
+        palette.setColor(QPalette.Button, QColor(DarkPalette.COLOR_BACKGROUND_1))
+        palette.setColor(QPalette.ButtonText, QColor(DarkPalette.COLOR_TEXT_1))
+        palette.setColor(QPalette.Highlight, QColor(DarkPalette.COLOR_ACCENT_1))
+        palette.setColor(QPalette.HighlightedText, QColor(DarkPalette.COLOR_TEXT_1))
+        app.setPalette(palette)
+
+        # 插件根 widget 为裸 QWidget，需显式绘制 QSS 背景，否则透出主窗口底色
+        self._widget.setAttribute(Qt.WA_StyledBackground, True)
 
     # ======================== GUI 回调 =========================
 
