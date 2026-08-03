@@ -25,13 +25,13 @@ hps_rqt_launch/
 
 # 样式与生成物约定
 
-- **`ui/*_ui.py` 是构建产物**：由 `tools/ui2py.py`（pyuic）从 `resource/*.ui` 生成，文件头带 "Do not edit" 警告。**永远改 `.ui`，产物不手改**；修改后重新运行 `ui2py.py`。
+- **`ui/*_ui.py` 是构建产物**：由 `tools/ui2py.py`（pyuic）从 `resource/*.ui` 生成，文件头带 "Do not edit" 警告。**永远改 `.ui`，产物不手改**；`hps build`（或 `hps build hps_rqt_launch`）会自动运行 ui2py 再生，手动改 `.ui` 后也可以单独执行 `python3 tools/ui2py.py`。
 - **全局主题在 `resource/hps_style.qss`**：独立于 `.ui` 生成物，由插件 `init_plugin()` 运行时经 package share 加载并应用到根 widget。改样式直接编辑本文件即可，**无需重新生成**。`setup.py` 已将其安装到 `share/hps_rqt_launch/resource/`。
 - **动态状态色**：`ui_style.py` 集中管理"状态 →（显示文本, QSS `state` 属性）"映射；颜色本体定义在 `hps_style.qss` 的 `QLabel#X[state="..."]` 规则里。后端逻辑只声明状态键（如 `apply_sim_status(label, 'running')`），不出现样式字面量。
 
 # 如何拓展
 ## 拓展 GUI 功能
 1. **修改 UI 文件**: 使用 Qt Designer 修改 `resource/hps_launch.ui`，添加或修改界面组件。如果要添加新的 GUI，请在 `resource/` 目录下创建新的 .ui 文件，并修改 `hps_rqt_launch/hps_rqt_launch_plugin.py`。
-2. **生成 Python 代码**: 使用 `tools/ui2py.py` 脚本将修改后的 .ui 文件转换为 Python 代码，生成在 `hps_rqt_launch/ui/` 下。**生成的 `*_ui.py` 勿手改。**
+2. **生成 Python 代码**: 使用 `tools/ui2py.py` 脚本将修改后的 .ui 文件转换为 Python 代码，生成在 `hps_rqt_launch/ui/` 下。**生成的 `*_ui.py` 勿手改。**（`hps build` / `hps build hps_rqt_launch` 会自动执行此步。）
 3. **调整样式**: 编辑 `resource/hps_style.qss`（无需重新生成）；需要运行时切换颜色的控件，在 `ui_style.py` 增加状态映射，并在 `hps_style.qss` 补一条 `[state=...]` 规则。
 4. **实现后端逻辑**: 在 `hps_rqt_launch_plugin.py`（或对应的 mixin 模块）中实现新的功能逻辑。

@@ -11,7 +11,8 @@ Usage:
   hps run
   hps run --gui true
   hps run --gui false
-  hps build
+  hps build                     # 全量构建（校验 track JSON + 再生 rqt UI + colcon build）
+  hps build [PACKAGE...]        # 只构建指定包（如 hps build hps_rqt_launch）
   hps clean
 EOF
 }

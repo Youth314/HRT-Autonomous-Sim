@@ -5,6 +5,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/../common.sh"
 
+# 全量构建的包清单
+FULL_PACKAGES=(hps_bringup hps_core hps_description hps_gazebo hps_msgs hps_rqt_launch hps_rqt_control hps_testing)
+# 需要在 colcon 构建前先由 ui2py 再生 UI 代码（resource/*.ui -> ui/*_ui.py）的包
+UI_PACKAGE=hps_rqt_launch
+
 main() {
   hps_init_default_env
   hps_source_ros_base
@@ -13,14 +18,33 @@ main() {
 
   cd "${HPS_WS_PATH}"
 
-  hps_log "workspace: ${HPS_WS_PATH}"
-  # 赛道 JSON 是唯一信源（xacro 直接解析，无 YAML 中间层），
-  # 构建前先做 schema + 语义校验，任一错误即终止构建。
-  hps_log "validating track JSON files"
-  python3 src/tools/track/validate_tracks.py
+  # 位置参数作为包名列表；不带参数 = 全量构建。
+  local packages=("$@")
 
-  hps_log "running colcon build"
-  colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON --symlink-install --packages-select hps_bringup hps_core hps_description hps_gazebo hps_msgs hps_rqt_launch hps_rqt_control hps_testing
+  if [ "${#packages[@]}" -eq 0 ]; then
+    hps_log "workspace: ${HPS_WS_PATH}"
+    # 赛道 JSON 是唯一信源（xacro 直接解析，无 YAML 中间层），
+    # 构建前先做 schema + 语义校验，任一错误即终止构建（仅全量构建执行）。
+    hps_log "validating track JSON files"
+    python3 src/tools/track/validate_tracks.py
+    packages=("${FULL_PACKAGES[@]}")
+  fi
+
+  # 本次构建若包含 UI 包，先再生其 UI 代码，失败即中止（ui2py 返回非零）。
+  for pkg in "${packages[@]}"; do
+    if [ "${pkg}" = "${UI_PACKAGE}" ]; then
+      ui2py="src/hps/hps_rqt/${pkg}/${pkg}/tools/ui2py.py"
+      if [ -f "${ui2py}" ]; then
+        hps_log "generating UI code for ${pkg}"
+        python3 "${ui2py}"
+      fi
+      break
+    fi
+  done
+
+  hps_log "running colcon build: ${packages[*]}"
+  colcon build --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON --symlink-install \
+    --packages-select "${packages[@]}"
 }
 
 main "$@"
