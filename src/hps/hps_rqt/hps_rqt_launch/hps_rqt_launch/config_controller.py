@@ -5,6 +5,18 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 
+from python_qt_binding.QtCore import QUrl
+from python_qt_binding.QtGui import QDesktopServices
+from python_qt_binding.QtWidgets import (
+    QCheckBox,
+    QHBoxLayout,
+    QLineEdit,
+    QListWidgetItem,
+    QPushButton,
+    QSpinBox,
+    QWidget,
+)
+
 from hps_rqt_launch.config_specs import WIDGET_SPECS, TOPIC_SPECS, _topic_settings_name
 
 # 赛道文件后缀：*.track.json 是唯一信源（YAML 中间层已移除，xacro 直接解析 JSON）
@@ -12,7 +24,7 @@ TRACK_FILE_SUFFIX = '.track.json'
 
 
 class ConfigControllerMixin:
-    """启动配置侧逻辑：配置读写、赛道映射、QSettings 保存恢复、配置回调。"""
+    """启动配置侧逻辑：配置读写、赛道映射、话题列表、QSettings 保存恢复、配置回调。"""
 
     # ========================= 配置读写 =========================
 
@@ -51,6 +63,64 @@ class ConfigControllerMixin:
         track_id = parts[-1]
         return f'/{scope}/{track_id}'
 
+    # ========================= 话题列表构建 =========================
+
+    def _build_topic_list(self):
+        """在 TopicGroupBox 的 TopicListWidget 中构建话题列表行：启用 | 话题名 | 频率 | 配置。"""
+        self._topic_rows = {}
+        self._ui.TopicListWidget.clear()
+
+        for spec in TOPIC_SPECS:
+            if not spec.list_row:
+                continue
+
+            item = QListWidgetItem(self._ui.TopicListWidget)
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(6, 2, 6, 2)
+            layout.setSpacing(8)
+
+            check = QCheckBox('启用', row)
+            name = QLineEdit(row)
+            name.setPlaceholderText(spec.topic)
+            rate = QSpinBox(row)
+            rate.setRange(1, 200)
+            button = QPushButton('配置', row)
+            button.setToolTip(f'打开 {spec.config_file}')
+
+            layout.addWidget(check)
+            layout.addWidget(name, 1)
+            layout.addWidget(rate)
+            layout.addWidget(button)
+
+            # 让 QListWidget 按行内控件自然高度显示，避免行被压扁/裁剪
+            item.setSizeHint(row.sizeHint())
+            self._ui.TopicListWidget.setItemWidget(item, row)
+            self._topic_rows[spec.topic] = {
+                'checkbox': check,
+                'name': name,
+                'rate': rate,
+                'button': button,
+            }
+
+    def _open_topic_config(self, spec):
+        """用系统默认编辑器打开该话题对应节点的配置文件（hps_core/config/<file>）。"""
+        if not spec.config_file:
+            print(f'[WARN] 话题 {spec.topic} 没有对应的节点配置文件。', flush=True)
+            return
+        try:
+            package_share = get_package_share_directory('hps_core')
+        except Exception as e:
+            print(f'[ERROR] 获取 hps_core 包路径失败: {e}', flush=True)
+            return
+        # symlink-install 下 install/ 路径是软链，realpath 解析到真实的 src 路径，编辑直接落到源文件
+        path = os.path.realpath(os.path.join(package_share, 'config', spec.config_file))
+        if not os.path.exists(path):
+            print(f'[ERROR] 配置文件不存在: {path}', flush=True)
+            return
+        print(f'[INFO] 打开配置文件: {path}', flush=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
     # ========================= 配置初始化 =========================
 
     def load_start_config_to_gui(self):
@@ -86,15 +156,18 @@ class ConfigControllerMixin:
 
         # ============= 加载话题设置（注册表驱动） =============
         ros_topics = start_config.get('ros_topics', {})
+        self._loaded_ros_topics = ros_topics
         for spec in TOPIC_SPECS:
             topic_config = ros_topics.get(spec.topic, {}) or {}
-            getattr(self._ui, spec.prefix + 'CheckBox').setChecked(topic_config.get('enabled', False))
-            if spec.has_mode:
-                getattr(self._ui, spec.prefix + 'PubModeComboBox').setCurrentText(
-                    topic_config.get('pub_mode', spec.default_mode))
-            if spec.has_rate:
-                getattr(self._ui, spec.prefix + 'PubRateSpinBox').setValue(
-                    topic_config.get('pub_rate', spec.default_rate))
+            if spec.list_row:
+                row = self._topic_rows[spec.topic]
+                row['checkbox'].setChecked(bool(topic_config.get('enabled', False)))
+                row['name'].setText(str(topic_config.get('topic_name', spec.topic)))
+                if spec.has_rate:
+                    row['rate'].setValue(int(topic_config.get('pub_rate', spec.default_rate)))
+            else:
+                getattr(self._ui, spec.prefix + 'CheckBox').setChecked(
+                    bool(topic_config.get('enabled', False)))
 
     def init_current_config(self):
         """根据 GUI 当前的设置初始化 current_config 字典"""
@@ -126,12 +199,23 @@ class ConfigControllerMixin:
                 self.current_config[spec.key] = spec.to_config(widget.value())
 
         # 话题配置项（注册表驱动）
+        loaded = getattr(self, '_loaded_ros_topics', {})
         for spec in TOPIC_SPECS:
-            topic_config = {'enabled': getattr(self._ui, spec.prefix + 'CheckBox').isChecked()}
-            if spec.has_mode:
-                topic_config['pub_mode'] = getattr(self._ui, spec.prefix + 'PubModeComboBox').currentText()
-            if spec.has_rate:
-                topic_config['pub_rate'] = getattr(self._ui, spec.prefix + 'PubRateSpinBox').value()
+            if spec.list_row:
+                row = self._topic_rows[spec.topic]
+                topic_config = {
+                    'enabled': row['checkbox'].isChecked(),
+                    'topic_name': row['name'].text().strip(),
+                }
+                if spec.has_rate:
+                    topic_config['pub_rate'] = row['rate'].value()
+            else:
+                # 独立开关的话题名不在 GUI 编辑，沿用已加载配置中的值
+                loaded_topic = loaded.get(spec.topic, {}) or {}
+                topic_config = {
+                    'enabled': getattr(self._ui, spec.prefix + 'CheckBox').isChecked(),
+                    'topic_name': loaded_topic.get('topic_name', spec.topic),
+                }
             self.current_config['ros_topics'][spec.topic] = topic_config
 
     def get_selected_track_config(self):
@@ -210,12 +294,9 @@ class ConfigControllerMixin:
         combo.blockSignals(False)
 
     def load_qcombo(self):
-        """加载所有下拉列表"""
+        """加载所有下拉列表与话题列表"""
         self.load_files_to_qcombo("tracks", self.hps_description_tracks_dir, self._ui.TrackSelector, TRACK_FILE_SUFFIX)
-        # 话题发布模式下拉列表（注册表驱动）
-        for spec in TOPIC_SPECS:
-            if spec.has_mode:
-                getattr(self._ui, spec.prefix + 'PubModeComboBox').addItems(list(spec.modes))
+        self._build_topic_list()
 
     # ========================= QSettings 保存恢复 =========================
 
@@ -232,14 +313,18 @@ class ConfigControllerMixin:
         # 话题配置项（注册表驱动）
         for spec in TOPIC_SPECS:
             clean_name = _topic_settings_name(spec.topic)
-            instance_settings.set_value(f'widgets/ros_topics/{clean_name}/enabled',
-                                        getattr(ui, spec.prefix + 'CheckBox').isChecked())
-            if spec.has_rate:
-                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_rate',
-                                            getattr(ui, spec.prefix + 'PubRateSpinBox').value())
-            if spec.has_mode:
-                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_mode',
-                                            getattr(ui, spec.prefix + 'PubModeComboBox').currentText())
+            if spec.list_row:
+                row = self._topic_rows[spec.topic]
+                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/enabled',
+                                            row['checkbox'].isChecked())
+                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/topic_name',
+                                            row['name'].text())
+                if spec.has_rate:
+                    instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_rate',
+                                                row['rate'].value())
+            else:
+                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/enabled',
+                                            getattr(ui, spec.prefix + 'CheckBox').isChecked())
 
         instance_settings.set_value('widgets/track/name', ui.TrackSelector.currentText())
 
@@ -279,12 +364,12 @@ class ConfigControllerMixin:
                     # 迁移话题配置（注册表驱动）
                     if 'ros_topics' in launch_config:
                         for spec in TOPIC_SPECS:
-                            topic_config = launch_config['ros_topics'][spec.topic]
+                            topic_config = launch_config['ros_topics'].get(spec.topic, {}) or {}
                             clean_name = _topic_settings_name(spec.topic)
                             if 'enabled' in topic_config:
                                 instance_settings.set_value(f'widgets/ros_topics/{clean_name}/enabled', topic_config['enabled'])
-                            if spec.has_mode and 'pub_mode' in topic_config:
-                                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_mode', topic_config['pub_mode'])
+                            if 'topic_name' in topic_config:
+                                instance_settings.set_value(f'widgets/ros_topics/{clean_name}/topic_name', topic_config['topic_name'])
                             if spec.has_rate and 'pub_rate' in topic_config:
                                 instance_settings.set_value(f'widgets/ros_topics/{clean_name}/pub_rate', topic_config['pub_rate'])
             except Exception:
@@ -315,14 +400,22 @@ class ConfigControllerMixin:
         for spec in TOPIC_SPECS:
             clean_name = _topic_settings_name(spec.topic)
             topic = ros_defaults.get(spec.topic, {})
-            getattr(ui, spec.prefix + 'CheckBox').setChecked(
-                self._coerce_bool(instance_settings.value(f'widgets/ros_topics/{clean_name}/enabled', topic.get('enabled', False))))
-            if spec.has_rate:
-                getattr(ui, spec.prefix + 'PubRateSpinBox').setValue(
-                    int(instance_settings.value(f'widgets/ros_topics/{clean_name}/pub_rate', topic.get('pub_rate', spec.default_rate))))
-            if spec.has_mode:
-                getattr(ui, spec.prefix + 'PubModeComboBox').setCurrentText(
-                    str(instance_settings.value(f'widgets/ros_topics/{clean_name}/pub_mode', topic.get('pub_mode', spec.default_mode))))
+            if spec.list_row:
+                row = self._topic_rows[spec.topic]
+                row['checkbox'].setChecked(
+                    self._coerce_bool(instance_settings.value(f'widgets/ros_topics/{clean_name}/enabled', topic.get('enabled', False))))
+                row['name'].setText(
+                    str(instance_settings.value(f'widgets/ros_topics/{clean_name}/topic_name', topic.get('topic_name', spec.topic))))
+                if spec.has_rate:
+                    row['rate'].setValue(
+                        int(instance_settings.value(f'widgets/ros_topics/{clean_name}/pub_rate', topic.get('pub_rate', spec.default_rate))))
+            else:
+                getattr(ui, spec.prefix + 'CheckBox').setChecked(
+                    self._coerce_bool(instance_settings.value(f'widgets/ros_topics/{clean_name}/enabled', topic.get('enabled', False))))
+                # 独立开关的话题名不回填控件（无控件），直接同步到 current_config
+                saved_name = instance_settings.value(f'widgets/ros_topics/{clean_name}/topic_name', None)
+                if saved_name is not None and spec.topic in self.current_config.get('ros_topics', {}):
+                    self.current_config['ros_topics'][spec.topic]['topic_name'] = str(saved_name)
 
         # Track selector
         start_track = start.get('track', {}).get('name', '')
@@ -344,7 +437,7 @@ class ConfigControllerMixin:
     # ======================== 信号接线 =========================
 
     def connect_config_signals(self):
-        """连接配置页信号：注册表配置项 + 赛道下拉列表"""
+        """连接配置页信号：注册表配置项 + 话题列表 + 赛道下拉列表"""
         # 顶层配置项（注册表驱动）
         for spec in WIDGET_SPECS:
             widget = getattr(self._ui, spec.attr)
@@ -357,14 +450,20 @@ class ConfigControllerMixin:
 
         # 话题配置项（注册表驱动）
         for spec in TOPIC_SPECS:
-            getattr(self._ui, spec.prefix + 'CheckBox').toggled.connect(
-                lambda checked, s=spec: self._on_topic_enabled_toggled(s, checked))
-            if spec.has_rate:
-                getattr(self._ui, spec.prefix + 'PubRateSpinBox').valueChanged.connect(
-                    lambda value, s=spec: self._on_topic_rate_changed(s, value))
-            if spec.has_mode:
-                getattr(self._ui, spec.prefix + 'PubModeComboBox').currentIndexChanged.connect(
-                    lambda index, s=spec: self._on_topic_mode_changed(s, index))
+            if spec.list_row:
+                row = self._topic_rows[spec.topic]
+                row['checkbox'].toggled.connect(
+                    lambda checked, s=spec: self._on_topic_enabled_toggled(s, checked))
+                if spec.has_rate:
+                    row['rate'].valueChanged.connect(
+                        lambda value, s=spec: self._on_topic_rate_changed(s, value))
+                row['name'].textChanged.connect(
+                    lambda text, s=spec: self._on_topic_name_changed(s, text))
+                row['button'].clicked.connect(
+                    lambda checked=False, s=spec: self._open_topic_config(s))
+            else:
+                getattr(self._ui, spec.prefix + 'CheckBox').toggled.connect(
+                    lambda checked, s=spec: self._on_topic_enabled_toggled(s, checked))
 
         # Track 设置
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
@@ -389,10 +488,9 @@ class ConfigControllerMixin:
         """话题发布频率变化的通用回调"""
         self.current_config['ros_topics'][spec.topic]['pub_rate'] = value
 
-    def _on_topic_mode_changed(self, spec, index):
-        """话题发布模式变化的通用回调（索引无用，统一取 currentText）"""
-        combo = getattr(self._ui, spec.prefix + 'PubModeComboBox')
-        self.current_config['ros_topics'][spec.topic]['pub_mode'] = combo.currentText()
+    def _on_topic_name_changed(self, spec, text):
+        """话题名变化的通用回调"""
+        self.current_config['ros_topics'][spec.topic]['topic_name'] = text.strip()
 
     def on_TrackSelector_currentIndexChanged(self):
         """处理赛道选择下拉列表变化事件的回调函数"""

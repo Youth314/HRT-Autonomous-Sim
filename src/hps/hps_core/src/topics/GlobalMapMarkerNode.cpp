@@ -16,7 +16,9 @@ GlobalMapMarkerNode::GlobalMapMarkerNode()
     RCLCPP_DEBUG(this->get_logger(), "GlobalMapMarkerNode has been started.");
 
     auto marker_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
-    marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/core/global_map", marker_qos);
+    this->declare_parameter<std::string>("topic_name", topic_name_);
+    topic_name_ = this->get_parameter("topic_name").as_string();
+    marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>(topic_name_, marker_qos);
 
     if (!LoadMapData())
     {

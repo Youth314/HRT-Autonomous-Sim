@@ -27,6 +27,7 @@ private:
     rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
     rclcpp::Subscription<jsk_recognition_msgs::msg::BoundingBoxArray>::SharedPtr cone_bbox_sub_;
     std::unordered_set<int> active_marker_base_ids_;
+    std::string input_topic_ = "/sense_cone_bbox"; // 订阅话题名参数（发布 <input_topic>/markers）
 };
 
 } // namespace hps

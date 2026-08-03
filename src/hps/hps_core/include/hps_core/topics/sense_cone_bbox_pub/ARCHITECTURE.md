@@ -77,7 +77,7 @@
 
 ### 3.1 启动阶段
 
-1. 主节点初始化参数：`publish_rate`、`publish_mode`。
+1. 主节点初始化参数：`publish_rate`、`topic_name`。
 2. 主节点调用 `MapLoader::LoadFromTrackConfig()` 装载整图。
 3. 主节点将整图通过 `SetMapData(...)` 传入 `Processor`。
 4. 主节点读取 `sense_cone_bbox_pub.yaml`，构造 `Processor::Config` 并调用 `SetConfig(...)`。

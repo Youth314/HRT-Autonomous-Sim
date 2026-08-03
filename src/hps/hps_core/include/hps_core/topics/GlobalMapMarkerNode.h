@@ -33,6 +33,7 @@ private:
     rclcpp::TimerBase::SharedPtr publish_timer_;
 
     static constexpr int kPublishRateHz = 1;
+    std::string topic_name_ = "/core/global_map"; // 发布话题名参数
     std::vector<common::ConeRecord> map_data_map_;
     visualization_msgs::msg::MarkerArray cached_marker_array_;
 };

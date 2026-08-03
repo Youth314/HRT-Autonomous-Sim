@@ -93,14 +93,15 @@ def build_config_dependent_actions(context, *args, **kwargs):
 
     # sense_cone_bbox_pub_node / sense_cone_bbox_marker_node
     if bool(get_config_value('ros_topics./sense_cone_bbox.enabled', False)):
+        topic_name = get_config_value('ros_topics./sense_cone_bbox.topic_name', '/sense_cone_bbox')
         actions.append(
             Node(
                 package='hps_core',
                 executable='sense_cone_bbox_pub_node',
                 name='sense_cone_bbox_pub_node',
                 parameters=[{
-                    'publish_rate': get_config_value('ros_topics./sense_cone_bbox.pub_rate', 10),
-                    'publish_mode': get_config_value('ros_topics./sense_cone_bbox.pub_mode', 'Timer'),
+                    'publish_rate': get_config_value('ros_topics./sense_cone_bbox.pub_rate', 20),
+                    'topic_name': topic_name,
                 }],
                 output='screen'
             )
@@ -110,6 +111,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='sense_cone_bbox_marker_node',
                 name='sense_cone_bbox_marker_node',
+                parameters=[{'input_topic': topic_name}],
                 output='screen'
             )
         )
@@ -123,7 +125,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 name='ins_output_pub_node',
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./INSOutput.pub_rate', 10),
-                    'publish_mode': get_config_value('ros_topics./INSOutput.pub_mode', 'Timer'),
+                    'topic_name': get_config_value('ros_topics./INSOutput.topic_name', '/INSOutput'),
                 }],
                 output='screen'
             )
@@ -138,7 +140,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 name='current_pose_pub_node',
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./current_pose.pub_rate', 10),
-                    'publish_mode': get_config_value('ros_topics./current_pose.pub_mode', 'Timer'),
+                    'topic_name': get_config_value('ros_topics./current_pose.topic_name', '/current_pose'),
                 }],
                 output='screen'
             )
@@ -151,12 +153,16 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='global_map_marker_node',
                 name='global_map_marker_node',
+                parameters=[{
+                    'topic_name': get_config_value('ros_topics./core/global_map.topic_name', '/core/global_map'),
+                }],
                 output='screen'
             )
         )
 
     # lidar_output_pub_node / lidar_output_marker_node
     if bool(get_config_value('ros_topics./lidar_output.enabled', False)):
+        topic_name = get_config_value('ros_topics./lidar_output.topic_name', '/lidar_output')
         actions.append(
             Node(
                 package='hps_core',
@@ -164,7 +170,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 name='lidar_output_pub_node',
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./lidar_output.pub_rate', 10),
-                    'publish_mode': get_config_value('ros_topics./lidar_output.pub_mode', 'Timer'),
+                    'topic_name': topic_name,
                 }],
                 output='screen'
             )
@@ -174,6 +180,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='lidar_output_marker_node',
                 name='lidar_output_marker_node',
+                parameters=[{'input_topic': topic_name}],
                 output='screen'
             )
         )
@@ -185,6 +192,9 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='ecu_msg_pub_node',
                 name='ecu_msg_pub_node',
+                parameters=[{
+                    'topic_name': get_config_value('ros_topics./ECU_msg.topic_name', '/ECU_msg'),
+                }],
                 output='screen'
             )
         )

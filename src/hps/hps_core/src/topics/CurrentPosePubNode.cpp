@@ -17,74 +17,42 @@ namespace hps
 namespace
 {
 
-std::string NormalizePublishMode(const std::string& publish_mode_raw)
-{
-    std::string mode = publish_mode_raw;
-    for (char& ch : mode)
-    {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    }
-    if (mode == "trigger")
-    {
-        return "Trigger";
-    }
-    if (mode == "timer")
-    {
-        return "Timer";
-    }
-    return "";
-}
-
 } // namespace
 
 CurrentPosePubNode::CurrentPosePubNode() : common::ManagedNode("current_pose_pub_node")
 {
     RCLCPP_DEBUG(this->get_logger(), "CurrentPosePubNode has been started.");
 
-    // 支持 Trigger / Timer 两种发布模式
+    // 统一按 publish_rate 定时发布
     this->declare_parameter<int>("publish_rate", 10);
-    this->declare_parameter<std::string>("publish_mode", "Timer");
+    this->declare_parameter<std::string>("topic_name", topic_name_);
     publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
-    publish_mode_ = NormalizePublishMode(this->get_parameter("publish_mode").as_string());
+    topic_name_ = this->get_parameter("topic_name").as_string();
 
     if (publish_rate_hz_ <= 0)
     {
         RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
         publish_rate_hz_ = 10;
     }
-    if (publish_mode_.empty())
-    {
-        RCLCPP_WARN(this->get_logger(), "Invalid publish_mode, fallback to Timer.");
-        publish_mode_ = "Timer";
-    }
     
     SimToMapTransform(); // 从配置文件读取仿真坐标系到地图坐标系的变换
     LoadNoiseConfig(); // 读取噪声配置（current_pose_pub.yaml 的 noise 段）
 
-    current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>("/current_pose", 10);
+    current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>(topic_name_, 10);
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
         "/sim/odom", 10,
         std::bind(&CurrentPosePubNode::OnOdom, this, std::placeholders::_1));
 
-    if (publish_mode_ == "Timer")
-    {
-        const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::duration<double>(1.0 / static_cast<double>(publish_rate_hz_)));
-        publish_timer_ = this->create_wall_timer(period, std::bind(&CurrentPosePubNode::OnPublishTimer, this));
-    }
+    const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double>(1.0 / static_cast<double>(publish_rate_hz_)));
+    publish_timer_ = this->create_wall_timer(period, std::bind(&CurrentPosePubNode::OnPublishTimer, this));
 
-    RCLCPP_INFO(this->get_logger(), "Using publish_mode=%s, publish_rate=%d Hz.",
-        publish_mode_.c_str(), publish_rate_hz_);
+    RCLCPP_INFO(this->get_logger(), "Publishing %s at %d Hz.",
+        topic_name_.c_str(), publish_rate_hz_);
 }
 
 void CurrentPosePubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
 {
-    if (publish_mode_ == "Trigger")
-    {
-        PublishFromOdom(msg);
-        return;
-    }
-
     std::lock_guard<std::mutex> lock(odom_mutex_);
     latest_odom_msg_ = msg;
     has_latest_odom_ = true;

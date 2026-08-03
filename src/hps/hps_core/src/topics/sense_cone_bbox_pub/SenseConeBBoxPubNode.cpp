@@ -20,20 +20,6 @@ namespace hps
 namespace
 {
 
-std::string NormalizePublishMode(const std::string& publish_mode_raw)
-{
-    std::string mode = publish_mode_raw;
-    for (char& ch : mode)
-    {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    }
-    if (mode == "timer")
-    {
-        return "Timer";
-    }
-    return "";
-}
-
 std::string NormalizeTimestampSource(const std::string& timestamp_source_raw)
 {
     std::string source = timestamp_source_raw;
@@ -63,21 +49,16 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     t_world_map_.setIdentity();
     t_world_vehicle_.setIdentity();
 
+    // 统一按 publish_rate 定时发布
     this->declare_parameter<int>("publish_rate", 10);
-    this->declare_parameter<std::string>("publish_mode", "Timer");
+    this->declare_parameter<std::string>("topic_name", topic_name_);
     publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
-    publish_mode_ = NormalizePublishMode(this->get_parameter("publish_mode").as_string());
+    topic_name_ = this->get_parameter("topic_name").as_string();
 
     if (publish_rate_hz_ <= 0)
     {
         RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
         publish_rate_hz_ = 10;
-    }
-    if (publish_mode_.empty())
-    {
-        RCLCPP_WARN(this->get_logger(),
-            "publish_mode is not Timer for /sense_cone_bbox, fallback to Timer.");
-        publish_mode_ = "Timer";
     }
 
     // 订阅仿真激光雷达点云，仅在时间戳来源配置为 lidar 时用于对齐 /sense_cone_bbox 时间戳语义。
@@ -95,7 +76,7 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         std::bind(&SenseConeBBoxPubNode::OnSimOdom, this, std::placeholders::_1));
 
     sense_cone_bbox_pub_ = this->create_publisher<jsk_recognition_msgs::msg::BoundingBoxArray>(
-        "/sense_cone_bbox", rclcpp::QoS(10).best_effort());
+        topic_name_, rclcpp::QoS(10).best_effort());
     publish_timer_ = this->create_wall_timer(
         std::chrono::milliseconds(1000 / publish_rate_hz_),
         std::bind(&SenseConeBBoxPubNode::OnPublishTimer, this));
@@ -110,8 +91,8 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     }
 
     RCLCPP_INFO(this->get_logger(),
-        "Using publish_mode=%s, publish_rate=%d Hz, timestamp_source=%s.",
-        publish_mode_.c_str(), publish_rate_hz_, timestamp_source_.c_str());
+        "Publishing %s at %d Hz, timestamp_source=%s.",
+        topic_name_.c_str(), publish_rate_hz_, timestamp_source_.c_str());
 }
 
 bool SenseConeBBoxPubNode::LoadInitialMapFromJson()

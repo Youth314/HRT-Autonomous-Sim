@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>633</width>
-    <height>600</height>
+    <width>946</width>
+    <height>516</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -17,7 +17,7 @@
    <item>
     <widget class="QTabWidget" name="MainHorizontalTabWidget">
      <property name="currentIndex">
-      <number>1</number>
+      <number>0</number>
      </property>
      <widget class="QWidget" name="LaunchConfigHorizontalTabWidgetPage">
       <attribute name="title">
@@ -25,7 +25,7 @@
       </attribute>
       <layout class="QHBoxLayout" name="LauncherHorizontalLayout" stretch="1,0">
        <item>
-        <layout class="QVBoxLayout" name="verticalLayout_3" stretch="0,0">
+        <layout class="QVBoxLayout" name="verticalLayout_3" stretch="1,0">
          <item>
           <widget class="QGroupBox" name="TrackGroupBox">
            <property name="title">
@@ -64,6 +64,18 @@
          </item>
          <item>
           <widget class="QGroupBox" name="TopicGroupBox">
+           <property name="minimumSize">
+            <size>
+             <width>0</width>
+             <height>0</height>
+            </size>
+           </property>
+           <property name="maximumSize">
+            <size>
+             <width>16777215</width>
+             <height>16777215</height>
+            </size>
+           </property>
            <property name="title">
             <string>ROS2 话题</string>
            </property>
@@ -72,139 +84,14 @@
              <number>0</number>
             </property>
             <item>
-             <layout class="QGridLayout" name="gridLayout_3">
-              <item row="3" column="1">
-               <widget class="QSpinBox" name="CurrentPosePubRateSpinBox">
-                <property name="maximumSize">
-                 <size>
-                  <width>16777215</width>
-                  <height>16777215</height>
-                 </size>
-                </property>
-                <property name="minimum">
-                 <number>1</number>
-                </property>
-                <property name="maximum">
-                 <number>200</number>
-                </property>
-                <property name="value">
-                 <number>10</number>
-                </property>
-               </widget>
-              </item>
-              <item row="1" column="1">
-               <widget class="QSpinBox" name="INSOutputPubRateSpinBox">
-                <property name="maximumSize">
-                 <size>
-                  <width>16777215</width>
-                  <height>16777215</height>
-                 </size>
-                </property>
-                <property name="minimum">
-                 <number>1</number>
-                </property>
-                <property name="maximum">
-                 <number>200</number>
-                </property>
-                <property name="value">
-                 <number>10</number>
-                </property>
-               </widget>
-              </item>
-              <item row="1" column="0">
-               <widget class="QCheckBox" name="INSOutputCheckBox">
-                <property name="text">
-                 <string>/INSOutput</string>
-                </property>
-               </widget>
-              </item>
-              <item row="3" column="0">
-               <widget class="QCheckBox" name="CurrentPoseCheckBox">
-                <property name="text">
-                 <string>/current_pose</string>
-                </property>
-               </widget>
-              </item>
-              <item row="0" column="1">
-               <widget class="QLabel" name="ROS2TopicPubRateLabel">
-                <property name="text">
-                 <string>频率</string>
-                </property>
-               </widget>
-              </item>
-              <item row="3" column="2">
-               <widget class="QComboBox" name="CurrentPosePubModeComboBox"/>
-              </item>
-              <item row="4" column="0">
-               <widget class="QCheckBox" name="LidarOutputCheckBox">
-                <property name="text">
-                 <string>/lidar_output</string>
-                </property>
-               </widget>
-              </item>
-              <item row="4" column="2">
-               <widget class="QComboBox" name="LidarOutputPubModeComboBox"/>
-              </item>
-              <item row="0" column="2">
-               <widget class="QLabel" name="ROS2TopicPubModeLabel">
-                <property name="text">
-                 <string>模式</string>
-                </property>
-               </widget>
-              </item>
-              <item row="0" column="0">
-               <widget class="QLabel" name="ROS2TopicNameLabel">
-                <property name="text">
-                 <string>名称</string>
-                </property>
-               </widget>
-              </item>
-              <item row="1" column="2">
-               <widget class="QComboBox" name="INSOutputPubModeComboBox"/>
-              </item>
-              <item row="2" column="1">
-               <widget class="QSpinBox" name="SenseConeBBoxPubRateSpinBox">
-                <property name="maximumSize">
-                 <size>
-                  <width>16777215</width>
-                  <height>16777215</height>
-                 </size>
-                </property>
-                <property name="minimum">
-                 <number>1</number>
-                </property>
-                <property name="maximum">
-                 <number>200</number>
-                </property>
-                <property name="value">
-                 <number>10</number>
-                </property>
-               </widget>
-              </item>
-              <item row="2" column="2">
-               <widget class="QComboBox" name="SenseConeBBoxPubModeComboBox"/>
-              </item>
-              <item row="4" column="1">
-               <widget class="QSpinBox" name="LidarOutputPubRateSpinBox">
-                <property name="minimum">
-                 <number>1</number>
-                </property>
-                <property name="maximum">
-                 <number>200</number>
-                </property>
-                <property name="value">
-                 <number>10</number>
-                </property>
-               </widget>
-              </item>
-              <item row="2" column="0">
-               <widget class="QCheckBox" name="SenseConeBBoxCheckBox">
-                <property name="text">
-                 <string>/sense_cone_bbox</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
+             <widget class="QListWidget" name="TopicListWidget">
+              <property name="minimumSize">
+               <size>
+                <width>0</width>
+                <height>300</height>
+               </size>
+              </property>
+             </widget>
             </item>
            </layout>
           </widget>
@@ -255,7 +142,7 @@
                <x>0</x>
                <y>0</y>
                <width>674</width>
-               <height>313</height>
+               <height>229</height>
               </rect>
              </property>
              <attribute name="label">
@@ -315,7 +202,7 @@
                <x>0</x>
                <y>0</y>
                <width>674</width>
-               <height>313</height>
+               <height>229</height>
               </rect>
              </property>
              <attribute name="label">
@@ -368,7 +255,7 @@
                <x>0</x>
                <y>0</y>
                <width>674</width>
-               <height>313</height>
+               <height>229</height>
               </rect>
              </property>
              <attribute name="label">

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Callable, Tuple
+from typing import Any, Callable
 
 
 # ==================== 控件配置注册表 ====================
@@ -20,14 +20,17 @@ class WidgetSpec:
 
 @dataclass(frozen=True)
 class TopicSpec:
-    """ros_topics 配置项：三联控件（开关 + 频率 + 模式）或仅开关"""
-    topic: str                              # ROS 话题名（launch.yaml ros_topics 下的键）
-    prefix: str                             # 控件名前缀：<prefix>CheckBox / <prefix>PubRateSpinBox / <prefix>PubModeComboBox
+    """ros_topics 配置项：列表行（启用 + 话题名 + 频率 + 配置按钮）或仅开关（独立复选框）。
+
+    共通的每话题配置只有：是否启用、话题名、发布频率（统一定时器发布，无发布模式）。
+    其余深度配置留在各节点自己的 yaml 中，由列表行的「配置」按钮打开。
+    """
+    topic: str                               # ROS 话题名（launch.yaml ros_topics 下的键，亦为默认话题名）
+    prefix: str = ''                         # 仅独立复选框(list_row=False)的控件名前缀；列表行留空
     default_rate: int = 10
-    default_mode: str = 'Timer'
-    modes: Tuple[str, ...] = ('Timer', 'Trigger')  # pub_mode 可选项
+    config_file: str = ''                    # 对应节点系统配置文件（hps_core/config/<file>），配置按钮打开
     has_rate: bool = True
-    has_mode: bool = True
+    list_row: bool = True                    # True 进 TopicGroupBox 列表；False 为独立复选框
 
 
 # 顶层配置项
@@ -45,14 +48,14 @@ WIDGET_SPECS = [
                from_config=lambda s: int(round(float(s) * 1000.0))),
 ]
 
-# ros_topics 配置项
+# ros_topics 配置项：前 4 个进列表（话题名 + 频率 + 配置按钮）；后 2 个为独立开关
 TOPIC_SPECS = [
-    TopicSpec('/sense_cone_bbox', 'SenseConeBBox', default_rate=20, modes=('Timer',)),
-    TopicSpec('/INSOutput', 'INSOutput', default_rate=100),
-    TopicSpec('/current_pose', 'CurrentPose', default_rate=10),
-    TopicSpec('/lidar_output', 'LidarOutput', default_rate=10, modes=('Timer',)),
-    TopicSpec('/ECU_msg', 'AutoResGo', has_rate=False, has_mode=False),
-    TopicSpec('/core/global_map', 'GlobalMapPub', has_rate=False, has_mode=False),
+    TopicSpec('/sense_cone_bbox', default_rate=20, config_file='sense_cone_bbox_pub.yaml'),
+    TopicSpec('/INSOutput', default_rate=100, config_file='ins_output_pub.yaml'),
+    TopicSpec('/current_pose', default_rate=10, config_file='current_pose_pub.yaml'),
+    TopicSpec('/lidar_output', default_rate=10, config_file='lidar_output_pub.yaml'),
+    TopicSpec('/ECU_msg', prefix='AutoResGo', has_rate=False, list_row=False),
+    TopicSpec('/core/global_map', prefix='GlobalMapPub', has_rate=False, list_row=False),
 ]
 
 

@@ -45,7 +45,7 @@ private:
     static std::string ResolveClassIdFromLabel(int label);
 
     int publish_rate_hz_ = 10; // 发布 /sense_cone_bbox 的频率
-    std::string publish_mode_ = "Timer"; // 发布模式（当前仅支持 Timer）
+    std::string topic_name_ = "/sense_cone_bbox"; // 发布话题名参数
     std::string timestamp_source_ = "System"; // 发布时间戳来源（System/Lidar）
 
     std::mutex state_mutex_;

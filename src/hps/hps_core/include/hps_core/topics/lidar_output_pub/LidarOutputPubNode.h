@@ -39,7 +39,7 @@ private:
     void RefreshHeaderStamp(); // 仅更新 cached_output_msg_ 的 header.stamp，保持其他内容不变
 
     int publish_rate_hz_ = 10;
-    std::string publish_mode_ = "Timer";
+    std::string topic_name_ = "/lidar_output"; // 发布话题名参数
 
     std::mutex state_mutex_;
     bool has_odom_stamp_ = false;

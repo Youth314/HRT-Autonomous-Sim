@@ -12,10 +12,14 @@ LidarOutputMarkerNode::LidarOutputMarkerNode()
 {
     RCLCPP_DEBUG(this->get_logger(), "LidarOutputMarkerNode has been started.");
 
-    marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/lidar_output/markers", 10);
+    this->declare_parameter<std::string>("input_topic", input_topic_);
+    input_topic_ = this->get_parameter("input_topic").as_string();
+
+    marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>(
+        input_topic_ + "/markers", 10);
 
     lidar_output_sub_ = this->create_subscription<lidar_msgs::msg::LidarOutput>(
-        "/lidar_output", 10,
+        input_topic_, 10,
         std::bind(&LidarOutputMarkerNode::OnLidarOutput, this, std::placeholders::_1));
 }
 

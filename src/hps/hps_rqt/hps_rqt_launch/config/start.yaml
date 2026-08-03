@@ -11,21 +11,23 @@ track:
 ros_topics:
   /sense_cone_bbox:
     enabled: false
-    pub_mode: "Timer"
+    topic_name: /sense_cone_bbox
     pub_rate: 20
   /INSOutput:
     enabled: false
-    pub_mode: "Timer"
+    topic_name: /INSOutput
     pub_rate: 100
   /current_pose:
     enabled: false
-    pub_mode: "Timer"
+    topic_name: /current_pose
     pub_rate: 10
   /lidar_output:
     enabled: false
-    pub_mode: "Timer"
+    topic_name: /lidar_output
     pub_rate: 10
   /ECU_msg:
     enabled: false
+    topic_name: /ECU_msg
   /core/global_map:
     enabled: false
+    topic_name: /core/global_map

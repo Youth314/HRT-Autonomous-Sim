@@ -32,7 +32,7 @@ private:
     rclcpp::TimerBase::SharedPtr publish_timer_;
 
     int publish_rate_hz_ = 10; // 发布频率参数
-    std::string publish_mode_ = "Timer"; // 发布模式参数（Trigger/Timer）
+    std::string topic_name_ = "/INSOutput"; // 发布话题名参数
 
     double reference_latitude_deg_ = 35.0;
     double reference_longitude_deg_ = 122.0;

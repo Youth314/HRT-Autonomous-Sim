@@ -10,11 +10,15 @@ SenseConeBBoxMarkerNode::SenseConeBBoxMarkerNode()
 {
     RCLCPP_DEBUG(this->get_logger(), "SenseConeBBoxMarkerNode has been started.");
 
-    marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("/sense_cone_bbox/markers", 10);
+    this->declare_parameter<std::string>("input_topic", input_topic_);
+    input_topic_ = this->get_parameter("input_topic").as_string();
+
+    marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>(
+        input_topic_ + "/markers", 10);
 
     auto cone_bbox_qos = rclcpp::QoS(10).best_effort();
     cone_bbox_sub_ = this->create_subscription<jsk_recognition_msgs::msg::BoundingBoxArray>(
-        "/sense_cone_bbox", cone_bbox_qos,
+        input_topic_, cone_bbox_qos,
         std::bind(&SenseConeBBoxMarkerNode::OnSenseConeBBox, this, std::placeholders::_1));
 }
 

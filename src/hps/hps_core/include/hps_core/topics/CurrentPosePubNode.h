@@ -45,7 +45,7 @@ private:
     common::SeedableGaussian noise_rng_; // 噪声采样器（按配置 seed 播种）
 
     int publish_rate_hz_ = 10; // 发布频率参数
-    std::string publish_mode_ = "Timer"; // 发布模式参数（Trigger/Timer）
+    std::string topic_name_ = "/current_pose"; // 发布话题名参数
 
     std::mutex odom_mutex_;
     nav_msgs::msg::Odometry::SharedPtr latest_odom_msg_;
