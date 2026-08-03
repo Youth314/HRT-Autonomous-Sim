@@ -243,6 +243,10 @@ class ConfigControllerMixin:
 
         instance_settings.set_value('widgets/track/name', ui.TrackSelector.currentText())
 
+        # UI 状态：最后使用的 tab 与右侧工具箱页
+        instance_settings.set_value('widgets/ui/tab_index', ui.MainHorizontalTabWidget.currentIndex())
+        instance_settings.set_value('widgets/ui/toolbox_index', ui.toolBox.currentIndex())
+
         # NOTE: track.start_pose is NOT persisted — derived from track YAML files
 
     @staticmethod
@@ -327,6 +331,15 @@ class ConfigControllerMixin:
             # 兼容旧版 rqt 缓存（YAML 中间层时代的条目）
             saved_track = saved_track[:-len('.yaml')] + TRACK_FILE_SUFFIX
         ui.TrackSelector.setCurrentText(saved_track)
+
+        # UI 状态：恢复最后使用的 tab 与工具箱页（无存档时默认"启动配置"）
+        tab_index = int(instance_settings.value('widgets/ui/tab_index', 0))
+        tab_index = max(0, min(tab_index, ui.MainHorizontalTabWidget.count() - 1))
+        ui.MainHorizontalTabWidget.setCurrentIndex(tab_index)
+
+        toolbox_index = int(instance_settings.value('widgets/ui/toolbox_index', 0))
+        toolbox_index = max(0, min(toolbox_index, ui.toolBox.count() - 1))
+        ui.toolBox.setCurrentIndex(toolbox_index)
 
     # ======================== 信号接线 =========================
 
