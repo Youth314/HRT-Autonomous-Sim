@@ -64,7 +64,7 @@ def generate_launch_description():
 
     # GUI
     hps_rqt_launch = ExecuteProcess(
-        cmd=['rqt', '--standalone', 'hps_rqt_launch.hps_rqt_launch_plugin.HpsRqtLaunchPlugin'],
+        cmd=['rqt', '--standalone', 'hps_rqt_launch.hps_rqt_launch_plugin.HpsRqtLaunchPlugin', '-ht'], # -ht 表示隐藏工具栏
         output='screen',
         condition=IfCondition(LaunchConfiguration('use_gui')) 
     )

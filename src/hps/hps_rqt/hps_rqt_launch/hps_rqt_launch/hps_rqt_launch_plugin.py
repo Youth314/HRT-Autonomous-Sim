@@ -267,6 +267,8 @@ class HpsRqtLaunchPlugin(Plugin):
         self.track_viewer = TrackViewer(self._ui.TrackGraphicsView)
         # 将widget添加到用户界面
         self.context.add_widget(self._widget)
+        # 覆盖 rqt 默认窗口标题（默认是 "<包名>__<插件名> - rqt"）
+        self._widget.window().setWindowTitle('HPS Launcher')
 
     def get_selected_track_config(self):
         """读取当前下拉框选中的赛道配置（track.json；yaml.safe_load 可直接解析 JSON）。"""
