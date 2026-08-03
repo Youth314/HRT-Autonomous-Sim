@@ -34,8 +34,8 @@ sudo apt install ros-humble-ros-gz
 # C++ YAML / JSON 解析（节点与配置读取）
 sudo apt install libyaml-cpp-dev nlohmann-json3-dev
 
-# Python 依赖（配置解析、依赖拉取）
-sudo apt install python3-yaml python3-vcstool
+# Python 依赖（配置解析；pyqt5-dev-tools 提供 pyuic5，rqt UI 代码生成用）
+sudo apt install python3-yaml pyqt5-dev-tools
 ```
 
 > UI 主题（BreezeStyleSheets）已编译资源 **vendor 进仓库**，运行时**无需任何 pip 依赖**。
@@ -89,7 +89,7 @@ hps run --gui false     # 跳过 GUI，直接读 .config/launch.yaml 启动
 * ros_gz（`ros-humble-ros-gz`）
 * yaml-cpp（`libyaml-cpp-dev`）
 * nlohmann/json（`nlohmann-json3-dev`）
-* Python：`python3-yaml`、`python3-vcstool`；rqt / PyQt5 随 `ros-humble-desktop` 安装
+* Python：`python3-yaml`、`pyqt5-dev-tools`（提供 `pyuic5`，rqt UI 代码生成用）；rqt / PyQt5 随 `ros-humble-desktop` 安装
 
 > UI 主题资源（BreezeStyleSheets，MIT + Material 图标 Apache）已 vendor 在 `hps_rqt_launch/vendor/`，无 pip 运行时依赖。
 
