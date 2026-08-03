@@ -99,37 +99,57 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 覆盖 rqt 默认窗口标题（默认是 "<包名>__<插件名> - rqt"）
         self._widget.window().setWindowTitle('HPS Launcher')
 
+    # 主题变体：Breeze 提供 dark / light / dark-blue / dark-cyan / light-blue 等，
+    # 默认 dark-blue，可用 HPS_THEME 环境变量覆盖（如 HPS_THEME=light hps run）。
+    DEFAULT_THEME = 'dark-blue'
+
     def _load_style_sheet(self):
-        """加载 qdarkstyle dark 主题并应用到整个 QApplication。
+        """加载 BreezeStyleSheets 主题并应用到整个 QApplication。
+
+        主题资源已 vendor 在 hps_rqt_launch/vendor/（见该目录 LICENSE），
+        编译资源模块在 import 时注册 :/ 前缀，再按主题名读 :/<theme>/stylesheet.qss。
 
         主题应用在 app 级而非插件 widget：
-          - qdarkstyle 的 QSS 含全局 QWidget 背景规则，widget 级应用时 rqt
+          - Breeze 的 QSS 含全局 QWidget 背景规则，widget 级应用时 rqt
             主窗口/dock 的裸背景仍是默认浅色，顶部/底部会出现白条；
-          - 同时把 app 的 QPalette 设为深色，并让插件根 widget 绘制 QSS 背景，
-            保证未覆盖区域（主窗口背景、根 widget 自身）也是深色。
+          - 同时按主题明暗设置 app 的 QPalette，并让插件根 widget 绘制 QSS
+            背景，保证未覆盖区域（主窗口背景、根 widget 自身）也是同色。
         """
         try:
-            import qdarkstyle
-            from qdarkstyle.dark.palette import DarkPalette
-            style_sheet = qdarkstyle.load_stylesheet(qt_api='pyqt5', palette=DarkPalette)
+            # 注册编译资源（:/breeze 前缀下包含各主题 stylesheet.qss 与图标）
+            import hps_rqt_launch.vendor.breeze_pyqt5  # noqa: F401
+            from python_qt_binding.QtCore import QFile, QIODevice, QTextStream
+
+            theme = os.getenv('HPS_THEME', self.DEFAULT_THEME)
+            qss_file = QFile(f':/{theme}/stylesheet.qss')
+            if not qss_file.open(QIODevice.ReadOnly):
+                print(f'[WARN] 主题 {theme} 不存在，回退到 {self.DEFAULT_THEME}。', flush=True)
+                theme = self.DEFAULT_THEME
+                qss_file = QFile(f':/{self.DEFAULT_THEME}/stylesheet.qss')
+                qss_file.open(QIODevice.ReadOnly)
+            style_sheet = QTextStream(qss_file).readAll()
+            qss_file.close()
         except Exception as e:
-            print(f'[WARN] 加载 qdarkstyle 主题失败（{e}），使用默认样式。', flush=True)
+            print(f'[WARN] 加载 Breeze 主题失败（{e}），使用默认样式。', flush=True)
             return
 
         app = QApplication.instance()
         app.setStyleSheet(style_sheet)
 
-        # app 级深色 palette：主窗口/裸背景走 QPalette，不用 palette 会留下浅色底
+        # app 级 palette 跟随主题明暗：主窗口/裸背景走 QPalette，不用会留浅色底
+        dark = theme.startswith('dark')
         palette = app.palette()
-        palette.setColor(QPalette.Window, QColor(DarkPalette.COLOR_BACKGROUND_1))
-        palette.setColor(QPalette.WindowText, QColor(DarkPalette.COLOR_TEXT_1))
-        palette.setColor(QPalette.Base, QColor(DarkPalette.COLOR_BACKGROUND_2))
-        palette.setColor(QPalette.AlternateBase, QColor(DarkPalette.COLOR_BACKGROUND_3))
-        palette.setColor(QPalette.Text, QColor(DarkPalette.COLOR_TEXT_1))
-        palette.setColor(QPalette.Button, QColor(DarkPalette.COLOR_BACKGROUND_1))
-        palette.setColor(QPalette.ButtonText, QColor(DarkPalette.COLOR_TEXT_1))
-        palette.setColor(QPalette.Highlight, QColor(DarkPalette.COLOR_ACCENT_1))
-        palette.setColor(QPalette.HighlightedText, QColor(DarkPalette.COLOR_TEXT_1))
+        base, text = ('#1e1e1e', '#eff0f1') if dark else ('#ffffff', '#1e1e1e')
+        accent = '#3daee9'
+        palette.setColor(QPalette.Window, QColor(base))
+        palette.setColor(QPalette.WindowText, QColor(text))
+        palette.setColor(QPalette.Base, QColor(base))
+        palette.setColor(QPalette.AlternateBase, QColor(base))
+        palette.setColor(QPalette.Text, QColor(text))
+        palette.setColor(QPalette.Button, QColor(base))
+        palette.setColor(QPalette.ButtonText, QColor(text))
+        palette.setColor(QPalette.Highlight, QColor(accent))
+        palette.setColor(QPalette.HighlightedText, QColor(text))
         app.setPalette(palette)
 
         # 插件根 widget 为裸 QWidget，需显式绘制 QSS 背景，否则透出主窗口底色
