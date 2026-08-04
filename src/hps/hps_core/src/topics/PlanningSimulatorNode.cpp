@@ -392,9 +392,15 @@ void PlanningSimulatorNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
     if (msg->waypoints.empty())
     {
         StopTrajectory();
-        RCLCPP_WARN(this->get_logger(), "Received empty /final_waypoints, stop waypoint jumping.");
+        // 空路径告警仅在"由非空切换为空"时输出一次，避免偏离赛道时每帧刷屏。
+        if (!last_received_empty_)
+        {
+            RCLCPP_WARN(this->get_logger(), "Received empty /final_waypoints, stop waypoint jumping.");
+        }
+        last_received_empty_ = true;
         return;
     }
+    last_received_empty_ = false;
 
     std::vector<WaypointTarget> new_targets;
     new_targets.reserve(msg->waypoints.size());
@@ -417,8 +423,6 @@ void PlanningSimulatorNode::OnFinalWaypoints(const autoware_msgs::msg::Lane::Sha
         has_active_trajectory_ = false;
         waiting_for_start_pose_ = (motion_config_.tracking_mode == TrackingMode::SetPose);
     }
-
-    RCLCPP_INFO(this->get_logger(), "Received /final_waypoints with %zu points.", msg->waypoints.size());
 
     if (!has_world_to_map_transform_)
     {

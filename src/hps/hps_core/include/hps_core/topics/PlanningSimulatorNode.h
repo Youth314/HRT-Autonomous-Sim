@@ -119,6 +119,8 @@ private:
 
     // command 模式：车辆 DRIVING 状态门控（未 DRIVING 时静默不发命令）。
     bool is_driving_ = false;
+    // 上一帧收到的 final_waypoints 是否为空（用于空路径告警去重）。
+    bool last_received_empty_ = false;
 };
 
 } // namespace hps
