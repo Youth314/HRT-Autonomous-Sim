@@ -147,13 +147,17 @@ bool FinalWaypointsPubNode::LoadConfig()
 
     window_config_.spacing_m = read_double("centerline", "spacing_m", window_config_.spacing_m);
     window_config_.send_point_num = read_uint("window", "send_point_num", window_config_.send_point_num);
-    window_config_.first_point_angle_deg =
-        read_double("window", "first_point_angle_deg", window_config_.first_point_angle_deg);
     window_config_.off_track_distance_m =
         read_double("window", "off_track_distance_m", window_config_.off_track_distance_m);
+    window_config_.max_visible_distance_m =
+        read_double("visibility", "max_distance_m", window_config_.max_visible_distance_m);
+    window_config_.visible_fov_deg =
+        read_double("visibility", "fov_deg", window_config_.visible_fov_deg);
 
     if (window_config_.spacing_m <= 0.0 || window_config_.send_point_num == 0 ||
-        window_config_.first_point_angle_deg <= 0.0 || window_config_.off_track_distance_m <= 0.0)
+        window_config_.off_track_distance_m <= 0.0 ||
+        window_config_.max_visible_distance_m <= 0.0 || window_config_.visible_fov_deg <= 0.0 ||
+        window_config_.visible_fov_deg > 360.0)
     {
         RCLCPP_WARN(this->get_logger(), "Invalid window config, use built-in defaults.");
         window_config_ = WindowConfig{};
@@ -281,7 +285,7 @@ void FinalWaypointsPubNode::OnPublishTimer()
     const common::Vec3 car_map = common::Apply(
         t, common::Vec3{sim_pose.position.x, sim_pose.position.y, sim_pose.position.z});
 
-    // 车头朝向转到 map 系，供窗口起点角度锥过滤。
+    // 车头朝向转到 map 系，供可视范围和路径方向过滤。
     const common::Quaternion q_odom{
         sim_pose.orientation.x, sim_pose.orientation.y, sim_pose.orientation.z, sim_pose.orientation.w};
     const common::Vec3 heading_map = common::QuatRotate(t.rotation, common::QuatRotate(q_odom, common::Vec3{1.0, 0.0, 0.0}));
@@ -303,32 +307,38 @@ bool FinalWaypointsPubNode::BuildWindow(const common::Vec3& car_map, double car_
         return false;
     }
 
-    const double first_point_angle_rad = window_config_.first_point_angle_deg * kPi / 180.0;
+    const double half_visible_fov_rad = window_config_.visible_fov_deg * kPi / 360.0;
 
-    // 最近点搜索：优先车头方向角度锥内的点（镜像 pathplanninga SendPath）。
-    std::ptrdiff_t best_index = 0;
+    // 最近点搜索：先找全局最近点用于偏离赛道判断，再从车辆可视范围内
+    // 选择行驶方向一致且距离最近的点作为路径起点。
     double best_distance = std::numeric_limits<double>::max();
-    std::ptrdiff_t best_in_cone_index = 0;
-    double best_in_cone_distance = std::numeric_limits<double>::max();
-    bool found_in_cone = false;
+    std::ptrdiff_t start_index = 0;
+    double start_distance = std::numeric_limits<double>::max();
+    bool found_start = false;
 
     for (std::ptrdiff_t i = 0; i < n; ++i)
     {
         const auto& p = centerline_[static_cast<std::size_t>(i)];
-        const double distance = std::hypot(p.x - car_map.x, p.y - car_map.y);
+        const double dx = p.x - car_map.x;
+        const double dy = p.y - car_map.y;
+        const double distance = std::hypot(dx, dy);
         if (distance < best_distance)
         {
             best_distance = distance;
-            best_index = i;
         }
 
-        const double point_yaw = std::atan2(p.y - car_map.y, p.x - car_map.x);
-        if (distance < best_in_cone_distance &&
-            std::fabs(NormalizeAngle(point_yaw - car_yaw_map)) < first_point_angle_rad)
+        const double forward = dx * std::cos(car_yaw_map) + dy * std::sin(car_yaw_map);
+        const double point_angle = std::atan2(dy, dx);
+        const double point_angle_error = std::fabs(NormalizeAngle(point_angle - car_yaw_map));
+        const bool visible = distance <= window_config_.max_visible_distance_m && forward > 0.0 &&
+            point_angle_error <= half_visible_fov_rad;
+        const bool direction_matches =
+            std::cos(NormalizeAngle(heading_map_[static_cast<std::size_t>(i)] - car_yaw_map)) > 0.0;
+        if (visible && direction_matches && distance < start_distance)
         {
-            best_in_cone_distance = distance;
-            best_in_cone_index = i;
-            found_in_cone = true;
+            start_distance = distance;
+            start_index = i;
+            found_start = true;
         }
     }
 
@@ -339,18 +349,29 @@ bool FinalWaypointsPubNode::BuildWindow(const common::Vec3& car_map, double car_
         return true;
     }
 
-    // 每次发布都把窗口起点锚定到车头方向角度锥内的最近点（镜像 pathplanninga SendPath）。
-    // 下游按"最近点距离"选目标，窗口起点必须贴近车，否则会导致其找不到目标而停车。
-    const std::ptrdiff_t start_candidate = found_in_cone ? best_in_cone_index : best_index;
-    window_start_index_ = static_cast<std::size_t>(start_candidate);
+    // 没有方向一致的可视起点时发布空 Lane，避免倒向另一条可见赛道线。
+    if (!found_start)
+    {
+        out.waypoints.clear();
+        return true;
+    }
 
-    // 组装窗口：header + waypoints（字段镜像 pathplanninga SendPath）。
+    window_start_index_ = static_cast<std::size_t>(start_index);
+
+    // 距离约束最多允许的采样点数，再与配置的点数约束取最小值。
+    const std::size_t distance_limited_point_num =
+        static_cast<std::size_t>(std::floor(window_config_.max_visible_distance_m /
+            window_config_.spacing_m)) + 1;
+    const std::size_t point_num = std::min(window_config_.send_point_num, distance_limited_point_num);
+
+    // 组装窗口：只沿 path.order 的采样顺序连续取点，遇到不可见点立即停止，
+    // 防止可视范围内的另一条赛道线被拼入当前路径。
     out.header.frame_id = "map";
     out.header.stamp = this->get_clock()->now();
     out.waypoints.clear();
     const std::ptrdiff_t start = static_cast<std::ptrdiff_t>(window_start_index_);
 
-    for (std::size_t cnt = 0; cnt < window_config_.send_point_num; ++cnt)
+    for (std::size_t cnt = 0; cnt < point_num; ++cnt)
     {
         std::ptrdiff_t index = start + static_cast<std::ptrdiff_t>(cnt);
         if (centerline_closed_)
@@ -367,22 +388,31 @@ bool FinalWaypointsPubNode::BuildWindow(const common::Vec3& car_map, double car_
         }
 
         const auto& p = centerline_[static_cast<std::size_t>(index)];
+        const double dx = p.x - car_map.x;
+        const double dy = p.y - car_map.y;
+        const double distance = std::hypot(dx, dy);
+        const double forward = dx * std::cos(car_yaw_map) + dy * std::sin(car_yaw_map);
+        const double point_angle = std::atan2(dy, dx);
+        if (distance > window_config_.max_visible_distance_m || forward <= 0.0 ||
+            std::fabs(NormalizeAngle(point_angle - car_yaw_map)) > half_visible_fov_rad)
+        {
+            break;
+        }
+
         autoware_msgs::msg::Waypoint waypoint;
         waypoint.pose.pose.position.x = p.x;
         waypoint.pose.pose.position.y = p.y;
         waypoint.pose.pose.position.z = curvature_smoothed_[static_cast<std::size_t>(index)];
-        waypoint.pose.pose.orientation.x = 1.0;
-        waypoint.pose.pose.orientation.z = heading_map_[static_cast<std::size_t>(index)];
+        const double yaw = heading_map_[static_cast<std::size_t>(index)];
+        waypoint.pose.pose.orientation.x = 0.0;
+        waypoint.pose.pose.orientation.y = 0.0;
+        waypoint.pose.pose.orientation.z = std::sin(yaw * 0.5);
+        waypoint.pose.pose.orientation.w = std::cos(yaw * 0.5);
         waypoint.change_flag = 0;
         out.waypoints.push_back(waypoint);
     }
 
-    // 镜像 pathplanninga 保护：点数过少不发布。
-    if (out.waypoints.size() < 10)
-    {
-        return false;
-    }
-    return true;
+    return !out.waypoints.empty();
 }
 
 void FinalWaypointsPubNode::PublishFinalWaypoints(const autoware_msgs::msg::Lane& msg)

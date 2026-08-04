@@ -8,7 +8,11 @@ centerline:
 window:
   # 每次发布的路径点数（对齐 pathplanninga 参数 SendPointSize）。
   send_point_num: 30
-  # 窗口起点角度锥（度）：起点需位于车头朝向该夹角内（对齐 FirstPointAngle）。
-  first_point_angle_deg: 30
   # 最近点与车超过该距离视为偏离赛道，发布空 Lane 让下游停止（sim 专用安全逻辑）。
   off_track_distance_m: 5.0
+
+visibility:
+  # 车辆前方 waypoint 的最远可视距离（m）。
+  max_distance_m: 20.0
+  # 车辆前方 waypoint 的可视角，总角度（度），参考 sense_cone_bbox 的 lidar.fov_deg。
+  fov_deg: 120.0

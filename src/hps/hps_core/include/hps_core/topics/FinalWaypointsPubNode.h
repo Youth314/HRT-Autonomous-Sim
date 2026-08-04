@@ -31,8 +31,9 @@ private:
     {
         double spacing_m = 1.0;              // 中线等弧长采样间距（m）
         std::size_t send_point_num = 30;     // 每次发布的路径点数（对齐 SendPointSize）
-        double first_point_angle_deg = 30.0; // 窗口起点角度锥（对齐 FirstPointAngle，度）
         double off_track_distance_m = 5.0;   // 最近点超过该距离视为偏离赛道，发空 Lane
+        double max_visible_distance_m = 20.0; // 车辆前方 waypoint 最远可见距离（m）
+        double visible_fov_deg = 120.0;       // 车辆前方 waypoint 可视角（度）
     };
 
     bool LoadConfig();
@@ -57,7 +58,7 @@ private:
     geometry_msgs::msg::Pose latest_sim_pose_;
     bool has_latest_sim_pose_ = false;
 
-    // 滚动窗口起点（每周期锚定到车头方向角度锥内的最近点）。
+    // 滚动窗口起点（每周期锚定到可视范围内、行驶方向一致的最近点）。
     std::size_t window_start_index_ = 0;
 
     rclcpp::Publisher<autoware_msgs::msg::Lane>::SharedPtr final_waypoints_pub_;
