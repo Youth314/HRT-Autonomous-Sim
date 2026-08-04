@@ -2,6 +2,7 @@
 
 #include <string>
 #include <mutex>
+#include <optional>
 
 #include "hps_core/common/ManagedNode.hpp"
 #include <nav_msgs/msg/odometry.hpp>
@@ -23,9 +24,13 @@ private:
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_subscription_;
     void OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
     void OnPublishTimer();
-    void PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
+    void PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg,
+                         const rclcpp::Time& first_odom_stamp);
+    ins_msgs::msg::INSOutput BuildINSOutput(const nav_msgs::msg::Odometry::SharedPtr msg,
+                                            bool apply_jump);
     bool LoadGeodeticConfig();
     void LoadNoiseConfig(); // 读取噪声配置（ins_output_pub.yaml 的 noise 段）
+    bool LoadFaultConfig(); // 读取故障注入配置（ins_output_pub.yaml 的 fault_injection 段）
 
     // 发布 INSOutput 消息
     rclcpp::Publisher<ins_msgs::msg::INSOutput>::SharedPtr ins_output_publisher_;
@@ -49,6 +54,28 @@ private:
     double noise_stddev_vz_ = 0.0;
     double noise_stddev_heading_deg_ = 0.0; // 航向噪声标准差（度）
     common::SeedableGaussian noise_rng_; // 噪声采样器（按配置 seed 播种）
+
+    // 故障注入配置（fault_injection 段，两个机制互相独立，默认全关）
+    bool stutter_enabled_ = false; // 卡顿开关
+    double stutter_duration_s_ = 0.0; // 卡顿持续时长
+    std::optional<ins_msgs::msg::INSOutput> stutter_frozen_msg_; // 卡顿窗口内冻结的内容
+
+    bool anomaly_enabled_ = false; // 异常跳变开关
+    double anomaly_duration_s_ = 0.0; // 异常窗口时长
+    double anomaly_jump_interval_s_ = 0.5; // 跳变平均间隔
+    double anomaly_pos_jump_max_m_ = 0.0; // 水平面最大跳变幅度（m）
+    double anomaly_alt_jump_max_m_ = 0.0; // 高度最大跳变幅度（m）
+    double anomaly_heading_jump_max_deg_ = 0.0; // 航向最大跳变幅度（度）
+    common::SeedableUniform pos_jump_rng_; // 水平跳变采样器
+    common::SeedableUniform alt_jump_rng_; // 高度跳变采样器
+    common::SeedableUniform heading_jump_rng_; // 航向跳变采样器
+    common::SeedableUniform jump_interval_rng_; // 跳变间隔采样器
+
+    // 故障注入时间基准与跳变调度（以首个 odom 时间为零点）
+    rclcpp::Time first_odom_stamp_; // 首个 odom 时间基准
+    bool has_first_odom_stamp_ = false;
+    rclcpp::Time next_jump_stamp_; // 下一次跳变时刻
+    bool has_scheduled_jump_ = false;
 
     std::mutex odom_mutex_;
     nav_msgs::msg::Odometry::SharedPtr latest_odom_msg_;

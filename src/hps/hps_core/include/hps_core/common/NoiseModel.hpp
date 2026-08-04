@@ -39,5 +39,35 @@ private:
     std::normal_distribution<double> normal01_{0.0, 1.0}; // 标准正态分布
 };
 
+// 可播种均匀噪声采样器（与 SeedableGaussian 同风格，用于“最大幅度”语义的有界跳变）。
+class SeedableUniform
+{
+public:
+    explicit SeedableUniform(std::optional<uint32_t> seed = std::nullopt)
+        : rng_(seed.has_value() ? std::mt19937(*seed) : std::mt19937(std::random_device{}()))
+    {
+    }
+
+    // 对称均匀采样 U[-half_range, +half_range]；half_range <= 0 时恒为 0
+    double SampleSym(double half_range)
+    {
+        return this->SampleRange(-half_range, half_range);
+    }
+
+    // 均匀采样 U[min, max]；max <= min 时恒为 min
+    double SampleRange(double min, double max)
+    {
+        if (max <= min)
+        {
+            return min;
+        }
+        return this->uniform01_(this->rng_) * (max - min) + min;
+    }
+
+private:
+    std::mt19937 rng_; // 随机数引擎
+    std::uniform_real_distribution<double> uniform01_{0.0, 1.0}; // 标准均匀分布
+};
+
 } // namespace common
 } // namespace hps

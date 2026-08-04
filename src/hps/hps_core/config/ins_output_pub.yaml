@@ -8,6 +8,22 @@ geodetic:
   # Earth radius in meters (WGS84 mean radius ~6378137.0)
   earth_radius_m: 6378101.0
 
+# INS 故障注入（两个开关互相独立，默认全关；与 noise 段解耦，从首个 odom 起即可能生效）
+fault_injection:
+  # --- 卡顿：窗口内输出内容冻结，仅刷新时间戳 ---
+  stutter:
+    enabled: true
+    duration_s: 0.2         # 卡顿持续时长
+  # --- 异常：窗口内按随机间隔产生单帧跳变尖峰 ---
+  anomaly:
+    enabled: true
+    duration_s: 1.0             # 异常窗口时长
+    jump_interval_s: 0.5        # 跳变平均间隔（均匀 [0, 2*interval] 采样）
+    position_jump_max_m: 1.0    # 水平面最大跳变幅度（m，方向随机）
+    alt_jump_max_m: 1.0         # 高度最大跳变幅度（m）
+    heading_jump_max_deg: 15.0  # 航向最大跳变幅度（度）
+    seed: -1                    # 固定整数可复现；-1 随机播种
+
 # /INSOutput 噪声配置（在地理解算前对 odom 源量注入，lat/lon/gnss 等下游字段一致带噪）
 noise:
   # 噪声模式：none=关闭，normal=高斯白噪声
