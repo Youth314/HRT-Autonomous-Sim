@@ -16,6 +16,9 @@
 **/*.pyc
 **/*.pyo
 
+# rqt 生成的 UI 代码（tools/ui2py.py 由 resource/*.ui 转换生成，不纳入版本管理）
+**/*_ui.py
+
 # Frontend / TypeScript build artifacts
 tools/track-editor/node_modules/
 tools/track-editor/dist/
