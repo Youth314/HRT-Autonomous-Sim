@@ -28,7 +28,7 @@
 
   <world name="default_world">
     <physics name="1ms" type="bullet">
-      <max_step_size>0.01</max_step_size>
+      <max_step_size>0.001</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
 
@@ -57,37 +57,6 @@
       filename="libignition-gazebo-contact-system.so"
       name="ignition::gazebo::systems::Contact">
     </plugin>
-
-    <!-- 自定义插件 -->
-    <!-- <plugin name="WorldCorePlugin" filename="libworld_core_plugin.so">
-      <small_cone>
-        <collision_area>
-          <bounding_sphere>
-            <center>0 0 0.1</center>
-            <radius>0.24</radius>
-          </bounding_sphere>
-    
-          <obb>
-            <size>0.2 0.2 0.4</size>
-            <pose>0 0 0.2 0 0 0</pose>
-          </obb>
-        </collision_area>
-      </small_cone>
-
-      <racecar>
-        <collision_area>
-          <bounding_sphere>
-            <center>0.4 0 0.4</center>
-            <radius>2.0</radius>
-          </bounding_sphere>
-    
-          <obb>
-            <size>2.8 1.7 1.2</size>
-            <pose>0.4 0 0.4 0 0 0</pose>
-          </obb>
-        </collision_area>
-      </racecar>
-    </plugin> -->
 
     <!-- 光源设置 -->
     <light type="directional" name="sun">

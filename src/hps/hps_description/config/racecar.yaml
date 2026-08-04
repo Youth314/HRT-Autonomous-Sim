@@ -14,7 +14,7 @@ core_plugin:
   # - PacejkaFourWheelModel: Pacejka 四轮模型（执行器限幅 + 轮胎载荷转移 + 平面刚体积分）
   # - DynamicBicycleModel: EUFS 单轨自行车模型（原汁原味移植，参数自持于其配置文件）
   # - NeuralModel: ghost_graph_v1 神经整车模型（需配置下方 Neural Model 参数）
-  vehicle_model: DynamicBicycleModel # PacejkaFourWheelModel
+  vehicle_model: PacejkaFourWheelModel # DynamicBicycleModel
   # 当前模型的参数配置文件（每个模型自持，见 hps_description/config/vehicle_models/）。
   # 留空（默认）时按 vehicle_model 自动解析：
   #   DynamicBicycleModel   -> config/vehicle_models/dynamic_bicycle.yaml
@@ -68,19 +68,6 @@ core_plugin:
   debug_snapshot_max_file_size_mb: 200
   # 每步是否立即 flush
   debug_snapshot_flush_every_step: true
-
-  # ==================== 碰撞体积（近似包络） ====================
-  collision_area:
-    bounding_sphere:
-      # 包围球中心（x y z）
-      center: "0.4 0 0.4"
-      # 包围球半径
-      radius: 10.0
-    obb:
-      # OBB 尺寸（x y z）
-      size: "2.8 1.7 1.2"
-      # OBB 位姿（x y z roll pitch yaw）
-      pose: "0.4 0 0.4 0 0 0"
 
 odom_pub:
   # OdomPubPlugin 发布频率（Hz）

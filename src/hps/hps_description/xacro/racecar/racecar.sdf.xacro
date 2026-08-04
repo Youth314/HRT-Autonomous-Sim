@@ -47,18 +47,6 @@
       <debug_snapshot_max_file_size_mb>${cfg['core_plugin']['debug_snapshot_max_file_size_mb']}</debug_snapshot_max_file_size_mb>
       <debug_snapshot_flush_every_step>${'true' if cfg['core_plugin']['debug_snapshot_flush_every_step'] else 'false'}</debug_snapshot_flush_every_step>
 
-      <!-- 车辆碰撞包络配置 -->
-      <collision_area>
-        <bounding_sphere>
-          <center>${cfg['core_plugin']['collision_area']['bounding_sphere']['center']}</center>
-          <radius>${cfg['core_plugin']['collision_area']['bounding_sphere']['radius']}</radius>
-        </bounding_sphere>
-
-        <obb>
-          <size>${cfg['core_plugin']['collision_area']['obb']['size']}</size>
-          <pose>${cfg['core_plugin']['collision_area']['obb']['pose']}</pose>
-        </obb>
-      </collision_area>
     </plugin>
 
     <!-- odom 发布插件 -->
@@ -95,7 +83,7 @@
       </visual>
 
       <collision name="chassis_collision">
-        <!-- 车身碰撞体采用小球，避免与算法侧 collision_area 参数耦合 -->
+        <!-- 车身基础碰撞体采用小球；碰撞检测由下方 body_collision 包络盒负责 -->
         <pose>0 0 0 0 0 0</pose>
         <geometry>
           <sphere>
@@ -107,10 +95,10 @@
       <collision name="body_collision">
         <!-- 车身包络碰撞盒：作为 contact sensor 的检测源与锥桶产生接触。
              底面在 chassis 系 z=-0.15（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间 -->
-        <pose>0.054 0 0.1 0 0 0</pose>
+        <pose>0.35 0 0.1 0 0 0</pose>
         <geometry>
           <box>
-            <size>2.4 1.5 0.5</size>
+            <size>2.8 1.5 0.5</size>
           </box>
         </geometry>
       </collision>
