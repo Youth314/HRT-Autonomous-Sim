@@ -1,13 +1,13 @@
 <?xml version='1.0'?>
 <sdf version='1.8'>
   <model name='small_yellow_cone'>
-    <static>false</static>
+    <static>true</static>
 
 
-    <!-- 说明：锥桶需要保持非 static，contact sensor 才能检测到与 static 车辆模型的接触
-         （static-static 接触不会被物理引擎计算）。为避免大量动态锥桶拖垮实时率：
-         关闭重力，碰撞体底部抬高 1 cm，使锥桶与地面无持续接触。
-         不显式声明 inertial：contact 检测只依赖碰撞几何，省略时由 sdformat 注入默认惯量。 -->
+    <!-- 说明：锥桶为 static 模型。bullet 物理会计算 static-static 接触，contact sensor
+         仍能检测到与 static 车辆模型的碰撞（早期 DART 时代"static-static 无接触"的约束
+         已随引擎切换失效，见 docs/design/cone-collision-detection.md 约束 2 更新）。
+         static 锥桶天然静止、零位移；<gravity>false</gravity> 为动态锥桶时代遗留，static 下无作用。 -->
     <link name='link'>
       <pose>0 0 0 0 0 0</pose>
       <gravity>false</gravity>

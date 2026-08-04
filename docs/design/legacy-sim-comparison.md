@@ -16,9 +16,9 @@
 | 车辆运动 | "幽灵车"：link 全部 `kinematic` + `collide_bitmask 0`，解析自行车模型积分后直接写 Pose（`eufs_racecar/sdf/eufs_base.sdf.xacro`、`eufs_plugins/gazebo_race_car_model/src/gazebo_ros_race_car_model.cpp`） | 车辆 `static`，自研四段可插拔动力学链 Executor→Tire→Force→Integrator（`src/hps/hps_gazebo/include/hps_gazebo/racecar/control/`），另留 `GazeboPhysicsIntegrator` 走 DART 的备选后端 |
 | 动力学模型 | DynamicBicycle（Pacejka + 低速运动学混合，`eufs_models/src/dynamic_bicycle.cpp`）/ PointMass | Pacejka 四轮独立 + 载荷转移 + 摩擦圆（`tires/models/DefaultTireModel.hpp`），策略注册表工厂（`src/racecar/control/RacecarModelFactory.cpp`），另有神经动力学实验线 |
 | 车辆描述 | URDF/SDF 双轨方案（同一配置跑两次 xacro，`eufs_racecar/launch/load_car.launch.py`） | 纯 SDF + xacro，参数收敛到唯一 `src/hps/hps_description/config/racecar.yaml` |
-| 赛道信源 | png/csv/launch/world 四格式互转（`eufs_tracks/src/eufs_tracks/ConversionTools.py`，2011 行） | `*.track.json` 唯一信源（schema：`src/hps/hps_core/schemas/track.schema.json`），构建期 `json_to_yaml.py` → xacro 生成 world |
+| 赛道信源 | png/csv/launch/world 四格式互转（`eufs_tracks/src/eufs_tracks/ConversionTools.py`，2011 行） | `*.track.json` 唯一信源（schema：`src/hps/hps_core/schemas/track.schema.json`），运行期 xacro 直接加载（JSON 是 YAML 合法子集）生成 world，C++ 侧经 `TrackProvider` 读取 |
 | 感知模拟 | `gazebo_cone_ground_truth`（FOV 裁剪 + 颜色缺失 + 距离指数噪声）+ `simulate_perception`（全局累积建图 → `/lidar_output`） | `/lidar_output`（增量建图 + 三类 TTL 噪声，`src/hps/hps_core/src/topics/lidar_output_pub/`）+ `/sense_cone_bbox`（单帧检测） |
-| 碰撞检测 | 实质不存在（ghost 车 `collide_bitmask 0`，撞锥桶无反馈） | contact sensor + "无重力大质量动态锥桶"方案（见 [cone-collision-detection.md](cone-collision-detection.md)） |
+| 碰撞检测 | 实质不存在（ghost 车 `collide_bitmask 0`，撞锥桶无反馈） | contact sensor + static 锥桶方案（bullet 计算 static-static 接触，见 [cone-collision-detection.md](cone-collision-detection.md)） |
 | 状态机 | FSAC 语义 AS/AMI 状态机（`eufs_plugins/gazebo_race_car_model/src/state_machine.cpp`） | 通用车辆生命周期状态机（`src/hps/hps_core/include/hps_core/racecar/RacecarStateMachine.hpp`），无 mission 概念 |
 | 配置管理 | GUI 滑条 → 重写 csv/launch 的脆弱流程 | 用户配置（`${HPS_CONFIG_DIR}/launch.yaml`）与系统配置（包内 YAML）硬性分层 |
 | 文档 | 中文 README 详尽但多处与代码脱节 | guides/design ADR 分类，感知节点带 ARCHITECTURE.md |
