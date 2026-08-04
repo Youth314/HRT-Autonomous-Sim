@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>946</width>
-    <height>516</height>
+    <width>636</width>
+    <height>657</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -23,7 +23,7 @@
       <attribute name="title">
        <string>启动配置</string>
       </attribute>
-      <layout class="QHBoxLayout" name="LauncherHorizontalLayout" stretch="1,0">
+      <layout class="QHBoxLayout" name="LauncherHorizontalLayout" stretch="5,2">
        <item>
         <layout class="QVBoxLayout" name="verticalLayout_3" stretch="1,0">
          <item>
@@ -102,7 +102,7 @@
         <widget class="QGroupBox" name="groupBox">
          <property name="minimumSize">
           <size>
-           <width>700</width>
+           <width>0</width>
            <height>0</height>
           </size>
          </property>
@@ -134,15 +134,15 @@
              <enum>QFrame::Plain</enum>
             </property>
             <property name="currentIndex">
-             <number>0</number>
+             <number>1</number>
             </property>
             <widget class="QWidget" name="LaunchConfigPage">
              <property name="geometry">
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>674</width>
-               <height>229</height>
+               <width>189</width>
+               <height>356</height>
               </rect>
              </property>
              <attribute name="label">
@@ -201,8 +201,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>674</width>
-               <height>229</height>
+               <width>250</width>
+               <height>356</height>
               </rect>
              </property>
              <attribute name="label">
@@ -221,7 +221,7 @@
                 <item>
                  <widget class="QCheckBox" name="TerminalLogOutputCheckBox">
                   <property name="text">
-                   <string>终端日志输出</string>
+                   <string>保留终端输出时间戳副本</string>
                   </property>
                  </widget>
                 </item>
@@ -254,8 +254,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>674</width>
-               <height>229</height>
+               <width>286</width>
+               <height>356</height>
               </rect>
              </property>
              <attribute name="label">
@@ -751,6 +751,20 @@
            </widget>
           </item>
          </layout>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="LogHorizontalTabWidgetPage">
+      <attribute name="title">
+       <string>日志</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="verticalLayout_14">
+       <item>
+        <widget class="QPlainTextEdit" name="LogViewPlainTextEdit">
+         <property name="readOnly">
+          <bool>true</bool>
+         </property>
         </widget>
        </item>
       </layout>

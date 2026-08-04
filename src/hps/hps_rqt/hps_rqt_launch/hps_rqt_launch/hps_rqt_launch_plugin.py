@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 
 from python_qt_binding.QtCore import Qt, QTimer
-from python_qt_binding.QtGui import QColor, QPalette
+from python_qt_binding.QtGui import QColor, QPalette, QTextCursor
 from python_qt_binding.QtWidgets import QApplication, QWidget
 from qt_gui.plugin import Plugin
 
@@ -16,6 +16,7 @@ from hps_rqt_launch.ui.hps_launch_ui import Ui_HRTPerceptionSimLaunch
 from hps_rqt_launch.track_viewer import TrackViewer
 from hps_rqt_launch.config_controller import ConfigControllerMixin
 from hps_rqt_launch.control_panel import ControlPanelMixin
+from hps_rqt_launch.log_formatter import LogFormatter
 from hps_rqt_launch.ui_style import apply_sim_status
 
 
@@ -24,6 +25,12 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
     _STOP_GRACE_SECONDS = 5
     # 插件关闭时派生守护线程兜底 SIGKILL 的超时（用户已无法再点击升级）。
     _FORCE_KILL_TIMEOUT_SECONDS = 10
+    # 日志面板滚动尾部最大行数（QPlainTextEdit 自动丢弃最旧块，限制内存）。
+    _LOG_MAX_BLOCKS = 5000
+    # last_run.log 轮转阈值（超过后改名 .1，删更老的）。
+    _LOG_MAX_BYTES = 100 * 1024 * 1024
+    # 日志管道非阻塞读取轮询间隔。
+    _LOG_DRAIN_INTERVAL_MS = 100
 
     def __init__(self, context):
         """插件初始化函数"""
@@ -43,9 +50,20 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._stop_stage = 0
         self._stop_sent_at = None  # 最近一次发信号的单调时钟时刻
 
+        # 日志显示与落盘状态
+        self._log_view = None       # 日志面板（LogViewPlainTextEdit）
+        self._log_file = None       # last_run.log（始终写，超限轮转）
+        self._log_archive_file = None  # 时间戳副本（勾选"保留时间戳副本"时）
+        self._log_stdout = None     # 子进程 stdout 管道（独立持有以便读取尾部缓冲）
+        self._log_bytes = 0         # 当前 last_run.log 已写字节数
+        self._log_eof = True        # 管道是否已读到 EOF
+        self._log_formatter = None  # 日志格式化器（ANSI 原色 + 严重级别标签着色）
+
         # ==================== 配置侧初始化 ====================
         # 初始化 rqt 插件
         self.init_plugin()
+        # 初始化日志面板
+        self._init_log_view()
         # 初始化路径配置
         self.init_config()
 
@@ -66,6 +84,11 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._sim_poll_timer.timeout.connect(self._update_sim_controls)
         self._sim_poll_timer.start(1000)
         self._update_sim_controls()
+
+        # 日志管道轮询：非阻塞读子进程 stdout，追加到面板并写文件
+        self._log_timer = QTimer(self._widget)
+        self._log_timer.timeout.connect(self._drain_log)
+        self._log_timer.start(self._LOG_DRAIN_INTERVAL_MS)
 
         # 连接信号和槽（放在最后，避免初始化加载阶段触发回调）
         self.connect_signals()
@@ -164,42 +187,35 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             return
 
         self.save_config_to_yaml(self.hps_core_config_path)
-
-        log_stream = None
-        if self._ui.TerminalLogOutputCheckBox.isChecked():
-            # 使用 HPS_LOG_DIR
-            log_dir = os.path.join(os.getenv('HPS_LOG_DIR', ''), 'terminal_logs')
-            os.makedirs(log_dir, exist_ok=True)
-
-            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-            log_file_path = os.path.join(log_dir, f'terminal_{timestamp}.log')
-            try:
-                log_stream = open(log_file_path, 'w')
-            except OSError as e:
-                print(f'[ERROR] 打开日志文件失败: {e}', flush=True)
-                return
-            print(f'[INFO] 仿真日志写入: {log_file_path}', flush=True)
+        self._setup_log_targets()
 
         try:
             # 以新会话（进程组）方式启动 ros2 launch，便于 StopSim 通过 killpg 优雅关闭。
-            # 不经过 shell，日志通过 stdout/stderr 重定向；HPS_LOG_DIR 等环境变量随 rqt 进程继承。
+            # stdout 走管道由 _drain_log 定时读取（界面滚动尾 + 文件落盘），HPS_LOG_DIR 等
+            # 环境变量随 rqt 进程继承。
             self.sim_process = subprocess.Popen(
                 ['ros2', 'launch', 'hps_core', 'hps_core.launch.py'],
                 start_new_session=True,
                 stdin=subprocess.DEVNULL,
-                stdout=log_stream if log_stream else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
             )
+            os.set_blocking(self.sim_process.stdout.fileno(), False)
         except Exception as e:
             print(f'[ERROR] 仿真系统启动失败: {e}', flush=True)
             self.sim_process = None
-            if log_stream is not None:
-                log_stream.close()
+            self._close_log_files()
         else:
-            # 新一次启动，复位停止升级状态
+            # 新一次启动：接管 stdout 管道，复位停止升级状态与日志格式化器
+            self._log_stdout = self.sim_process.stdout
+            self._log_eof = False
             self._stop_stage = 0
             self._stop_sent_at = None
             self._sim_started = True
+            if self._log_formatter is not None:
+                self._log_formatter.reset()
+            if self._log_view is not None:
+                self._log_view.clear()
         self._update_sim_controls()
 
     def on_StopSimulation_clicked(self):
@@ -278,6 +294,149 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             status_key = 'running'
         apply_sim_status(self._ui.SimStatusLabel, status_key)
 
+    # ======================== 日志显示与落盘 ========================
+
+    def _init_log_view(self):
+        """初始化日志面板：滚动尾部上限 + 格式化器（readOnly 已在 .ui 中设置）。"""
+        self._log_view = self._ui.LogViewPlainTextEdit
+        self._log_view.setMaximumBlockCount(self._LOG_MAX_BLOCKS)
+        theme = os.getenv('HPS_THEME', self.DEFAULT_THEME)
+        self._log_formatter = LogFormatter(dark=theme.startswith('dark'))
+
+    def _setup_log_targets(self):
+        """为本次运行打开日志文件：始终写轮转 last_run.log；勾选则另存时间戳副本。"""
+        self._close_log_files()
+        self._log_bytes = 0
+
+        log_dir = os.path.join(os.getenv('HPS_LOG_DIR', ''), 'terminal_logs')
+        try:
+            os.makedirs(log_dir, exist_ok=True)
+        except OSError as e:
+            print(f'[WARN] 创建日志目录失败（{e}），本次仅显示到界面。', flush=True)
+            return
+
+        last_run_path = os.path.join(log_dir, 'last_run.log')
+        try:
+            self._log_file = open(last_run_path, 'wb')
+            print(f'[INFO] 仿真日志写入: {last_run_path}', flush=True)
+        except OSError as e:
+            print(f'[WARN] 打开 {last_run_path} 失败（{e}），本次仅显示到界面。', flush=True)
+
+        if self._ui.TerminalLogOutputCheckBox.isChecked():
+            timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+            archive_path = os.path.join(log_dir, f'terminal_{timestamp}.log')
+            try:
+                self._log_archive_file = open(archive_path, 'wb')
+                print(f'[INFO] 仿真日志另存副本: {archive_path}', flush=True)
+            except OSError as e:
+                print(f'[WARN] 打开 {archive_path} 失败（{e}）。', flush=True)
+
+    def _drain_log(self):
+        """非阻塞读取子进程 stdout，追加到面板并写文件；读到 EOF 后收尾。"""
+        stream = self._log_stdout
+        if stream is None or self._log_eof:
+            return
+
+        try:
+            while True:
+                try:
+                    chunk = os.read(stream.fileno(), 8192)
+                except BlockingIOError:
+                    break
+                if not chunk:
+                    # EOF：管道排空，收尾
+                    self._log_eof = True
+                    self._log_stdout = None
+                    self._close_log_files()
+                    break
+                self._append_log_text(chunk.decode('utf-8', errors='replace'))
+        except (ValueError, OSError):
+            # 管道句柄已失效（进程异常退出/清理），安全收尾
+            self._log_eof = True
+            self._log_stdout = None
+            self._close_log_files()
+
+    def _append_log_text(self, text):
+        """把文本交给格式化器（解析 ANSI 原色 + 严重级别标签），追加到面板并写文件。"""
+        segments = self._log_formatter.feed(text)
+        if not segments:
+            return
+        clean = ''.join(t for t, _ in segments)
+        if self._log_view is not None:
+            self._append_log_view(segments)
+        if clean:
+            self._write_log_files(clean.encode('utf-8', errors='replace'))
+
+    def _append_log_view(self, segments):
+        """把 (text, format) 段追加到日志面板；仅在用户处于底部时跟随滚动。"""
+        view = self._log_view
+        scrollbar = view.verticalScrollBar()
+        at_bottom = scrollbar.value() >= scrollbar.maximum() - 4
+
+        cursor = view.textCursor()
+        cursor.movePosition(QTextCursor.End)
+        for text, fmt in segments:
+            cursor.setCharFormat(fmt)
+            cursor.insertText(text)
+
+        if at_bottom:
+            view.verticalScrollBar().setValue(view.verticalScrollBar().maximum())
+
+    def _write_log_files(self, chunk):
+        """把日志块写入当前文件（含轮转）。"""
+        if self._log_file is not None:
+            try:
+                self._log_file.write(chunk)
+                self._log_file.flush()
+                self._log_bytes += len(chunk)
+            except OSError as e:
+                print(f'[WARN] 写入 last_run.log 失败: {e}', flush=True)
+                self._log_file = None
+            else:
+                if self._log_bytes >= self._LOG_MAX_BYTES:
+                    self._rotate_log()
+        if self._log_archive_file is not None:
+            try:
+                self._log_archive_file.write(chunk)
+                self._log_archive_file.flush()
+            except OSError as e:
+                print(f'[WARN] 写入时间戳副本失败: {e}', flush=True)
+                self._log_archive_file = None
+
+    def _rotate_log(self):
+        """last_run.log 超限轮转：改名 .1（删更老），重新打开。"""
+        path = self._log_file.name
+        try:
+            self._log_file.close()
+        except OSError:
+            pass
+        self._log_file = None
+
+        backup = path + '.1'
+        try:
+            if os.path.exists(backup):
+                os.remove(backup)
+            os.replace(path, backup)
+        except OSError as e:
+            print(f'[WARN] 日志轮转失败: {e}', flush=True)
+        try:
+            self._log_file = open(path, 'wb')
+            self._log_bytes = 0
+        except OSError as e:
+            print(f'[ERROR] 轮转后重新打开日志失败: {e}', flush=True)
+            self._log_file = None
+
+    def _close_log_files(self):
+        """关闭本次运行的日志文件。"""
+        for f in (self._log_file, self._log_archive_file):
+            if f is not None:
+                try:
+                    f.close()
+                except OSError:
+                    pass
+        self._log_file = None
+        self._log_archive_file = None
+
     def shutdown_plugin(self):
         """插件关闭时清理：若仿真仍在运行则优雅停止，并派生守护线程兜底 SIGKILL，避免孤儿进程。"""
         proc = self.sim_process
@@ -300,4 +459,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
             threading.Thread(target=_force_kill, daemon=True).start()
         self.sim_process = None
+        self._log_stdout = None
+        self._log_eof = True
+        self._close_log_files()
         super(HpsRqtLaunchPlugin, self).shutdown_plugin()
