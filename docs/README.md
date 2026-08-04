@@ -10,7 +10,8 @@
 ### 指南
 
 - [碰撞调试指南](guides/collision-debug.md)：碰撞体/接触点的可视化方法、Gazebo 命令行调试工具、headless 复现测试套路
-- [启动链路指南](guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式、如何新增节点
+- [启动链路指南](guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
+- [新增话题节点指南](guides/add-topic-node.md)：在 hps_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
 
 ### 设计决策
 

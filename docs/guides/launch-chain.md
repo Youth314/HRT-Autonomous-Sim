@@ -39,9 +39,9 @@ hps run  ──►  ros2 launch hps_bringup launch_hps.launch.py use_gui:=true|f
 读 HPS_CONFIG_DIR/launch.yaml（失败 → 整树退出）
  ├─ 配置开关节点（launch.yaml 的 ros_topics.<topic>.enabled 控制）:
  │    sense_cone_bbox_pub/marker · ins_output_pub · current_pose_pub
- │    global_map_marker · lidar_output_pub/marker · ecu_msg_pub
+ │    global_map_marker · lidar_output_pub/marker · final_waypoints_pub · ecu_msg_pub
  │    foxglove_bridge · final_waypoints_sub（顶层 final_waypoints_sub_node 开关）
- ├─ 常开节点: racecar_state_node · command_sub_node · final_waypoints_pub_node
+ ├─ 常开节点: racecar_state_node · command_sub_node
  ├─ gazebo:  launch/launch_gazebo.launch.py
  │     读 launch.yaml 的 gazebo_log / gazebo_auto_run / gazebo_headless 与 track.name
  │     → xacro 生成 world SDF（临时写 HPS_LOG_DIR/generated_world.sdf）→ ros_gz_sim gz_sim（on_exit_shutdown:=true）
@@ -93,19 +93,7 @@ ros2 service call /<node_name>/shutdown std_srvs/srv/Trigger "{}"
 关闭后预期日志：每个受管节点依次打印 `Node is shutting down.` → `Node stopped.`，
 gz 靠 `on_exit_shutdown:=true` 随 launch 树退出。
 
-## 6. 如何新增一个节点
-
-1. 继承 `hps::common::ManagedNode`（`src/hps/hps_core/include/hps_core/common/ManagedNode.hpp`），在构造函数里创建发布/订阅；
-   需要清理逻辑时覆写 `OnStop()`。
-2. Main 文件缩成一行：`return hps::common::RunNode<hps::XxxNode>(argc, argv);`
-   （见 `src/hps/hps_core/app/CommandSubNodeMain.cpp`）。
-3. `hps_core/CMakeLists.txt` 新增 executable，`ament_target_dependencies` 至少包含
-   `rclcpp`、`std_srvs`（ManagedNode 用 `std_srvs/srv/Trigger`）。
-4. 想加 GUI 开关：在 `hps_rqt_launch/hps_rqt_launch/config_specs.py` 的 `TOPIC_SPECS` / `WIDGET_SPECS`
-   注册一行，`.ui` 中拖入对应控件后 `tools/ui2py.py` 转成 Python。
-5. 在 `hps_core/launch/hps_core.launch.py` 的 `build_config_dependent_actions` 中按配置开关启动。
-
-## 7. 常见问题
+## 6. 常见问题
 
 - **GUI 模式下 Ctrl+C 停不掉仿真**：Launcher 以新会话（独立进程组）启动 `hps_core`，终端 Ctrl+C 不会传到子进程；请用「停止仿真」按钮或关闭 Launcher。
 - **`hps run --gui false` 没有控制面板**：运行控制面板已并入 Launcher（GUI 模式）。
