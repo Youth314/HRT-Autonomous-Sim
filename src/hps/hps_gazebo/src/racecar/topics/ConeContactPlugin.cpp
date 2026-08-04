@@ -61,7 +61,7 @@ void ConeContactPlugin::Configure(const gz::sim::Entity &entity,
 
     // 订阅车辆事件：INITIALIZED 表示车辆已复位到起点（含首次启动与 RESET 后），
     // 以其作为"新一轮开始"的重置信号。
-    // 注意不能使用 /core/set_pose：它是通用位姿指令，FinalWaypointsSubNode
+    // 注意不能使用 /core/set_pose：它是通用位姿指令，PlanningSimulatorNode
     // 回放模式下会被高频连续发布，不具备"重置"语义。
     this->node_->Subscribe("/sim/racecar_event", &ConeContactPlugin::OnRacecarEventMsg, this);
 }

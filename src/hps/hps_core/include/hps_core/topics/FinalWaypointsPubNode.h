@@ -18,7 +18,7 @@ namespace hps
 // 发布 /final_waypoints：赛道中线（track.json 唯一信源）滚动窗口的仿真规划替代。
 // 语义镜像 pathplanninga 的 SendPath（src/pathplanninga/src/PlanningBasic.cpp）：
 // 以当前车辆位姿为基准，取车头方向角度锥内的最近中线点，发布前方一组路径点，
-// 闭环赛道回绕形成连续多圈。点位定义在 map 坐标系（下游 FinalWaypointsSubNode 约定）。
+// 闭环赛道回绕形成连续多圈。点位定义在 map 坐标系（下游 PlanningSimulatorNode 约定）。
 class FinalWaypointsPubNode : public common::ManagedNode
 {
 public:

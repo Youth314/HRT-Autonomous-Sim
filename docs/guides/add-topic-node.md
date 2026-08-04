@@ -8,7 +8,7 @@
 
 - **可配置话题节点**（绝大多数）：发布 ROS 话题，由 `launch.yaml` 的 `ros_topics.<topic>.enabled` 开关控制，rqt 配置页显示为「启用 | 话题名 | 频率 | 配置」列表行。例：`current_pose_pub_node`、`final_waypoints_pub_node`。
 - **常开节点**：无话题开关，直接在 `generate_launch_description()` 中启动。例：`racecar_state_node`、`command_sub_node`。
-- **订阅类节点**（非发布话题）：用顶层复选框而非 `ros_topics` 列表。例：`final_waypoints_sub_node`（`WIDGET_SPECS`）。
+- **订阅类节点**（非发布话题）：用顶层复选框而非 `ros_topics` 列表。例：`planning_simulator_node`（`WIDGET_SPECS`）。
 
 ## 步骤
 

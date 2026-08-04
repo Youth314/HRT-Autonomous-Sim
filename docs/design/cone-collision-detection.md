@@ -42,7 +42,7 @@
 
 "车辆重置 = 计数清零 + 锥桶复位到初始位姿（含残余速度清零，防漂移累积）"。触发信号选择 `/sim/racecar_event` 的 **INITIALIZED**，而非：
 
-- **`/core/set_pose`**：它是通用位姿指令——`FinalWaypointsSubNode` 回放模式下被**高频连续发布**用于驱动车辆运动，不具备重置语义，用它会导致计数被反复清零。
+- **`/core/set_pose`**：它是通用位姿指令——`PlanningSimulatorNode` 回放模式下被**高频连续发布**用于驱动车辆运动，不具备重置语义，用它会导致计数被反复清零。
 - **RESET 事件**：项目采用事件/状态双通道——事件（各层 → `/core/racecar_event` → `RacecarStateNode` 状态机）与状态（状态机 → `/core/racecar_state` → 仿真侧）。RESET 由 rqt/res_go 发布在 ROS 侧事件通道，被状态机消费，**从不出现在仿真侧的 `/sim/racecar_event` 上**（该话题只有 LOADED 与 INITIALIZED）。且时序上 RESET 是"重置开始"（车还在赛道中），INITIALIZED 是"重置完成"（车已回起点）——在前者时刻复位锥桶可能与仍在赛道上的车产生幽灵碰撞事件。
 
 每次 RESET 必然以一次 INITIALIZED 收尾，因此监听 INITIALIZED 覆盖所有重置路径且时序安全。

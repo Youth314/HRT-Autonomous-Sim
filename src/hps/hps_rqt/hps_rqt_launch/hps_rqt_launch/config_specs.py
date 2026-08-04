@@ -41,7 +41,7 @@ WIDGET_SPECS = [
     WidgetSpec('terminal_log_output', 'TerminalLogOutputCheckBox', 'bool', False),
     WidgetSpec('control_snapshot', 'ControlSnapshotCheckBox', 'bool', False),
     WidgetSpec('foxglove_bridge', 'FoxgloveBridgeCheckBox', 'bool', False),
-    WidgetSpec('final_waypoints_sub_node', 'FinalWaypointsSubNodeCheckBox', 'bool', False),
+    WidgetSpec('planning_simulator_node', 'PlanningSimulatorNodeCheckBox', 'bool', False),
     # 执行器命令延迟：launch.yaml 存秒，UI 以毫秒显示
     WidgetSpec('command_delay', 'ControllerDelaySpinBox', 'value', 0.0,
                to_config=lambda ms: ms / 1000.0,

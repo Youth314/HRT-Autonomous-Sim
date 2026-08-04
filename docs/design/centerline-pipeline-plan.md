@@ -85,7 +85,7 @@
   - `ProgressTrackerNode`（新）：进度/圈数/冲线 → COMPLETE 事件（补状态机缺口）
     + `/core/lap_stats`（hps_msgs 首条真实消息，纯 ROS 域）；采样 spacing 取自其系统配置
   - `final_waypoints_pub` 改造：以 `SampleCenterLine` 为发布原料，按顺序逐步发布，
-    waypoint 间隔放 `final_waypoints_sub/pub` 侧系统配置
+    waypoint 间隔放 `planning_simulator/final_waypoints_pub` 侧系统配置
     （**前置调研**：其现有数据源与消息装配逻辑，动工前补充）
   - 可视化：GlobalMapMarker 中线 LINE_STRIP + 方向箭头；rqt 缩略图叠加中线
 

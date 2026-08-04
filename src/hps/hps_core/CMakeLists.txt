@@ -121,32 +121,33 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-# final_waypoints_sub_node
-add_executable(final_waypoints_sub_node
-  app/FinalWaypointsSubNodeMain.cpp
-  src/topics/FinalWaypointsSubNode.cpp
+# planning_simulator_node
+add_executable(planning_simulator_node
+  app/PlanningSimulatorNodeMain.cpp
+  src/topics/PlanningSimulatorNode.cpp
 )
 
-target_include_directories(final_waypoints_sub_node PUBLIC
+target_include_directories(planning_simulator_node PUBLIC
   include
 )
 
-target_link_libraries(final_waypoints_sub_node
+target_link_libraries(planning_simulator_node
   yaml-cpp
 )
 
-ament_target_dependencies(final_waypoints_sub_node
+ament_target_dependencies(planning_simulator_node
   ament_index_cpp
   rclcpp
   std_srvs
   autoware_msgs
   geometry_msgs
   nav_msgs
+  std_msgs
   tf2
 )
 
 install(TARGETS
-  final_waypoints_sub_node
+  planning_simulator_node
   DESTINATION lib/${PROJECT_NAME}
 )
 

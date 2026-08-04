@@ -1,7 +1,7 @@
 gazebo_log: false
 gazebo_headless: false
 foxglove_bridge: false
-final_waypoints_sub_node: false
+planning_simulator_node: false
 terminal_log_output: false
 control_snapshot: false
 # 执行器命令延迟（秒），UI 中以毫秒显示

@@ -272,7 +272,7 @@
                  </widget>
                 </item>
                 <item>
-                 <widget class="QCheckBox" name="FinalWaypointsSubNodeCheckBox">
+                 <widget class="QCheckBox" name="PlanningSimulatorNodeCheckBox">
                   <property name="text">
                    <string>模拟控制版规划仿真</string>
                   </property>

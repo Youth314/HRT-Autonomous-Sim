@@ -58,7 +58,7 @@ TrackProvider
     各坐标系锥桶/中线在 Load 时一次性缓存（GetCones 返回引用零拷贝）；
     JSON start_pose 与 mid_points 解析落地；三个既有消费者已切到 `Load()` + `GetCones(Frame::World)`
 - [x] **第 3 期：消费者迁移** ✅ 2026-07-26
-  - 4 处 start_pose 手写解析收编（GlobalMapMarkerNode、FinalWaypointsSubNode、TFPubNode、RacecarCorePlugin）
+  - 4 处 start_pose 手写解析收编（GlobalMapMarkerNode、PlanningSimulatorNode、TFPubNode、RacecarCorePlugin）
   - hps_gazebo → hps_core 依赖落地；ConeContactPlugin 改"启动绑定 + ID 成员判定"；删除两处死 `<type>` 标签
   - 实现记录：实际收编 5 处（审计时发现 CurrentPosePubNode 也在直读 start_pose）；
     GlobalMapMarkerNode 直接改用 `GetCones(Frame::Map)`，整个手写变换层删除；

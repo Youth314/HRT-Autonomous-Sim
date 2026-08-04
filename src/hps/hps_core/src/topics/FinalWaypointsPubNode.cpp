@@ -73,7 +73,7 @@ FinalWaypointsPubNode::FinalWaypointsPubNode() : common::ManagedNode("final_wayp
     }
 
     // 赛道中线采样。失败时降级为空转节点（不发布 /final_waypoints）：
-    // 与 FinalWaypointsSubNode / TFPubNode 的降级风格一致，且设计文档将"中线缺失"
+    // 与 PlanningSimulatorNode / TFPubNode 的降级风格一致，且设计文档将"中线缺失"
     // 视为合法显式状态（仿真照常运行），详见 centerline-pipeline-plan.md。
     if (!LoadCenterline())
     {
@@ -276,7 +276,7 @@ void FinalWaypointsPubNode::OnPublishTimer()
         sim_pose = latest_sim_pose_;
     }
 
-    // /sim/odom 提供 world 系位姿，转成 map 系（与 FinalWaypointsSubNode 一致）。
+    // /sim/odom 提供 world 系位姿，转成 map 系（与 PlanningSimulatorNode 一致）。
     const common::Transform t = track_.GetTransform(common::Frame::World, common::Frame::Map);
     const common::Vec3 car_map = common::Apply(
         t, common::Vec3{sim_pose.position.x, sim_pose.position.y, sim_pose.position.z});

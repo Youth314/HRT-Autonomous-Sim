@@ -227,13 +227,13 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
-    # final_waypoints_sub_node
-    if bool(get_config_value('final_waypoints_sub_node', False)):
+    # planning_simulator_node
+    if bool(get_config_value('planning_simulator_node', False)):
         actions.append(
             Node(
                 package='hps_core',
-                executable='final_waypoints_sub_node',
-                name='final_waypoints_sub_node',
+                executable='planning_simulator_node',
+                name='planning_simulator_node',
                 output='screen'
             )
         )

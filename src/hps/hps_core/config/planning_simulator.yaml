@@ -1,0 +1,31 @@
+# planning_simulator 系统配置（只读，安装于 hps_core/config/）。
+# 规划仿真：订阅 /final_waypoints（map 系），在无控制算法的情况下驱动车辆沿路径行驶。
+
+motion:
+  # 跟踪模式：
+  #   set_pose：经 /core/set_pose 离散推进，不依赖车辆状态机（稳健，默认）。
+  #   command ：经 /command -> /algo/cmd 走真实控制链，需车辆进入 DRIVING 状态才发布命令。
+  tracking_mode: "set_pose"
+
+  # set_pose 模式参数
+  set_pose:
+    # 推进间隔仅作日志语义；实际推进由 /sim/odom 回调驱动，单位为 s。
+    move_interval_s: 0.5
+    # 每次回调允许的最大转向增量，单位 rad。
+    turn_speed_limit_rad: 0.15
+    # 每次回调允许的最大直线推进距离，单位 m。
+    straight_acceleration_limit_mps2: 0.15
+
+  # command 模式（纯跟踪）参数
+  follower:
+    # 目标点距车的前瞻距离，单位 m。
+    lookahead_distance_m: 2.0
+    # 基础速度，单位 m/s。
+    base_speed_mps: 3.0
+    # 速度下限 / 上限，单位 m/s。
+    min_speed_mps: 1.0
+    max_speed_mps: 6.0
+    # 曲率 -> 速度缩放增益：speed = base * (1 - gain * curvature)，夹在 [min, max]。
+    curvature_speed_gain: 2.0
+    # /command 发布频率，单位 Hz。
+    command_rate_hz: 20.0
