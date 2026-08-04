@@ -1,14 +1,24 @@
 #pragma once
 
-#include <nlohmann/json.hpp>
+#include <cstddef>
+#include <mutex>
+#include <string>
+#include <vector>
 
 #include <autoware_msgs/msg/lane.hpp>
+#include <geometry_msgs/msg/pose.hpp>
+#include <nav_msgs/msg/odometry.hpp>
 
 #include "hps_core/common/ManagedNode.hpp"
+#include "hps_core/common/TrackProvider.hpp"
 
 namespace hps
 {
 
+// 发布 /final_waypoints：赛道中线（track.json 唯一信源）滚动窗口的仿真规划替代。
+// 语义镜像 pathplanninga 的 SendPath（src/pathplanninga/src/PlanningBasic.cpp）：
+// 以当前车辆位姿为基准，取车头方向角度锥内的最近中线点，发布前方一组路径点，
+// 闭环赛道回绕形成连续多圈。点位定义在 map 坐标系（下游 FinalWaypointsSubNode 约定）。
 class FinalWaypointsPubNode : public common::ManagedNode
 {
 public:
@@ -16,13 +26,43 @@ public:
     ~FinalWaypointsPubNode() override = default;
 
 private:
-    // 从 JSON 文件中解析路径点，并填充到 final_waypoints_msg_ 中
-    autoware_msgs::msg::Lane final_waypoints_msg_;
-    void ParseWaypointsFromJson(const std::string &json_file, std::vector<autoware_msgs::msg::Waypoint> &waypoints);
-    // 发布 /final_waypoints
-    rclcpp::Publisher<autoware_msgs::msg::Lane>::SharedPtr final_waypoints_pub_;
-    void PublishFinalWaypoints(const std::vector<autoware_msgs::msg::Waypoint> &waypoints);
+    // 滚动窗口参数（config/final_waypoints_pub.yaml）。
+    struct WindowConfig
+    {
+        double spacing_m = 1.0;              // 中线等弧长采样间距（m）
+        std::size_t send_point_num = 30;     // 每次发布的路径点数（对齐 SendPointSize）
+        double first_point_angle_deg = 30.0; // 窗口起点角度锥（对齐 FirstPointAngle，度）
+        double off_track_distance_m = 5.0;   // 最近点超过该距离视为偏离赛道，发空 Lane
+    };
 
+    bool LoadConfig();
+    std::string GetConfigPath() const;
+    bool LoadCenterline();
+    // 闭环回绕 / 开环夹取的采样点访问（index 可为负）。
+    common::Vec3 PointAt(std::ptrdiff_t index) const;
+
+    void OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
+    void OnPublishTimer();
+    bool BuildWindow(const common::Vec3& car_map, double car_yaw_map, autoware_msgs::msg::Lane& out);
+    void PublishFinalWaypoints(const autoware_msgs::msg::Lane& msg);
+
+    WindowConfig window_config_;
+    common::TrackProvider track_;
+    std::vector<common::CenterLinePoint> centerline_; // map 系等弧长采样点
+    bool centerline_closed_ = false;
+    std::vector<double> heading_map_;        // 每点切向航向（map 系，启动时预计算）
+    std::vector<double> curvature_smoothed_; // 每点平滑曲率（镜像 pathplanninga，预计算）
+
+    std::mutex odom_mutex_;
+    geometry_msgs::msg::Pose latest_sim_pose_;
+    bool has_latest_sim_pose_ = false;
+
+    // 滚动窗口起点（每周期锚定到车头方向角度锥内的最近点）。
+    std::size_t window_start_index_ = 0;
+
+    rclcpp::Publisher<autoware_msgs::msg::Lane>::SharedPtr final_waypoints_pub_;
+    rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sim_odom_sub_;
+    rclcpp::TimerBase::SharedPtr publish_timer_;
 };
 
 } // namespace hps

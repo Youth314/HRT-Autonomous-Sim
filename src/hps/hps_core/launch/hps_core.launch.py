@@ -212,6 +212,21 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
+    # final_waypoints_pub_node
+    if bool(get_config_value('ros_topics./final_waypoints.enabled', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='final_waypoints_pub_node',
+                name='final_waypoints_pub_node',
+                parameters=[{
+                    'publish_rate': get_config_value('ros_topics./final_waypoints.pub_rate', 10),
+                    'topic_name': get_config_value('ros_topics./final_waypoints.topic_name', '/final_waypoints'),
+                }],
+                output='screen'
+            )
+        )
+
     # final_waypoints_sub_node
     if bool(get_config_value('final_waypoints_sub_node', False)):
         actions.append(
@@ -254,15 +269,6 @@ def generate_launch_description():
         output='screen'
     )
     ld.add_action(command_sub_node)
-
-    # final_waypoints_pub_node
-    final_waypoints_pub_node = Node(
-        package='hps_core',
-        executable='final_waypoints_pub_node',
-        name='final_waypoints_pub_node',
-        output='screen'
-    )
-    ld.add_action(final_waypoints_pub_node)
 
     # 运行控制面板已并入 hps_rqt_launch（use_gui 模式），此处不再单独启动 hps_rqt_control。
     # 需要手动控制面板时：ros2 run rqt --standalone hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin

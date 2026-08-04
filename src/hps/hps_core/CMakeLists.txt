@@ -101,10 +101,17 @@ target_include_directories(final_waypoints_pub_node PUBLIC
   include
 )
 
+target_link_libraries(final_waypoints_pub_node
+  yaml-cpp
+)
+
 ament_target_dependencies(final_waypoints_pub_node
+  ament_index_cpp
   rclcpp
   std_srvs
   autoware_msgs
+  geometry_msgs
+  nav_msgs
   nlohmann_json
   yaml-cpp
 )

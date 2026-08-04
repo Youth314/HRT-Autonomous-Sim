@@ -48,12 +48,13 @@ WIDGET_SPECS = [
                from_config=lambda s: int(round(float(s) * 1000.0))),
 ]
 
-# ros_topics 配置项：前 4 个进列表（话题名 + 频率 + 配置按钮）；后 2 个为独立开关
+# ros_topics 配置项：前 5 个进列表（话题名 + 频率 + 配置按钮）；后 2 个为独立开关
 TOPIC_SPECS = [
     TopicSpec('/sense_cone_bbox', default_rate=20, config_file='sense_cone_bbox_pub.yaml'),
     TopicSpec('/INSOutput', default_rate=100, config_file='ins_output_pub.yaml'),
     TopicSpec('/current_pose', default_rate=10, config_file='current_pose_pub.yaml'),
     TopicSpec('/lidar_output', default_rate=10, config_file='lidar_output_pub.yaml'),
+    TopicSpec('/final_waypoints', default_rate=10, config_file='final_waypoints_pub.yaml'),
     TopicSpec('/ECU_msg', prefix='AutoResGo', has_rate=False, list_row=False),
     TopicSpec('/core/global_map', prefix='GlobalMapPub', has_rate=False, list_row=False),
 ]

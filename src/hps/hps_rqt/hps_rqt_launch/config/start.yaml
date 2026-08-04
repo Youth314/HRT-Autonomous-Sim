@@ -25,6 +25,10 @@ ros_topics:
     enabled: false
     topic_name: /lidar_output
     pub_rate: 10
+  /final_waypoints:
+    enabled: true
+    topic_name: /final_waypoints
+    pub_rate: 10
   /ECU_msg:
     enabled: false
     topic_name: /ECU_msg
