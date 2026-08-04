@@ -71,7 +71,7 @@ core_plugin:
 
 odom_pub:
   # OdomPubPlugin 发布频率（Hz）
-  rate_hz: 200
+  rate_hz: 500
 
 frames:
   # 雷达坐标系相对 chassis 的位姿

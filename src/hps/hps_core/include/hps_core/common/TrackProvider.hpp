@@ -108,7 +108,13 @@ public:
             return {false, "start_pose missing in both launch.yaml (track.start_pose) and " + track_json_path};
         }
 
-        t_world_map_ = TransformFromPose(start_pose_world_);
+        // map 约定为 x 右、y 前、z 上；track/world 仍沿用 Gazebo 的 x 前、y 左、z 上。
+        // 因此 map 原点仍在 start_pose，但 map 轴相对旧的起点车体视角旋转 +90°；
+        // world<-map 需要右乘 -90°，使 track 的 +x 前方向在 map 中落到 +y。
+        constexpr double kHalfPi = 1.57079632679489661923;
+        t_world_map_ = Compose(
+            TransformFromPose(start_pose_world_),
+            Transform{QuatFromRPY(0.0, 0.0, -kHalfPi), {}});
 
         BuildFrameCaches();
         loaded_ = true;

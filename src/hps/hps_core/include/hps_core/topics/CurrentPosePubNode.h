@@ -4,6 +4,7 @@
 #include <mutex>
 
 #include <rclcpp/subscription.hpp>
+#include <rclcpp/time.hpp>
 
 #include <nav_msgs/msg/odometry.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
@@ -50,6 +51,9 @@ private:
     std::mutex odom_mutex_;
     nav_msgs::msg::Odometry::SharedPtr latest_odom_msg_;
     bool has_latest_odom_ = false;
+
+    rclcpp::Time last_published_stamp_;
+    bool has_last_published_stamp_ = false;
 };
 
 } // namespace hps

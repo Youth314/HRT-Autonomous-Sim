@@ -15,7 +15,7 @@
 |---|---|---|
 | `Track` | 蓝图系 | track.json 内的坐标，永远纯净、与摆放无关 |
 | `World` | Gazebo 物理世界系 | 蓝图经摆放变换 T_world←track 落位（**当前恒等**，为"赛道整体偏移/旋转"预留） |
-| `Map` | 算法系 | 锚定在车辆发车位姿（SLAM 惯例），T_world←map 由发车位姿导出 |
+| `Map` | 算法系 | 锚定在车辆发车位姿，x 右、y 前、z 上；T_world←map 由发车位姿和固定轴向旋转导出 |
 
 `GetTransform(from, to)` 返回把 `from` 系坐标变换到 `to` 系的刚体变换。
 

@@ -75,6 +75,16 @@ void CurrentPosePubNode::OnPublishTimer()
 
 void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
 {
+    const rclcpp::Time current_stamp(msg->header.stamp);
+    if (has_last_published_stamp_ && current_stamp <= last_published_stamp_)
+    {
+        RCLCPP_WARN(this->get_logger(),
+            "Non-increasing /current_pose timestamp: current=%ld ns, previous=%ld ns.",
+            current_stamp.nanoseconds(), last_published_stamp_.nanoseconds());
+    }
+    last_published_stamp_ = current_stamp;
+    has_last_published_stamp_ = true;
+
     geometry_msgs::msg::PoseStamped poseStamped;
     poseStamped.header.stamp = msg->header.stamp;
     poseStamped.header.frame_id = "map";
@@ -98,13 +108,13 @@ void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPt
     T_sim_current.setOrigin(t_odom);
     T_sim_current.setRotation(q_odom);
 
-    // 先变到“起点车体视角”下（标准车体轴：x 前、y 左、z 上）
+    // 先变到“起点车体视角”下（map 轴：x 右、y 前、z 上）。
     tf2::Transform T_start_relative = this->T_start_.inverse() * T_sim_current;
 
     // 噪声注入：map 系位置 + 航向（normal 模式；stddev=0 的分量无影响）
     const bool noise_enabled = (this->noise_mode_ == "normal");
 
-    // map 坐标约定：x 前、y 左、z 上
+    // map 坐标约定：x 右、y 前、z 上
     poseStamped.pose.position.x = T_start_relative.getOrigin().x()
         + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_x_) : 0.0);
     poseStamped.pose.position.y = T_start_relative.getOrigin().y()
