@@ -96,6 +96,9 @@ chassis:
 
 lidar:
   # ==================== 激光雷达参数 ====================
+  # 传感器开关：false 时完全关闭 gpu_lidar 传感器（用于排查 GPU 雷达导致的
+  # gz 关闭挂起；平时应恢复为 true）
+  enabled: true
   # 点云发布话题
   topic: /sim/lidar
   # 更新频率（Hz）

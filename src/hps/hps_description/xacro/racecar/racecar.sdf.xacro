@@ -138,45 +138,48 @@
         </material>
       </visual>
 
-      <!-- 激光雷达传感器 -->
-      <sensor name="gpu_lidar" type="gpu_lidar">
-        <pose relative_to="lidar_frame">0 0 0 0 0 0</pose>
-        <topic>${cfg['lidar']['topic']}</topic>
-        <update_rate>${cfg['lidar']['update_rate']}</update_rate>
-        <ray>
-          <!-- 测距高斯噪声（racecar.yaml lidar.noise 驱动；stddev=0 即关闭） -->
-          <noise>
-            <type>gaussian</type>
-            <mean>${cfg['lidar']['noise']['mean']}</mean>
-            <stddev>${cfg['lidar']['noise']['stddev']}</stddev>
-          </noise>
-          <scan>
-            <horizontal>
-              <samples>${cfg['lidar']['horizontal']['samples']}</samples>
-              <resolution>${cfg['lidar']['horizontal']['resolution']}</resolution>
-              <!-- -80 deg -->
-              <min_angle>${cfg['lidar']['horizontal']['min_angle']}</min_angle>
-              <!-- 80 deg -->
-              <max_angle>${cfg['lidar']['horizontal']['max_angle']}</max_angle>
-            </horizontal>
-            <vertical>
-              <samples>${cfg['lidar']['vertical']['samples']}</samples>
-              <resolution>${cfg['lidar']['vertical']['resolution']}</resolution>
-              <!-- -30 deg -->
-              <min_angle>${cfg['lidar']['vertical']['min_angle']}</min_angle>
-              <!-- 30 deg -->
-              <max_angle>${cfg['lidar']['vertical']['max_angle']}</max_angle>
-            </vertical>
-          </scan>
-          <range>
-            <min>${cfg['lidar']['range']['min']}</min>
-            <max>${cfg['lidar']['range']['max']}</max>
-            <resolution>${cfg['lidar']['range']['resolution']}</resolution>
-          </range>
-        </ray>
-        <always_on>${'1' if cfg['lidar']['always_on'] else '0'}</always_on>
-        <visualize>${'true' if cfg['lidar']['visualize'] else 'false'}</visualize>
-      </sensor>
+      <!-- 激光雷达传感器（racecar.yaml lidar.enabled=false 时完全关闭；
+           用于排查 GPU 雷达导致的 gz 关闭挂起，平时应为 true） -->
+      <xacro:if value="${cfg['lidar']['enabled']}">
+        <sensor name="gpu_lidar" type="gpu_lidar">
+          <pose relative_to="lidar_frame">0 0 0 0 0 0</pose>
+          <topic>${cfg['lidar']['topic']}</topic>
+          <update_rate>${cfg['lidar']['update_rate']}</update_rate>
+          <ray>
+            <!-- 测距高斯噪声（racecar.yaml lidar.noise 驱动；stddev=0 即关闭） -->
+            <noise>
+              <type>gaussian</type>
+              <mean>${cfg['lidar']['noise']['mean']}</mean>
+              <stddev>${cfg['lidar']['noise']['stddev']}</stddev>
+            </noise>
+            <scan>
+              <horizontal>
+                <samples>${cfg['lidar']['horizontal']['samples']}</samples>
+                <resolution>${cfg['lidar']['horizontal']['resolution']}</resolution>
+                <!-- -80 deg -->
+                <min_angle>${cfg['lidar']['horizontal']['min_angle']}</min_angle>
+                <!-- 80 deg -->
+                <max_angle>${cfg['lidar']['horizontal']['max_angle']}</max_angle>
+              </horizontal>
+              <vertical>
+                <samples>${cfg['lidar']['vertical']['samples']}</samples>
+                <resolution>${cfg['lidar']['vertical']['resolution']}</resolution>
+                <!-- -30 deg -->
+                <min_angle>${cfg['lidar']['vertical']['min_angle']}</min_angle>
+                <!-- 30 deg -->
+                <max_angle>${cfg['lidar']['vertical']['max_angle']}</max_angle>
+              </vertical>
+            </scan>
+            <range>
+              <min>${cfg['lidar']['range']['min']}</min>
+              <max>${cfg['lidar']['range']['max']}</max>
+              <resolution>${cfg['lidar']['range']['resolution']}</resolution>
+            </range>
+          </ray>
+          <always_on>${'1' if cfg['lidar']['always_on'] else '0'}</always_on>
+          <visualize>${'true' if cfg['lidar']['visualize'] else 'false'}</visualize>
+        </sensor>
+      </xacro:if>
 
       <!-- IMU 传感器 -->
       <sensor name="imu_sensor" type="imu">
