@@ -1,8 +1,5 @@
 import os
-import signal
 import subprocess
-import threading
-import time
 from datetime import datetime
 
 from python_qt_binding.QtCore import Qt, QTimer
@@ -21,10 +18,6 @@ from hps_rqt_launch.ui_style import apply_sim_status
 
 
 class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
-    # 停止升级间隔：SIGINT 后至少等待该秒数才允许升级到 SIGTERM。
-    _STOP_GRACE_SECONDS = 5
-    # 插件关闭时派生守护线程兜底 SIGKILL 的超时（用户已无法再点击升级）。
-    _FORCE_KILL_TIMEOUT_SECONDS = 10
     # 日志面板滚动尾部最大行数（QPlainTextEdit 自动丢弃最旧块，限制内存）。
     _LOG_MAX_BLOCKS = 5000
     # last_run.log 轮转阈值（超过后改名 .1，删更老的）。
@@ -46,9 +39,8 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 是否已发起过一次启动（区分初始"未启动"与运行结束后的"已停止"）
         self._sim_started = False
 
-        # 停止升级状态：0=未发信号，1=SIGINT，2=SIGTERM，3=SIGKILL。
-        self._stop_stage = 0
-        self._stop_sent_at = None  # 最近一次发信号的单调时钟时刻
+        # 是否已请求 gz-server 优雅停止（用于状态标签）。
+        self._stop_requested = False
 
         # 日志显示与落盘状态
         self._log_view = None       # 日志面板（LogViewPlainTextEdit）
@@ -206,11 +198,10 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             self.sim_process = None
             self._close_log_files()
         else:
-            # 新一次启动：接管 stdout 管道，复位停止升级状态与日志格式化器
+            # 新一次启动：接管 stdout 管道，复位停止状态与日志格式化器
             self._log_stdout = self.sim_process.stdout
             self._log_eof = False
-            self._stop_stage = 0
-            self._stop_sent_at = None
+            self._stop_requested = False
             self._sim_started = True
             if self._log_formatter is not None:
                 self._log_formatter.reset()
@@ -219,53 +210,43 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._update_sim_controls()
 
     def on_StopSimulation_clicked(self):
-        """处理停止仿真按钮点击事件的回调函数（三级升级：SIGINT → SIGTERM → SIGKILL）。"""
+        """处理停止仿真按钮点击事件的回调函数。
+
+        通过 gz 的 /server_control 服务优雅停止 gz-server：
+        gz-server 退出 → 其父进程 sh 退出 → launch 的 on_exit_shutdown 触发
+        → launch 关闭所有节点。安全且只作用于本 sim 的 gz-server，不涉及杀其他进程。
+        """
         proc = self.sim_process
         if proc is None or proc.poll() is not None:
             self.sim_process = None
-            self._stop_stage = 0
-            self._stop_sent_at = None
+            self._stop_requested = False
             print('[INFO] 仿真未在运行。', flush=True)
             self._update_sim_controls()
             return
 
-        now = time.monotonic()
-        grace_elapsed = (self._stop_sent_at is not None
-                         and (now - self._stop_sent_at) >= self._STOP_GRACE_SECONDS)
-
-        if self._stop_stage == 0:
-            sig = signal.SIGINT
-            self._stop_stage = 1
-            self._stop_sent_at = now
-            print('[INFO] 已发送 SIGINT，正在优雅停止仿真...', flush=True)
-        elif self._stop_stage == 1:
-            if not grace_elapsed:
-                print(f'[INFO] 仍在优雅停止，{self._STOP_GRACE_SECONDS}s 后可再次点击强制结束。', flush=True)
-                self._update_sim_controls()
-                return
-            sig = signal.SIGTERM
-            self._stop_stage = 2
-            self._stop_sent_at = now
-            print('[WARN] 已升级为 SIGTERM...', flush=True)
-        elif self._stop_stage == 2:
-            sig = signal.SIGKILL
-            self._stop_stage = 3
-            self._stop_sent_at = now
-            print('[WARN] 已升级为 SIGKILL 强制结束...', flush=True)
-        else:  # self._stop_stage == 3
-            sig = signal.SIGKILL
-            print('[WARN] 再次发送 SIGKILL...', flush=True)
-
-        try:
-            # 向整个进程组发送信号：ros2 launch 收到后优雅关闭并终止所有子进程，
-            # 各 ManagedNode 经 rclcpp 信号处理统一走 Stop() 清理，gz 靠 on_exit_shutdown 退出。
-            os.killpg(proc.pid, sig)
-        except ProcessLookupError:
-            print('[WARN] 仿真进程组已不存在。', flush=True)
-            self.sim_process = None
-            self._stop_stage = 0
-            self._stop_sent_at = None
+        self._stop_requested = True
+        self._request_server_stop()
         self._update_sim_controls()
+
+    def _request_server_stop(self):
+        """调用 gz 的 /server_control 服务，优雅停止 gz-server。
+
+        该服务按 gz transport 分区路由，只作用于本机本分区的 gz-server，
+        是官方设计的无头模式停止入口，不误杀其他进程。
+        """
+        cmd = [
+            '/usr/bin/ign', 'service',
+            '-s', '/server_control',
+            '--reqtype', 'ignition.msgs.ServerControl',
+            '--reptype', 'ignition.msgs.Boolean',
+            '--timeout', '1000',
+            '-r', 'stop: 1',
+        ]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+            print(f'[INFO] 已请求 gz-server 优雅停止 (rc={result.returncode})。', flush=True)
+        except Exception as e:
+            print(f'[WARN] 调用 /server_control 失败: {e}，请手动停止 gz。', flush=True)
 
     # ======================== 仿真状态管理 ========================
 
@@ -274,22 +255,17 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         proc = self.sim_process
         running = proc is not None and proc.poll() is None
         if proc is not None and proc.poll() is not None:
-            # 进程已退出，回收句柄并复位停止升级状态
+            # 进程已退出，回收句柄并复位停止状态
             self.sim_process = None
-            self._stop_stage = 0
-            self._stop_sent_at = None
+            self._stop_requested = False
 
         self._ui.StartSimButton.setEnabled(not running)
         self._ui.StopSimButton.setEnabled(running)
 
         if not running:
             status_key = 'stopped' if self._sim_started else 'idle'
-        elif self._stop_stage == 1:
+        elif self._stop_requested:
             status_key = 'stopping'
-        elif self._stop_stage == 2:
-            status_key = 'stopping_term'
-        elif self._stop_stage == 3:
-            status_key = 'stopping_kill'
         else:
             status_key = 'running'
         apply_sim_status(self._ui.SimStatusLabel, status_key)
@@ -438,26 +414,14 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._log_archive_file = None
 
     def shutdown_plugin(self):
-        """插件关闭时清理：若仿真仍在运行则优雅停止，并派生守护线程兜底 SIGKILL，避免孤儿进程。"""
+        """插件关闭时清理：若仿真仍在运行则请求 gz-server 优雅停止（安全，不误杀其他进程）。"""
         proc = self.sim_process
         if proc is not None and proc.poll() is None:
             try:
-                os.killpg(proc.pid, signal.SIGINT)
+                self._request_server_stop()
                 print('[INFO] 插件关闭，正在停止仿真...', flush=True)
-            except ProcessLookupError:
+            except Exception:
                 pass
-
-            # 插件关闭后用户无法再点击升级，派生守护线程超时兜底 SIGKILL。
-            pid = proc.pid
-
-            def _force_kill():
-                time.sleep(self._FORCE_KILL_TIMEOUT_SECONDS)
-                try:
-                    os.killpg(pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-
-            threading.Thread(target=_force_kill, daemon=True).start()
         self.sim_process = None
         self._log_stdout = None
         self._log_eof = True
