@@ -5,7 +5,7 @@ motion:
   # 跟踪模式：
   #   set_pose：经 /core/set_pose 离散推进，不依赖车辆状态机（稳健，默认）。
   #   command ：经 /command -> /algo/cmd 走真实控制链，需车辆进入 DRIVING 状态才发布命令。
-  tracking_mode: "set_pose"
+  tracking_mode: "command"
 
   # set_pose 模式参数
   set_pose:
@@ -21,7 +21,7 @@ motion:
     # 目标点距车的前瞻距离，单位 m。
     lookahead_distance_m: 2.0
     # 基础速度，单位 m/s。
-    base_speed_mps: 3.0
+    base_speed_mps: 4.0
     # 速度下限 / 上限，单位 m/s。
     min_speed_mps: 1.0
     max_speed_mps: 6.0
