@@ -212,6 +212,16 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
+        # racecar_mesh_pub_node：向 Foxglove 发布车模与锥桶 mesh（SceneUpdate）
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='racecar_mesh_pub_node',
+                name='racecar_mesh_pub_node',
+                output='screen'
+            )
+        )
+
     # final_waypoints_pub_node
     if bool(get_config_value('ros_topics./final_waypoints.enabled', False)):
         actions.append(

@@ -36,6 +36,7 @@ find_package(can_msgs REQUIRED)
 find_package(ros_gz REQUIRED)
 find_package(ros_gz_bridge REQUIRED)
 find_package(ros_gz_interfaces REQUIRED)
+find_package(foxglove_msgs REQUIRED)
 # 其他第三方库
 find_package(nlohmann_json REQUIRED)
 find_package(yaml-cpp REQUIRED)
@@ -88,6 +89,34 @@ ament_target_dependencies(tf_pub_node
 
 install(TARGETS
   tf_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
+# racecar_mesh_pub_node
+add_executable(racecar_mesh_pub_node
+  app/RacecarMeshPubNodeMain.cpp
+  src/topics/RacecarMeshPubNode.cpp
+)
+
+target_include_directories(racecar_mesh_pub_node PUBLIC
+  include
+)
+
+target_link_libraries(racecar_mesh_pub_node
+  yaml-cpp
+)
+
+ament_target_dependencies(racecar_mesh_pub_node
+  rclcpp
+  std_srvs
+  foxglove_msgs
+  nav_msgs
+  geometry_msgs
+  ament_index_cpp
+)
+
+install(TARGETS
+  racecar_mesh_pub_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
