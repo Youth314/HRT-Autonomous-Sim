@@ -8,6 +8,7 @@
 1. 所有 C++ 运行时代码获取赛道信息（锥桶、发车位姿、中线、坐标系变换）**必须**经由 `TrackProvider`，不得自行解析 track.json 或 launch.yaml 的赛道字段。
 2. 读取 launch.yaml 其他字段的 C++ 代码经由 `LaunchConfig`，不要各自拼路径 / 裸解析 YAML。
 3. `MapTypes.hpp` 保持**零 ROS 依赖**（供 Gazebo 插件等非 ROS 代码复用）；与 ROS 消息互转一律经 `MapTypesRos.hpp`，只有 ROS 节点侧允许 include 它。
+4. 系统配置（包内 `config/*.yaml`）由节点经 `ManagedNode::LoadPackageYaml()` 加载，不要各自拼路径 / 裸解析 YAML。
 
 ## 坐标系定义
 
@@ -61,6 +62,8 @@ launch.Has({"track", "start_pose"});
 - `PathSampler.hpp` — 中线曲线求值与等弧长采样（权威实现；契约见
   `schemas/track_path_spec.md`，gtest 以黄金向量锁定）
 - `TrackProvider.hpp` — 赛道信息门面（本目录的主角）
+- `ManagedNode.hpp` — 基础节点工具类：轻量生命周期 + 系统配置加载（`LoadPackageYaml`）与
+  发布参数声明（`DeclarePublishRate` / `DeclareTopicName`，可选能力）
 
 ## 约定备注
 

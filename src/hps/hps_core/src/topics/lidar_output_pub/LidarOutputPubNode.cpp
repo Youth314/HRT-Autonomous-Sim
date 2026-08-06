@@ -2,8 +2,6 @@
 #include "hps_core/common/TrackProvider.hpp"
 #include "hps_core/common/MapTypesRos.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
-
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -28,17 +26,9 @@ LidarOutputPubNode::LidarOutputPubNode() : common::ManagedNode("lidar_output_pub
     t_world_map_.setIdentity();
     t_world_vehicle_.setIdentity();
 
-    // 统一按 publish_rate 定时发布
-    this->declare_parameter<int>("publish_rate", 10);
-    this->declare_parameter<std::string>("topic_name", topic_name_);
-    publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
-    topic_name_ = this->get_parameter("topic_name").as_string();
-
-    if (publish_rate_hz_ <= 0)
-    {
-        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
-        publish_rate_hz_ = 10;
-    }
+    // 统一按 publish_rate 定时发布（参数经基类声明 + 校验回退）
+    publish_rate_hz_ = DeclarePublishRate();
+    topic_name_ = DeclareTopicName(topic_name_);
 
     // 仅用于给 /lidar_output.header.stamp 对齐 /sim/odom 时间戳。
     sim_odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
@@ -159,19 +149,12 @@ bool LidarOutputPubNode::LoadInitialMapFromJson()
 
 bool LidarOutputPubNode::LoadProcessorConfig()
 {
-    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string config_path = package_share + "/config/lidar_output_pub.yaml";
-
-    YAML::Node root;
-    try
+    auto config_opt = LoadPackageYaml("hps_core", "lidar_output_pub.yaml");
+    if (!config_opt)
     {
-        root = YAML::LoadFile(config_path);
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load config %s: %s", config_path.c_str(), e.what());
         return false;
     }
+    const YAML::Node root = *config_opt;
 
     if (!root["lidar"] || !root["lidar"]["mount"])
     {

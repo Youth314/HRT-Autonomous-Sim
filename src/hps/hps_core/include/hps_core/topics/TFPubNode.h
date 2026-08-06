@@ -37,11 +37,10 @@ private:
   void onTimer();
 
   // YAML 配置相关
-  std::string tf_config_path_;
   YAML::Node tf_configs_;
   rclcpp::TimerBase::SharedPtr publish_timer_;
   bool static_published_ = false;
-  bool loadTFConfig(const std::string& config_path);
+  bool loadTFConfig();
   void appendTransform(const YAML::Node& transform_config, tf2_msgs::msg::TFMessage& tf_msg, bool is_static);
   bool appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg);
   bool appendMapToLidarFromOdom(tf2_msgs::msg::TFMessage& tf_msg);

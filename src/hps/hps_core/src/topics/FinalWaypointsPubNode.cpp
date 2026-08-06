@@ -1,6 +1,5 @@
 #include "hps_core/topics/FinalWaypointsPubNode.h"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
@@ -96,23 +95,14 @@ FinalWaypointsPubNode::FinalWaypointsPubNode() : common::ManagedNode("final_wayp
         topic_name.c_str(), publish_rate_hz, centerline_.size(), static_cast<int>(centerline_closed_));
 }
 
-std::string FinalWaypointsPubNode::GetConfigPath() const
-{
-    return ament_index_cpp::get_package_share_directory("hps_core") + "/config/final_waypoints_pub.yaml";
-}
-
 bool FinalWaypointsPubNode::LoadConfig()
 {
-    YAML::Node config;
-    try
+    auto config_opt = LoadPackageYaml("hps_core", "final_waypoints_pub.yaml");
+    if (!config_opt)
     {
-        config = YAML::LoadFile(GetConfigPath());
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_WARN(this->get_logger(), "Failed to load %s: %s", GetConfigPath().c_str(), e.what());
         return false;
     }
+    const YAML::Node config = *config_opt;
 
     const auto read_double = [&config](const char* section, const char* key, double fallback) {
         const YAML::Node node = config[section][key];

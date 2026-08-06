@@ -1,7 +1,6 @@
 #include "hps_core/topics/CurrentPosePubNode.h"
 #include "hps_core/common/TrackProvider.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -23,17 +22,9 @@ CurrentPosePubNode::CurrentPosePubNode() : common::ManagedNode("current_pose_pub
 {
     RCLCPP_DEBUG(this->get_logger(), "CurrentPosePubNode has been started.");
 
-    // 统一按 publish_rate 定时发布
-    this->declare_parameter<int>("publish_rate", 10);
-    this->declare_parameter<std::string>("topic_name", topic_name_);
-    publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
-    topic_name_ = this->get_parameter("topic_name").as_string();
-
-    if (publish_rate_hz_ <= 0)
-    {
-        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
-        publish_rate_hz_ = 10;
-    }
+    // 统一按 publish_rate 定时发布（参数经基类声明 + 校验回退）
+    publish_rate_hz_ = DeclarePublishRate();
+    topic_name_ = DeclareTopicName(topic_name_);
     
     SimToMapTransform(); // 从配置文件读取仿真坐标系到地图坐标系的变换
     LoadNoiseConfig(); // 读取噪声配置（current_pose_pub.yaml 的 noise 段）
@@ -141,24 +132,17 @@ void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPt
 
 void CurrentPosePubNode::LoadNoiseConfig()
 {
-    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string config_path = package_share + "/config/current_pose_pub.yaml";
-
-    YAML::Node root;
-    try
+    auto config_opt = LoadPackageYaml("hps_core", "current_pose_pub.yaml");
+    if (!config_opt)
     {
-        root = YAML::LoadFile(config_path);
-    }
-    catch (const std::exception &e)
-    {
-        RCLCPP_WARN(this->get_logger(), "Failed to load %s (%s), noise disabled.",
-            config_path.c_str(), e.what());
+        RCLCPP_WARN(this->get_logger(), "Noise config unavailable, noise disabled.");
         return;
     }
+    const YAML::Node root = *config_opt;
 
     if (!root["noise"])
     {
-        RCLCPP_INFO(this->get_logger(), "%s has no noise section, noise disabled.", config_path.c_str());
+        RCLCPP_INFO(this->get_logger(), "current_pose_pub.yaml has no noise section, noise disabled.");
         return;
     }
 

@@ -3,23 +3,29 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <thread>
 
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <yaml-cpp/yaml.h>
 
 namespace hps
 {
 namespace common
 {
 
-// 轻量生命周期基类。
-// 目标不是完整实现 ROS 托管生命周期，而是给节点一个统一的
+// 基础节点工具类 = 轻量生命周期 + 系统配置读取（可选能力）。
+// 生命周期部分目标不是完整实现 ROS 托管生命周期，而是给节点一个统一的
 // "运行中 / 关闭中 / 已关闭" 相位状态机 + 受控的关闭入口：
 //   - 每节点提供 ~/shutdown 服务（std_srvs/srv/Trigger），
 //     调用后先执行 OnStop() 清理，再触发进程安全退出；
 //   - Ctrl+C 的 SIGINT 路径（spin 返回）也会统一走 Stop() 清理。
+// 配置读取是可选能力：不需要系统配置的节点（纯订阅/可视化等）不调用
+// LoadPackageYaml / DeclarePublishRate / DeclareTopicName 即可，不引入
+// 任何额外成员或启动开销。系统配置的定位与分类见 CLAUDE.md 配置章节。
 class ManagedNode : public rclcpp::Node
 {
 public:
@@ -58,6 +64,20 @@ public:
     }
 
 protected:
+    // ── 系统配置读取（可选能力，见 CLAUDE.md 配置分类）────────────────────
+
+    // 从指定包的 install/share 目录加载 YAML 配置文件（系统配置）。
+    // 失败时打日志并返回 std::nullopt，调用方决定回退策略（fail-fast 或降级）。
+    std::optional<YAML::Node> LoadPackageYaml(
+        const std::string& package_name, const std::string& filename);
+
+    // 声明 publish_rate 参数（launch 传入，供 GUI/launch.yaml 覆盖），
+    // 读取并校验：<=0 回退到 default_hz。返回最终生效频率（Hz）。
+    int DeclarePublishRate(int default_hz = 10);
+
+    // 声明 topic_name 参数，返回最终生效话题名（缺省用 default_topic）。
+    std::string DeclareTopicName(const std::string& default_topic);
+
     // 子类可覆写的生命周期钩子，默认空实现。
     virtual void OnStart() {}
     virtual void OnStop() {}
@@ -87,6 +107,52 @@ inline ManagedNode::ManagedNode(const std::string& node_name, bool enable_shutdo
             std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
     RCLCPP_INFO(this->get_logger(), "Shutdown service available at %s",
         shutdown_service_->get_service_name());
+}
+
+inline std::optional<YAML::Node> ManagedNode::LoadPackageYaml(
+    const std::string& package_name, const std::string& filename)
+{
+    std::string path;
+    try
+    {
+        path = ament_index_cpp::get_package_share_directory(package_name) + "/config/" + filename;
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_ERROR(this->get_logger(), "package share not found for %s: %s",
+            package_name.c_str(), e.what());
+        return std::nullopt;
+    }
+
+    try
+    {
+        return YAML::LoadFile(path);
+    }
+    catch (const std::exception& e)
+    {
+        RCLCPP_WARN(this->get_logger(), "Failed to load %s (%s), using defaults.",
+            path.c_str(), e.what());
+        return std::nullopt;
+    }
+}
+
+inline int ManagedNode::DeclarePublishRate(int default_hz)
+{
+    this->declare_parameter<int>("publish_rate", default_hz);
+    int rate_hz = this->get_parameter("publish_rate").as_int();
+    if (rate_hz <= 0)
+    {
+        RCLCPP_WARN(this->get_logger(), "Invalid publish_rate=%d, fallback to %d Hz.",
+            rate_hz, default_hz);
+        rate_hz = default_hz;
+    }
+    return rate_hz;
+}
+
+inline std::string ManagedNode::DeclareTopicName(const std::string& default_topic)
+{
+    this->declare_parameter<std::string>("topic_name", default_topic);
+    return this->get_parameter("topic_name").as_string();
 }
 
 inline void ManagedNode::Start()

@@ -70,7 +70,6 @@ private:
     };
 
     bool LoadMotionConfig();
-    std::string GetConfigPath() const;
     bool LoadWorldToMapTransform();
 
     void ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,

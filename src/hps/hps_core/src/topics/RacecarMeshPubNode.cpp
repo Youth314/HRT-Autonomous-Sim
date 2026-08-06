@@ -1,6 +1,5 @@
 #include "hps_core/topics/RacecarMeshPubNode.h"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <yaml-cpp/yaml.h>
 
 #include <chrono>
@@ -97,45 +96,38 @@ bool RacecarMeshPubNode::LoadTrackAndGeometry()
         RCLCPP_ERROR(this->get_logger(), "TrackProvider load failed: %s", error.c_str());
     }
 
-    std::string package_share;
-    try
+    auto config_opt = LoadPackageYaml("hps_description", "racecar.yaml");
+    if (!config_opt)
     {
-        package_share = ament_index_cpp::get_package_share_directory("hps_description");
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "Failed to resolve hps_description share: %s", e.what());
         return false;
     }
 
-    return ok && LoadRacecarGeometry(package_share + "/config/racecar.yaml");
+    return ok && LoadRacecarGeometry(*config_opt);
 }
 
-bool RacecarMeshPubNode::LoadRacecarGeometry(const std::string& config_path)
+bool RacecarMeshPubNode::LoadRacecarGeometry(const YAML::Node& root)
 {
+    const YAML::Node core = root["core_plugin"];
+    if (!core)
+    {
+        RCLCPP_ERROR(this->get_logger(), "racecar.yaml missing core_plugin section.");
+        return false;
+    }
     try
     {
-        const YAML::Node root = YAML::LoadFile(config_path);
-        const YAML::Node core = root["core_plugin"];
-        if (!core)
-        {
-            RCLCPP_ERROR(this->get_logger(), "%s missing core_plugin section.", config_path.c_str());
-            return false;
-        }
         front_axle_x_ = core["cog_to_front_axle"].as<double>();
         rear_axle_x_ = core["cog_to_rear_axle"].as<double>();
         half_track_ = 0.5 * core["track_width"].as<double>();
-        RCLCPP_INFO(this->get_logger(),
-            "Loaded racecar geometry: front_axle=%.3f rear_axle=%.3f half_track=%.3f",
-            front_axle_x_, rear_axle_x_, half_track_);
-        return true;
     }
     catch (const std::exception& e)
     {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load racecar geometry %s: %s",
-            config_path.c_str(), e.what());
+        RCLCPP_ERROR(this->get_logger(), "Failed to parse racecar geometry: %s", e.what());
         return false;
     }
+    RCLCPP_INFO(this->get_logger(),
+        "Loaded racecar geometry: front_axle=%.3f rear_axle=%.3f half_track=%.3f",
+        front_axle_x_, rear_axle_x_, half_track_);
+    return true;
 }
 
 void RacecarMeshPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)

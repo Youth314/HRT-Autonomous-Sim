@@ -15,14 +15,20 @@
 ### 1. 节点实现
 
 - 继承 `hps::common::ManagedNode`（`src/hps/hps_core/include/hps_core/common/ManagedNode.hpp`），构造函数里创建发布/订阅/定时器；需要清理逻辑时覆写 `OnStop()`。
-- 发布频率与话题名统一按 ROS 参数声明（launch 传入，供 GUI/launch.yaml 覆盖）：
+- 发布频率与话题名统一按 ROS 参数声明（launch 传入，供 GUI/launch.yaml 覆盖），经基类辅助方法声明 + 校验：
 
   ```cpp
-  this->declare_parameter<int>("publish_rate", 10);
-  this->declare_parameter<std::string>("topic_name", "/your_topic");
+  publish_rate_hz_ = DeclarePublishRate();          // publish_rate 参数，<=0 回退 10 Hz
+  topic_name_ = DeclareTopicName("/your_topic");    // topic_name 参数
   ```
 
-- 深度配置放包内系统配置（见步骤 2）。
+- 深度配置放包内系统配置（见步骤 2），经基类 `LoadPackageYaml()` 只读加载：
+
+  ```cpp
+  auto config_opt = LoadPackageYaml("hps_core", "your_node.yaml");
+  if (!config_opt) { /* 失败回退或 fail-fast */ }
+  const YAML::Node config = *config_opt;
+  ```
 - Main 文件缩成一行（见 `src/hps/hps_core/app/FinalWaypointsPubNodeMain.cpp`）：
 
   ```cpp
@@ -31,7 +37,9 @@
 
 ### 2. 系统配置
 
-- 在 `src/hps/hps_core/config/` 新增 `<node>.yaml`（如 `final_waypoints_pub.yaml`），节点经 package-share 只读加载（参照 `FinalWaypointsPubNode::GetConfigPath()`）。`config/` 目录整体 install，无需改 CMake install 段。
+- 在 `src/hps/hps_core/config/` 新增 `<node>.yaml`（如 `final_waypoints_pub.yaml`），节点经基类
+  `LoadPackageYaml("hps_core", "<node>.yaml")` 从 package-share 只读加载。`config/` 目录整体 install，
+  无需改 CMake install 段。跨包读取（如 `hps_description`）只需改第一个参数。
 
 ### 3. CMake 注册
 
@@ -43,16 +51,16 @@ add_executable(your_node
   src/topics/YourNode.cpp
 )
 target_include_directories(your_node PUBLIC include)
-target_link_libraries(your_node yaml-cpp)   # 读系统配置需要
+target_link_libraries(your_node yaml-cpp)   # ManagedNode::LoadPackageYaml 返回 YAML::Node
 ament_target_dependencies(your_node
-  ament_index_cpp rclcpp std_srvs           # std_srvs：ManagedNode 用
+  ament_index_cpp rclcpp std_srvs           # ManagedNode（~/shutdown + LoadPackageYaml）用
   autoware_msgs geometry_msgs nav_msgs      # 按实际话题类型增减
   nlohmann_json yaml-cpp
 )
 install(TARGETS your_node DESTINATION lib/${PROJECT_NAME})
 ```
 
-`std_srvs` 是 ManagedNode（`~/shutdown` 服务）的硬性依赖；`ament_index_cpp` 用于定位 package-share。
+`std_srvs` 与 `ament_index_cpp` 是 ManagedNode（`~/shutdown` 服务 + `LoadPackageYaml` 定位 package-share）的硬性依赖，由基类内部使用，节点代码无需自行调用。
 
 ### 4. launch 注册
 

@@ -3,6 +3,7 @@
 #include <mutex>
 #include <memory>
 #include <string>
+#include <yaml-cpp/yaml.h>
 
 #include <rclcpp/rclcpp.hpp>
 #include <nav_msgs/msg/odometry.hpp>
@@ -36,7 +37,7 @@ private:
     void OnFallbackTimer();
 
     bool LoadTrackAndGeometry();
-    bool LoadRacecarGeometry(const std::string& config_path);
+    bool LoadRacecarGeometry(const YAML::Node& root);
 
     // 构造车模实体：5 个 ModelPrimitive（底盘 + 四轮），锚定在 odom 位姿上。
     foxglove_msgs::msg::SceneEntity BuildCarEntity(const nav_msgs::msg::Odometry& odom) const;

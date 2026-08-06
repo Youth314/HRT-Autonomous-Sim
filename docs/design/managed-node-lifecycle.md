@@ -1,7 +1,7 @@
 # 设计决策：hps_core 节点生命周期与受控关闭
 
 - 状态：已实施（2026-08）
-- 相关代码：`hps_core/include/hps_core/common/{NodeConfig,ManagedNode,NodeMain}.hpp`；hps_core 全部 14 个节点已迁移至 `common::ManagedNode`；`hps_rqt_launch` 的 Start/Stop 仿真按钮（`hps_rqt_launch_plugin.py`）；`hps_core/launch/hps_core.launch.py`
+- 相关代码：`hps_core/include/hps_core/common/{ManagedNode,NodeMain}.hpp`；hps_core 全部 14 个节点已迁移至 `common::ManagedNode`；`hps_rqt_launch` 的 Start/Stop 仿真按钮（`hps_rqt_launch_plugin.py`）；`hps_core/launch/hps_core.launch.py`
 
 ## 背景与需求
 
@@ -31,8 +31,10 @@ hps_core 的 14 个节点长期是同一套重复骨架（`Node("xxx")` + 逐字
 ## 决定
 
 1. **新增三个 header-only 工具类**（`hps_core/common/`）：
-   - `NodeConfig.hpp`：`PublishMode` 解析、包内 yaml 加载、`publish_rate/publish_mode` 参数声明校验（收敛复制代码）。
-   - `ManagedNode.hpp`：轻量生命周期基类，注册 `~/shutdown` 服务（`std_srvs/srv/Trigger`）。
+   - `ManagedNode.hpp`：轻量生命周期基类，注册 `~/shutdown` 服务（`std_srvs/srv/Trigger`）；
+     同时承担系统配置读取（`LoadPackageYaml` / `DeclarePublishRate` / `DeclareTopicName`，
+     可选能力，需要时调用）。原 `NodeConfig.hpp` 的 yaml 加载能力已并入，`PublishMode`
+     等过时设计随文件删除。
    - `NodeMain.hpp`：`RunNode<T>()` 统一入口（init → 构造 → Start → spin → Stop → shutdown）。
 2. **`~/shutdown` 服务回调语义**：先 `Stop()`（相位推进并执行 `OnStop()`），再由分离线程延迟 50ms 调 `rclcpp::shutdown()`——不在回调内直接 shutdown，规避单线程 executor 下服务响应无法送达/死锁的问题。
 3. **整树关闭走进程组 SIGINT**：Launcher「停止仿真」按钮与插件关闭都发 SIGINT；终端 Ctrl+C 同理。
@@ -48,4 +50,4 @@ hps_core 的 14 个节点长期是同一套重复骨架（`Node("xxx")` + 逐字
 ## 后续演进（当前未做）
 
 - **有序关闭**：若出现"必须先停控制命令、再停感知、再停 gz"的硬性顺序需求，再加一个 coordinator 节点登记受管节点并逐个调 `~/shutdown`。
-- **`NodeConfig` 下沉**：`publish_rate/publish_mode` 与 yaml 加载的重复代码可在后续迭代中逐步替换为 `NodeConfig` 工具。
+- ~~**`NodeConfig` 下沉**~~（已完成，2026-08）：`publish_rate/publish_mode` 与 yaml 加载的重复代码已并入 `ManagedNode`，各节点改经 `LoadPackageYaml` / `DeclarePublishRate` / `DeclareTopicName` 读取。

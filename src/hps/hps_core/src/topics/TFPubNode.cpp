@@ -4,7 +4,6 @@
 #include <cstdlib>
 #include <memory>
 #include <geometry_msgs/msg/transform_stamped.hpp>
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <tf2/LinearMath/Quaternion.h>
 
 namespace hps {
@@ -26,59 +25,48 @@ TFPubNode::TFPubNode() : common::ManagedNode("tf_pub_node")
         "/sim/odom", 10,
         std::bind(&TFPubNode::onOdom, this, std::placeholders::_1));
 
-    // 获取 tf.yaml 配置文件路径
-    try {
-        std::string package_share_dir = ament_index_cpp::get_package_share_directory("hps_core");
-        tf_config_path_ = package_share_dir + "/config/tf.yaml";
-        RCLCPP_INFO(this->get_logger(), "TF config path: %s", tf_config_path_.c_str());
-        
-        // 加载配置并发布
-        if (loadTFConfig(tf_config_path_)) {
-            publishTFStatic();
-            publishTF();
-            publish_timer_ = this->create_wall_timer(
-                std::chrono::milliseconds(10),
-                std::bind(&TFPubNode::onTimer, this));
-        }
-    } catch (const std::exception& e) {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load TF config: %s", e.what());
+    // 加载配置并发布（LoadPackageYaml 内部已处理定位/解析异常）
+    if (loadTFConfig()) {
+        publishTFStatic();
+        publishTF();
+        publish_timer_ = this->create_wall_timer(
+            std::chrono::milliseconds(10),
+            std::bind(&TFPubNode::onTimer, this));
     }
 }
 
 TFPubNode::~TFPubNode() {}
 
-bool TFPubNode::loadTFConfig(const std::string& config_path)
+bool TFPubNode::loadTFConfig()
 {
-    try {
-        tf_configs_ = YAML::LoadFile(config_path);
-        
-        // 验证顶级是数组
-        if (!tf_configs_.IsSequence()) {
-            RCLCPP_ERROR(this->get_logger(), "TF config must be a YAML sequence (array)");
-            return false;
-        }
-        
-        if (tf_configs_.size() == 0) {
-            RCLCPP_ERROR(this->get_logger(), "TF config array is empty");
-            return false;
-        }
-        
-        // 验证每个配置项都有必要字段
-        for (size_t i = 0; i < tf_configs_.size(); ++i) {
-            const auto& item = tf_configs_[i];
-            if (!item["frame_id"] || !item["child_frame_id"] || !item["transform"]) {
-                RCLCPP_ERROR(this->get_logger(), "Transform[%zu] missing required fields", i);
-                return false;
-            }
-        }
-        
-        RCLCPP_INFO(this->get_logger(), "Loaded %zu TF configurations", tf_configs_.size());
-        return true;
-        
-    } catch (const YAML::Exception& e) {
-        RCLCPP_ERROR(this->get_logger(), "YAML parsing error: %s", e.what());
+    auto config_opt = LoadPackageYaml("hps_core", "tf.yaml");
+    if (!config_opt) {
         return false;
     }
+    tf_configs_ = *config_opt;
+
+    // 验证顶级是数组
+    if (!tf_configs_.IsSequence()) {
+        RCLCPP_ERROR(this->get_logger(), "TF config must be a YAML sequence (array)");
+        return false;
+    }
+
+    if (tf_configs_.size() == 0) {
+        RCLCPP_ERROR(this->get_logger(), "TF config array is empty");
+        return false;
+    }
+        
+    // 验证每个配置项都有必要字段
+    for (size_t i = 0; i < tf_configs_.size(); ++i) {
+        const auto& item = tf_configs_[i];
+        if (!item["frame_id"] || !item["child_frame_id"] || !item["transform"]) {
+            RCLCPP_ERROR(this->get_logger(), "Transform[%zu] missing required fields", i);
+            return false;
+        }
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Loaded %zu TF configurations", tf_configs_.size());
+    return true;
 }
 
 void TFPubNode::publishTF()

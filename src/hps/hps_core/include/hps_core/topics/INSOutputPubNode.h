@@ -10,6 +10,7 @@
 #include <rclcpp/subscription.hpp>
 
 #include "hps_core/common/NoiseModel.hpp"
+#include <yaml-cpp/yaml.h>
 
 namespace hps
 {
@@ -28,6 +29,9 @@ private:
                          const rclcpp::Time& first_odom_stamp);
     ins_msgs::msg::INSOutput BuildINSOutput(const nav_msgs::msg::Odometry::SharedPtr msg,
                                             bool apply_jump);
+
+    // ins_output_pub.yaml 缓存：构造时一次加载，geodetic/noise/fault_injection 三段共用
+    YAML::Node config_root_;
     bool LoadGeodeticConfig();
     void LoadNoiseConfig(); // 读取噪声配置（ins_output_pub.yaml 的 noise 段）
     bool LoadFaultConfig(); // 读取故障注入配置（ins_output_pub.yaml 的 fault_injection 段）

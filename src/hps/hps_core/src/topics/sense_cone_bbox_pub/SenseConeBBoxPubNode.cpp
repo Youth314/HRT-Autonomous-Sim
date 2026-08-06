@@ -2,8 +2,6 @@
 #include "hps_core/common/TrackProvider.hpp"
 #include "hps_core/common/MapTypesRos.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
-
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -113,20 +111,12 @@ bool SenseConeBBoxPubNode::LoadInitialMapFromJson()
 
 bool SenseConeBBoxPubNode::LoadProcessorConfig()
 {
-    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string config_path = package_share + "/config/sense_cone_bbox_pub.yaml";
-
-    YAML::Node root;
-    try
+    auto config_opt = LoadPackageYaml("hps_core", "sense_cone_bbox_pub.yaml");
+    if (!config_opt)
     {
-        root = YAML::LoadFile(config_path);
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load sense_cone_bbox_pub config: %s, err: %s",
-            config_path.c_str(), e.what());
         return false;
     }
+    const YAML::Node root = *config_opt;
 
     if (!root["lidar"] || !root["lidar"]["mount"])
     {
@@ -198,8 +188,8 @@ bool SenseConeBBoxPubNode::LoadProcessorConfig()
     if (timestamp_source_.empty())
     {
         RCLCPP_WARN(this->get_logger(),
-            "Invalid publish.timestamp_source=%s in %s, fallback to System.",
-            timestamp_source_raw.c_str(), config_path.c_str());
+            "Invalid publish.timestamp_source=%s in sense_cone_bbox_pub.yaml, fallback to System.",
+            timestamp_source_raw.c_str());
         timestamp_source_ = "System";
     }
 

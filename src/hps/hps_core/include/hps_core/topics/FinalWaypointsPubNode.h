@@ -37,7 +37,6 @@ private:
     };
 
     bool LoadConfig();
-    std::string GetConfigPath() const;
     bool LoadCenterline();
     // 闭环回绕 / 开环夹取的采样点访问（index 可为负）。
     common::Vec3 PointAt(std::ptrdiff_t index) const;

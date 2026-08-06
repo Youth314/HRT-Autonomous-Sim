@@ -1,7 +1,6 @@
 #include "hps_core/topics/PlanningSimulatorNode.h"
 #include "hps_core/common/TrackProvider.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
@@ -96,28 +95,18 @@ PlanningSimulatorNode::PlanningSimulatorNode() : common::ManagedNode("planning_s
         motion_config_.follower.command_rate_hz);
 }
 
-std::string PlanningSimulatorNode::GetConfigPath() const
-{
-    return ament_index_cpp::get_package_share_directory("hps_core") + "/config/planning_simulator.yaml";
-}
-
 bool PlanningSimulatorNode::LoadMotionConfig()
 {
-    const std::string config_path = GetConfigPath();
-    YAML::Node config;
-    try
+    auto config_opt = LoadPackageYaml("hps_core", "planning_simulator.yaml");
+    if (!config_opt)
     {
-        config = YAML::LoadFile(config_path);
-    }
-    catch (const std::exception& e)
-    {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load %s: %s", config_path.c_str(), e.what());
         return false;
     }
+    const YAML::Node config = *config_opt;
 
     if (!config["motion"])
     {
-        RCLCPP_ERROR(this->get_logger(), "%s missing key: motion", config_path.c_str());
+        RCLCPP_ERROR(this->get_logger(), "planning_simulator.yaml missing key: motion");
         return false;
     }
 
@@ -175,7 +164,7 @@ bool PlanningSimulatorNode::LoadMotionConfig()
     }
     catch (const std::exception& e)
     {
-        RCLCPP_ERROR(this->get_logger(), "Failed to parse %s: %s", config_path.c_str(), e.what());
+        RCLCPP_ERROR(this->get_logger(), "Failed to parse planning_simulator.yaml: %s", e.what());
         return false;
     }
 
@@ -225,7 +214,7 @@ bool PlanningSimulatorNode::LoadMotionConfig()
             std::max(motion_config_.follower.max_speed_mps, motion_config_.follower.min_speed_mps);
     }
 
-    RCLCPP_INFO(this->get_logger(), "Loaded motion config from %s", config_path.c_str());
+    RCLCPP_INFO(this->get_logger(), "Loaded motion config from planning_simulator.yaml");
     return true;
 }
 

@@ -1,6 +1,5 @@
 #include "hps_core/topics/INSOutputPubNode.h"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -32,16 +31,17 @@ double WrapTo180(double angle_deg) {
 INSOutputPubNode::INSOutputPubNode() : common::ManagedNode("ins_output_pub_node") {
     RCLCPP_DEBUG(this->get_logger(), "INSOutputPubNode has been started.");
 
-    // 统一按 publish_rate 定时发布
-    this->declare_parameter<int>("publish_rate", 10);
-    this->declare_parameter<std::string>("topic_name", topic_name_);
-    publish_rate_hz_ = this->get_parameter("publish_rate").as_int();
-    topic_name_ = this->get_parameter("topic_name").as_string();
+    // 统一按 publish_rate 定时发布（参数经基类声明 + 校验回退）
+    publish_rate_hz_ = DeclarePublishRate();
+    topic_name_ = DeclareTopicName(topic_name_);
 
-    if (publish_rate_hz_ <= 0) {
-        RCLCPP_WARN(
-            this->get_logger(), "Invalid publish_rate=%d, fallback to 10 Hz.", publish_rate_hz_);
-        publish_rate_hz_ = 10;
+    // ins_output_pub.yaml 一次加载，geodetic/noise/fault_injection 三段共用
+    auto config_opt = LoadPackageYaml("hps_core", "ins_output_pub.yaml");
+    if (!config_opt) {
+        RCLCPP_WARN(this->get_logger(),
+                    "ins_output_pub.yaml unavailable, geodetic/noise/fault use defaults.");
+    } else {
+        config_root_ = *config_opt;
     }
 
     if (!LoadGeodeticConfig()) {
@@ -297,19 +297,9 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
 }
 
 bool INSOutputPubNode::LoadGeodeticConfig() {
-    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string config_path = package_share + "/config/ins_output_pub.yaml";
-
-    YAML::Node root;
-    try {
-        root = YAML::LoadFile(config_path);
-    } catch (const std::exception& e) {
-        RCLCPP_ERROR(this->get_logger(), "Failed to load %s: %s", config_path.c_str(), e.what());
-        return false;
-    }
-
+    const YAML::Node root = config_root_;
     if (!root["geodetic"]) {
-        RCLCPP_ERROR(this->get_logger(), "%s missing key: geodetic", config_path.c_str());
+        RCLCPP_ERROR(this->get_logger(), "ins_output_pub.yaml missing key: geodetic");
         return false;
     }
 
@@ -350,20 +340,9 @@ bool INSOutputPubNode::LoadGeodeticConfig() {
 }
 
 void INSOutputPubNode::LoadNoiseConfig() {
-    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string config_path = package_share + "/config/ins_output_pub.yaml";
-
-    YAML::Node root;
-    try {
-        root = YAML::LoadFile(config_path);
-    } catch (const std::exception& e) {
-        RCLCPP_WARN(this->get_logger(), "Failed to load %s (%s), noise disabled.",
-                    config_path.c_str(), e.what());
-        return;
-    }
-
+    const YAML::Node root = config_root_;
     if (!root["noise"]) {
-        RCLCPP_INFO(this->get_logger(), "%s has no noise section, noise disabled.", config_path.c_str());
+        RCLCPP_INFO(this->get_logger(), "ins_output_pub.yaml has no noise section, noise disabled.");
         return;
     }
 
@@ -407,21 +386,10 @@ void INSOutputPubNode::LoadNoiseConfig() {
 }
 
 bool INSOutputPubNode::LoadFaultConfig() {
-    const std::string package_share = ament_index_cpp::get_package_share_directory("hps_core");
-    const std::string config_path = package_share + "/config/ins_output_pub.yaml";
-
-    YAML::Node root;
-    try {
-        root = YAML::LoadFile(config_path);
-    } catch (const std::exception& e) {
-        RCLCPP_WARN(this->get_logger(), "Failed to load %s (%s), fault injection disabled.",
-                    config_path.c_str(), e.what());
-        return false;
-    }
-
+    const YAML::Node root = config_root_;
     if (!root["fault_injection"]) {
-        RCLCPP_INFO(this->get_logger(), "%s has no fault_injection section, fault injection disabled.",
-                    config_path.c_str());
+        RCLCPP_INFO(this->get_logger(),
+                    "ins_output_pub.yaml has no fault_injection section, fault injection disabled.");
         return false;
     }
 
