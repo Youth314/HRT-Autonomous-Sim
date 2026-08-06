@@ -125,9 +125,8 @@
 
 ### 6.2 地图处理配置
 
-- 文件：`hps_core/config/sense_cone_bbox_pub.yaml`
+- 文件：`hps_core/config/sense_cone_bbox_pub.yaml`；雷达挂载不在此定义，唯一真源为 `hps_description/config/racecar.yaml` 的 `sensors.lidar`（见 docs/design/coordinate-system.md）
 - 当前字段：
-  - `lidar.mount.{x,y,z,yaw}`
   - `lidar.range_min`
   - `lidar.range_max`
   - `lidar.fov_deg`

@@ -118,14 +118,23 @@ bool SenseConeBBoxPubNode::LoadProcessorConfig()
     }
     const YAML::Node root = *config_opt;
 
-    if (!root["lidar"] || !root["lidar"]["mount"])
+    if (!root["lidar"])
     {
-        RCLCPP_ERROR(this->get_logger(), "lidar config missing key: lidar.mount");
+        RCLCPP_ERROR(this->get_logger(), "lidar config missing key: lidar");
         return false;
     }
 
     const auto lidar = root["lidar"];
-    const auto mount = lidar["mount"];
+
+    // 雷达挂载唯一真源：racecar.yaml sensors.lidar（相对 base_link/CG），
+    // 与 xacro / TFPubNode 同源，禁止在本地 yaml 保留副本。
+    auto mount_opt = LoadPackageYaml("hps_description", "racecar.yaml");
+    if (!mount_opt || !(*mount_opt)["sensors"] || !(*mount_opt)["sensors"]["lidar"])
+    {
+        RCLCPP_ERROR(this->get_logger(), "racecar.yaml missing sensors.lidar (vehicle mount source).");
+        return false;
+    }
+    const auto mount = (*mount_opt)["sensors"]["lidar"];
 
     sense_cone_bbox_pub::SenseConeBBoxMapProcessor::Config cfg;
     cfg.mount.x = mount["x"].as<double>();

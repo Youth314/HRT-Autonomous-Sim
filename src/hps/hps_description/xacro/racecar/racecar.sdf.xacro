@@ -4,16 +4,20 @@
   <xacro:arg name="config_file" default=""/>
   <!-- 从 YAML 加载模型参数 -->
   <xacro:property name="cfg" value="${xacro.load_yaml('$(arg config_file)')}"/>
-  <!-- 由 core_plugin 几何参数统一驱动轮子位置与尺寸 -->
-  <xacro:property name="front_axle_x" value="${cfg['core_plugin']['cog_to_front_axle']}"/>
-  <xacro:property name="rear_axle_x" value="${cfg['core_plugin']['cog_to_rear_axle']}"/>
-  <xacro:property name="half_track" value="${0.5 * cfg['core_plugin']['track_width']}"/>
-  <xacro:property name="wheel_radius" value="${cfg['core_plugin']['wheel_radius']}"/>
-  <!-- IMU 各轴噪声参数别名（来自 racecar.yaml 的 imu.noise） -->
-  <xacro:property name="imu_gyro_noise" value="${cfg['imu']['noise']['angular_velocity']}"/>
-  <xacro:property name="imu_accel_noise" value="${cfg['imu']['noise']['linear_acceleration']}"/>
-  <!-- 轮子网格视觉在当前模型中的中心高度沿用历史配置（0），避免视觉错位 -->
-  <xacro:property name="wheel_center_z" value="0.0"/>
+  <!-- 车辆局部几何（唯一真源：racecar.yaml 的 geometry 段，CG 为原点）统一驱动
+       轮子位置/尺寸与碰撞体，与 RacecarMeshPubNode / TFPubNode 等消费端同源 -->
+  <xacro:property name="front_axle_x" value="${cfg['geometry']['cog_to_front_axle']}"/>
+  <xacro:property name="rear_axle_x" value="${cfg['geometry']['cog_to_rear_axle']}"/>
+  <xacro:property name="half_track" value="${0.5 * cfg['geometry']['track_width']}"/>
+  <xacro:property name="wheel_radius" value="${cfg['geometry']['wheel_radius']}"/>
+  <xacro:property name="wheel_length" value="${cfg['geometry']['wheel_length']}"/>
+  <!-- 轮心 z 相对 CG（避免视觉错位；当前为 0 = 轮心与 CG 同高） -->
+  <xacro:property name="wheel_center_z" value="${cfg['geometry']['wheel_center_z']}"/>
+  <!-- 车身包络碰撞盒位姿（相对 CG，接触检测源） -->
+  <xacro:property name="body_collision_pose" value="${cfg['geometry']['body_collision_pose']}"/>
+  <!-- 传感器挂载（唯一真源：racecar.yaml 的 sensors 段，相对 CG） -->
+  <xacro:property name="lidar_mount_pose"
+    value="${'%.4f %.4f %.4f %.4f %.4f %.4f' % (float(cfg['sensors']['lidar']['x']), float(cfg['sensors']['lidar']['y']), float(cfg['sensors']['lidar']['z']), float(cfg['sensors']['lidar']['roll']), float(cfg['sensors']['lidar']['pitch']), float(cfg['sensors']['lidar']['yaw']))}"/>
   <!-- racecar 主模型 -->
   <model name="${cfg['racecar']['name']}" canonical_link="chassis">
     <static>${'true' if cfg['racecar']['static'] else 'false'}</static>
@@ -32,12 +36,13 @@
       <neural_python_executable>${cfg['core_plugin']['neural_python_executable']}</neural_python_executable>
       <neural_history_length>${cfg['core_plugin']['neural_history_length']}</neural_history_length>
 
-      <!-- 几何参数：仍由 core_plugin 提供，同时用于拼装物理模型（轮子位置/尺寸）。
-           其余动力学参数改由 vehicle_model_config 指向的模型配置文件提供 -->
-      <COG_to_front_axle>${cfg['core_plugin']['cog_to_front_axle']}</COG_to_front_axle>
-      <COG_to_rear_axle>${cfg['core_plugin']['cog_to_rear_axle']}</COG_to_rear_axle>
-      <track_width>${cfg['core_plugin']['track_width']}</track_width>
-      <wheel_radius>${cfg['core_plugin']['wheel_radius']}</wheel_radius>
+      <!-- 几何参数：由 racecar.yaml geometry 段提供，注入 SDF 供 RacecarCorePlugin
+           读取（同时用于拼装物理模型）。其余动力学参数由 vehicle_model_config 指向的
+           模型配置文件提供 -->
+      <COG_to_front_axle>${cfg['geometry']['cog_to_front_axle']}</COG_to_front_axle>
+      <COG_to_rear_axle>${cfg['geometry']['cog_to_rear_axle']}</COG_to_rear_axle>
+      <track_width>${cfg['geometry']['track_width']}</track_width>
+      <wheel_radius>${cfg['geometry']['wheel_radius']}</wheel_radius>
 
       <!-- debug snapshot 参数 -->
       <debug_snapshot_output_dir>${cfg['core_plugin']['debug_snapshot_output_dir']}</debug_snapshot_output_dir>
@@ -61,14 +66,9 @@
     <plugin name="ConeContactPlugin" filename="libcone_contact_plugin.so">
     </plugin>
 
-    <!-- 雷达坐标系 -->
+    <!-- 雷达坐标系（相对 CG，来自 racecar.yaml sensors.lidar） -->
     <frame name="lidar_frame" attached_to="chassis">
-      <pose>${cfg['frames']['lidar_pose']}</pose>
-    </frame>
-
-    <!-- IMU 坐标系 -->
-    <frame name="imu_frame" attached_to="chassis">
-      <pose>${cfg['frames']['imu_pose']}</pose>
+      <pose>${lidar_mount_pose}</pose>
     </frame>
 
     <!-- 车身 -->
@@ -85,9 +85,10 @@
       <collision name="chassis_collision">
         <!-- 车身包络碰撞盒（原 body_collision 并入，chassis 仅此一个碰撞体）：
              作为 contact sensor 的检测源与锥桶产生接触。
-             底面在 chassis 系 z=-0.15（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间。
+             位姿来自 racecar.yaml geometry.body_collision_pose（相对 CG）：
+             底面在 CG 下 0.15m（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间。
              车辆为 kinematic，碰撞体不参与物理求解，仅用于接触检测 -->
-        <pose>0.35 0 0.1 0 0 0</pose>
+        <pose>${body_collision_pose}</pose>
         <geometry>
           <box>
             <size>2.8 1.5 0.5</size>
@@ -108,12 +109,13 @@
       <!-- 惯性参数已停用：当前所有 link 均为 kinematic（幽灵车），位姿由
            RacecarCorePlugin 每步直接写回，物理引擎不对本模型做刚体积分，
            mass/inertia 完全不参与计算。整车质量与偏航惯量由插件参数
-           core_plugin.mass / core_plugin.yaw_inertia 提供。
+           core_plugin.mass / core_plugin.yaw_inertia 提供（现移至
+           config/vehicle_models/<模型>.yaml）。
            省略 inertial 时 sdformat 会填入默认惯性，对 kinematic link 无影响。
-           停用前的取值（racecar.yaml chassis 段）：
+           停用前的取值（历史 racecar.yaml chassis 段）：
              mass 225.0，ixx 16.3，iyy 33.6，izz 31.27，非对角项全为 0
            若将来改为动态刚体、把刚体积分交给物理引擎，需恢复本段，并与
-           core_plugin 的质量/惯量参数保持一致（否则两套质量会打架）。 -->
+           动力学参数保持一致（否则两套质量会打架）。 -->
 
       <!-- 雷达位置可视化 -->
       <visual name="lidar_visual">
@@ -173,27 +175,6 @@
         </sensor>
       </xacro:if>
 
-      <!-- IMU 传感器 -->
-      <sensor name="imu_sensor" type="imu">
-        <pose relative_to="imu_frame">0 0 0 0 0 0</pose>
-        <always_on>${cfg['imu']['always_on']}</always_on>
-        <update_rate>${cfg['imu']['update_rate']}</update_rate>
-        <visualize>${'true' if cfg['imu']['visualize'] else 'false'}</visualize>
-        <topic>${cfg['imu']['topic']}</topic>
-        <!-- 各轴高斯噪声（racecar.yaml imu.noise 驱动；stddev=0 即关闭） -->
-        <imu>
-          <angular_velocity>
-            <x><noise type="gaussian"><mean>0.0</mean><stddev>${imu_gyro_noise['x']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_gyro_noise['x']['bias_stddev']}</bias_stddev></noise></x>
-            <y><noise type="gaussian"><mean>0.0</mean><stddev>${imu_gyro_noise['y']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_gyro_noise['y']['bias_stddev']}</bias_stddev></noise></y>
-            <z><noise type="gaussian"><mean>0.0</mean><stddev>${imu_gyro_noise['z']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_gyro_noise['z']['bias_stddev']}</bias_stddev></noise></z>
-          </angular_velocity>
-          <linear_acceleration>
-            <x><noise type="gaussian"><mean>0.0</mean><stddev>${imu_accel_noise['x']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_accel_noise['x']['bias_stddev']}</bias_stddev></noise></x>
-            <y><noise type="gaussian"><mean>0.0</mean><stddev>${imu_accel_noise['y']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_accel_noise['y']['bias_stddev']}</bias_stddev></noise></y>
-            <z><noise type="gaussian"><mean>0.0</mean><stddev>${imu_accel_noise['z']['stddev']}</stddev><bias_mean>0.0</bias_mean><bias_stddev>${imu_accel_noise['z']['bias_stddev']}</bias_stddev></noise></z>
-          </linear_acceleration>
-        </imu>
-      </sensor>
     </link>
 
     <!-- 左前轮 -->
@@ -201,7 +182,7 @@
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${front_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
-           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_lf_visual">
@@ -220,7 +201,7 @@
         <geometry>
           <cylinder>
             <radius>${wheel_radius}</radius>
-            <length>${cfg['wheel']['length']}</length>
+            <length>${wheel_length}</length>
           </cylinder>
         </geometry>
       </collision>
@@ -232,7 +213,7 @@
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${front_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
-           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_rf_visual">
@@ -249,7 +230,7 @@
         <geometry>
           <cylinder>
             <radius>${wheel_radius}</radius>
-            <length>${cfg['wheel']['length']}</length>
+            <length>${wheel_length}</length>
           </cylinder>
         </geometry>
       </collision>
@@ -261,7 +242,7 @@
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${-rear_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
-           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_lb_visual">
@@ -278,7 +259,7 @@
         <geometry>
           <cylinder>
             <radius>${wheel_radius}</radius>
-            <length>${cfg['wheel']['length']}</length>
+            <length>${wheel_length}</length>
           </cylinder>
         </geometry>
       </collision>
@@ -290,7 +271,7 @@
       <kinematic>true</kinematic>
       <pose relative_to="chassis">${-rear_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
       <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
-           停用前的取值（racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
+           停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
       <visual name="wheel_rb_visual">
@@ -307,7 +288,7 @@
         <geometry>
           <cylinder>
             <radius>${wheel_radius}</radius>
-            <length>${cfg['wheel']['length']}</length>
+            <length>${wheel_length}</length>
           </cylinder>
         </geometry>
       </collision>

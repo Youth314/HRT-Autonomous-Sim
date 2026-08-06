@@ -1,6 +1,12 @@
 # racecar 模型参数配置
 # 该文件由 load_racecar.launch.py 传入 xacro，用于组装完整 SDF。
-# 字段组织尽量与 models/racecar/model.sdf 的语义分段一致，便于对照维护。
+#
+# 本文件是车辆局部坐标系与车辆级参数的唯一真源（system config，运行时只读）。
+# 车辆局部坐标系以 CG（chassis 原点 = base_link）为原点，约定 x 前、y 左、z 上；
+# 所有局部相对位置（geometry / sensors）都以此为参照，各消费端一律读本文件：
+#   - Gazebo 侧：xacro 读取并生成 SDF（几何/挂载注入为 SDF 参数），hps_gazebo 插件经 SDF 读取
+#   - hps_core 侧：节点经 ManagedNode::LoadPackageYaml("hps_description", "racecar.yaml") 直读
+# 禁止在任何消费端各自硬编码副本。详见 docs/design/coordinate-system.md。
 
 racecar:
   # Gazebo 中实体名称（spawn 时可被 launch 参数 entity_name 覆盖）
@@ -20,7 +26,7 @@ core_plugin:
   #   DynamicBicycleModel   -> config/vehicle_models/dynamic_bicycle.yaml
   #       （完整自持，含其自身几何/轮胎/气动/输入范围，EUFS 原值）
   #   PacejkaFourWheelModel -> config/vehicle_models/pacejka_four_wheel.yaml
-  #       （质量/惯量/执行器/轮胎/气动/Ackermann；几何除外——几何仍来自下方 core_plugin，
+  #       （质量/惯量/执行器/轮胎/气动/Ackermann；几何除外——几何来自下方 geometry 段，
   #        因为它同时驱动 xacro 拼装物理模型）
   # NeuralModel 的参数仍在下方 Neural Model 段内联。
   # 需要覆盖时（如指向自定义变体），改为显式绝对路径即可。
@@ -33,18 +39,6 @@ core_plugin:
   neural_model_config_path: ""
   neural_python_executable: /home/youth/anaconda3/envs/neural-dynamics/bin/python
   neural_history_length: 10
-
-  # ==================== 几何参数 ====================
-  # 用于 xacro 拼装物理模型（轮子位置/尺寸），同时是 RacecarCorePlugin 从 SDF
-  # 读到的几何基线；Pacejka 的动力学几何即取自此处，其余动力学参数见其配置文件。
-  # 质心到前轴距离（m）
-  cog_to_front_axle: 0.819
-  # 质心到后轴距离（m）
-  cog_to_rear_axle: 0.711
-  # 轮距（左右对称，m）
-  track_width: 1.4
-  # 轮胎半径（m）
-  wheel_radius: 0.2525
 
   # ==================== 已移入 config/vehicle_models/<模型>.yaml 的参数 ====================
   # 以下整车模型专属动力学参数不再内联于此，改由 vehicle_model_config 指向的
@@ -69,33 +63,39 @@ core_plugin:
   # 每步是否立即 flush
   debug_snapshot_flush_every_step: true
 
+# ==================== 车辆局部几何（唯一真源，CG 为原点） ====================
+# 用于 xacro 拼装物理模型（轮子位置/尺寸/碰撞体），同时是 RacecarCorePlugin 从
+# SDF 读到的几何基线；Pacejka 的动力学几何即取自 SDF。其余动力学参数见 vehicle_models/。
+geometry:
+  # 质心到前轴距离（m）
+  cog_to_front_axle: 0.819
+  # 质心到后轴距离（m）
+  cog_to_rear_axle: 0.711
+  # 轮距（左右对称，m）
+  track_width: 1.4
+  # 轮胎半径（m）
+  wheel_radius: 0.2525
+  # 轮胎碰撞圆柱长度（m）
+  wheel_length: 0.2
+  # 轮心 z 相对 CG（m）
+  wheel_center_z: 0.0
+  # 车身包络碰撞盒位姿（相对 CG 的 x y z roll pitch yaw）：
+  # 作为 contact sensor 的检测源，底面在 CG 下 0.15m（离地约 0.10m）
+  body_collision_pose: "0.35 0 0.1 0 0 0"
+
+# ==================== 传感器挂载（唯一真源，相对 CG） ====================
+# 各传感器相对 CG（chassis 原点）的安装位姿；odom/INS 以 CG 为原点，无需挂载。
+sensors:
+  # 激光雷达挂载（相对 CG）
+  lidar: {x: 0.8, y: 0.0, z: 0.5, roll: 0, pitch: 0, yaw: 0}
+
 odom_pub:
   # OdomPubPlugin 发布频率（Hz）
   rate_hz: 500
 
-frames:
-  # 雷达坐标系相对 chassis 的位姿
-  lidar_pose: "0.8 0 0.5 0 0 0"
-  # IMU 坐标系相对 chassis 的位姿
-  imu_pose: "0 0 0 0 0 0"
-
-chassis:
-  # 车身惯性参数已停用：所有 link 均为 kinematic（幽灵车），位姿由 RacecarCorePlugin
-  # 直接写回，物理引擎不做刚体积分，这些值不参与任何计算。整车质量与偏航惯量
-  # 请改 core_plugin.mass / core_plugin.yaw_inertia。
-  # 若将来把刚体积分交给物理引擎，需恢复本段与 racecar.sdf.xacro 里对应的
-  # inertial 块，并与 core_plugin 的质量/惯量保持一致。
-  # inertial_mass: 225.0        # 原配置为 140.0
-  # inertia:
-  #   ixx: 16.3
-  #   ixy: 0.0
-  #   ixz: 0.0
-  #   iyy: 33.6
-  #   iyz: 0.0
-  #   izz: 31.27                # 原配置为 47.9
-
 lidar:
-  # ==================== 激光雷达参数 ====================
+  # ==================== 激光雷达传感器参数 ====================
+  # 注：传感器挂载见 sensors.lidar；此处为扫描/量程/噪声等传感参数。
   # 传感器开关：false 时完全关闭 gpu_lidar 传感器（用于排查 GPU 雷达导致的
   # gz 关闭挂起；平时应恢复为 true）
   enabled: true
@@ -134,37 +134,3 @@ lidar:
   always_on: true
   # 是否在 Gazebo 中显示雷达可视化
   visualize: false
-
-imu:
-  # ==================== IMU 参数 ====================
-  topic: /sim/imu
-  update_rate: 1
-  always_on: true
-  visualize: true
-  # IMU 高斯噪声，经 SDF <imu><noise> 生效；stddev=0 即关闭
-  # stddev: 白噪声标准差；bias_stddev: 常值偏置标准差
-  # 参考量级：陀螺 stddev 0.002 rad/s，加速度计 stddev 0.02 m/s^2
-  # 注意：Gazebo SDF 噪声不支持固定 seed
-  noise:
-    angular_velocity:
-      x: {stddev: 0.0, bias_stddev: 0.0}
-      y: {stddev: 0.0, bias_stddev: 0.0}
-      z: {stddev: 0.0, bias_stddev: 0.0}
-    linear_acceleration:
-      x: {stddev: 0.0, bias_stddev: 0.0}
-      y: {stddev: 0.0, bias_stddev: 0.0}
-      z: {stddev: 0.0, bias_stddev: 0.0}
-
-wheel:
-  # ==================== 轮胎几何参数 ====================
-  # 碰撞圆柱长度（m）。半径取 core_plugin.wheel_radius，此处不再单列
-  length: 0.2
-  # 轮惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）：
-  # mass: 0.001                 # 原配置为 10.0
-  # inertia:
-  #   ixx: 0.000001             # 原配置为 0.3
-  #   ixy: 0.0
-  #   ixz: 0.0
-  #   iyy: 0.000001             # 原配置为 0.2
-  #   iyz: 0.0
-  #   izz: 0.000001             # 原配置为 0.2

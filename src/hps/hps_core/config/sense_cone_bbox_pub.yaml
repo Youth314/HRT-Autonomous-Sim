@@ -1,11 +1,7 @@
 # sense_cone_bbox_pub 仿真感知配置
 lidar:
-  # 雷达相对车辆坐标系的安装位姿（x前、y左、z上，yaw绕z）
-  mount:
-    x: 0.0
-    y: 0.0
-    z: 0.5
-    yaw: 0.0
+  # 雷达安装位姿不再在此定义：唯一真源为 hps_description/config/racecar.yaml 的
+  # sensors.lidar（相对 base_link/CG），本节点运行时直读，见 docs/design/coordinate-system.md。
 
   # 雷达可见范围
   range_min: 0.0

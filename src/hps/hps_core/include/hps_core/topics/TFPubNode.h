@@ -27,7 +27,7 @@ private:
   rclcpp::Publisher<tf2_msgs::msg::TFMessage>::SharedPtr tf_static_pub_;
   void publishTFStatic();
 
-  // 订阅 /sim/odom 话题，获取车辆位姿用于计算 map->lidar 变换
+  // 订阅 /sim/odom 话题，获取车辆位姿用于计算 map->base_link 变换
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_subscription_;
   void onOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
   std::mutex odom_mutex_;
@@ -43,7 +43,15 @@ private:
   bool loadTFConfig();
   void appendTransform(const YAML::Node& transform_config, tf2_msgs::msg::TFMessage& tf_msg, bool is_static);
   bool appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg);
-  bool appendMapToLidarFromOdom(tf2_msgs::msg::TFMessage& tf_msg);
+  bool appendMapToBaseLinkFromOdom(tf2_msgs::msg::TFMessage& tf_msg);
+
+  // 雷达挂载（racecar.yaml sensors.lidar，相对 base_link/CG）：
+  // 用于发布静态 base_link->lidar TF，单一真源见 docs/design/coordinate-system.md
+  struct LidarMount { double x, y, z, roll, pitch, yaw; };
+  bool LoadLidarMount();
+  bool AppendBaseLinkToLidar(tf2_msgs::msg::TFMessage& tf_msg);
+  bool lidar_mount_loaded_ = false;
+  LidarMount lidar_mount_{};
 };
 
 } // namespace hps

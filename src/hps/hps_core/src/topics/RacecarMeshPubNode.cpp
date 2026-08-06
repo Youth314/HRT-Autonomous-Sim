@@ -107,17 +107,19 @@ bool RacecarMeshPubNode::LoadTrackAndGeometry()
 
 bool RacecarMeshPubNode::LoadRacecarGeometry(const YAML::Node& root)
 {
-    const YAML::Node core = root["core_plugin"];
-    if (!core)
+    // 车辆局部几何唯一真源：racecar.yaml 的 geometry 段（CG 为原点），
+    // 与 xacro / RacecarCorePlugin（经 SDF）同源。
+    const YAML::Node geometry = root["geometry"];
+    if (!geometry)
     {
-        RCLCPP_ERROR(this->get_logger(), "racecar.yaml missing core_plugin section.");
+        RCLCPP_ERROR(this->get_logger(), "racecar.yaml missing geometry section.");
         return false;
     }
     try
     {
-        front_axle_x_ = core["cog_to_front_axle"].as<double>();
-        rear_axle_x_ = core["cog_to_rear_axle"].as<double>();
-        half_track_ = 0.5 * core["track_width"].as<double>();
+        front_axle_x_ = geometry["cog_to_front_axle"].as<double>();
+        rear_axle_x_ = geometry["cog_to_rear_axle"].as<double>();
+        half_track_ = 0.5 * geometry["track_width"].as<double>();
     }
     catch (const std::exception& e)
     {

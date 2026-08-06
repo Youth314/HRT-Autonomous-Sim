@@ -17,6 +17,7 @@
 
 - [节点生命周期与受控关闭设计](design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍（备选方案与后果）；基类同时承担系统配置统一加载（`LoadPackageYaml` 等，原 NodeConfig 已并入）
 - [锥桶碰撞检测设计](design/cone-collision-detection.md)：contact sensor 方案的完整约束推导与最终形态（为什么锥桶是"无重力大质量动态体"等）
+- [车辆坐标系系统设计](design/coordinate-system.md)：车辆局部坐标系约定（CG/base_link 参考系）、全部局部相对位置、TF 树、racecar.yaml 唯一真源与消费端同步机制、全局 world↔map 深审挂起项
 - [新老仿真功能对比与迁移取舍](design/legacy-sim-comparison.md)：与老仿真（Simulation_ws / EUFS 魔改版）的逐项功能对比，列出值得吸收的功能（含源文件位置与迁移建议）、不带过来的糟粕与理由、两代共同缺口、算法接口对照表
 - [TrackProvider 设计与实施计划](design/track-provider-plan.md)：赛道信息统一门面——三坐标系模型、API 蓝图、已定决策与分期实施清单
 - [赛道中线流水线计划](design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的设计与曲线契约、editor 编辑体验与消费端分期（第 1、2 期已完成）

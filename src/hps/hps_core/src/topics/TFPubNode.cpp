@@ -27,6 +27,7 @@ TFPubNode::TFPubNode() : common::ManagedNode("tf_pub_node")
 
     // 加载配置并发布（LoadPackageYaml 内部已处理定位/解析异常）
     if (loadTFConfig()) {
+        LoadLidarMount();   // 加载雷达挂载（racecar.yaml sensors.lidar），失败仅告警
         publishTFStatic();
         publishTF();
         publish_timer_ = this->create_wall_timer(
@@ -87,8 +88,8 @@ void TFPubNode::publishTF()
             }
         }
 
-        // 添加 map->lidar 变换（从 /sim/odom 获取）
-        appendMapToLidarFromOdom(*tf_msg);
+        // 添加 map->base_link 变换（从 /sim/odom 获取，即车辆 CG 位姿）
+        appendMapToBaseLinkFromOdom(*tf_msg);
 
         if (!tf_msg->transforms.empty()) {
             tf_pub_->publish(*tf_msg);
@@ -122,6 +123,7 @@ void TFPubNode::publishTFStatic()
         }
 
         appendWorldToMapFromLaunch(*tf_msg);
+        AppendBaseLinkToLidar(*tf_msg);
 
         if (!tf_msg->transforms.empty()) {
             tf_static_pub_->publish(*tf_msg);
@@ -237,43 +239,99 @@ void TFPubNode::onOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
     has_odom_data_ = true;
 }
 
-bool TFPubNode::appendMapToLidarFromOdom(tf2_msgs::msg::TFMessage& tf_msg)
+bool TFPubNode::LoadLidarMount()
+{
+    // 雷达挂载唯一真源：racecar.yaml 的 sensors.lidar（相对 base_link/CG）。
+    auto config_opt = LoadPackageYaml("hps_description", "racecar.yaml");
+    if (!config_opt) {
+        RCLCPP_WARN(this->get_logger(),
+            "Failed to load racecar.yaml, base_link->lidar static TF disabled.");
+        return false;
+    }
+    const YAML::Node sensors = (*config_opt)["sensors"];
+    const YAML::Node lidar = sensors ? sensors["lidar"] : YAML::Node();
+    if (!lidar) {
+        RCLCPP_WARN(this->get_logger(),
+            "racecar.yaml missing sensors.lidar, base_link->lidar static TF disabled.");
+        return false;
+    }
+    try {
+        lidar_mount_.x = lidar["x"].as<double>();
+        lidar_mount_.y = lidar["y"].as<double>();
+        lidar_mount_.z = lidar["z"].as<double>();
+        lidar_mount_.roll = lidar["roll"].as<double>();
+        lidar_mount_.pitch = lidar["pitch"].as<double>();
+        lidar_mount_.yaw = lidar["yaw"].as<double>();
+    } catch (const std::exception& e) {
+        RCLCPP_WARN(this->get_logger(), "Failed to parse sensors.lidar: %s", e.what());
+        return false;
+    }
+    lidar_mount_loaded_ = true;
+    return true;
+}
+
+bool TFPubNode::AppendBaseLinkToLidar(tf2_msgs::msg::TFMessage& tf_msg)
+{
+    if (!lidar_mount_loaded_) {
+        return false;
+    }
+    try {
+        geometry_msgs::msg::TransformStamped transform;
+        transform.header.stamp = rclcpp::Time(0);
+        transform.header.frame_id = "base_link";
+        transform.child_frame_id = "lidar";
+        transform.transform.translation.x = lidar_mount_.x;
+        transform.transform.translation.y = lidar_mount_.y;
+        transform.transform.translation.z = lidar_mount_.z;
+        tf2::Quaternion q;
+        q.setRPY(lidar_mount_.roll, lidar_mount_.pitch, lidar_mount_.yaw);
+        transform.transform.rotation.x = q.x();
+        transform.transform.rotation.y = q.y();
+        transform.transform.rotation.z = q.z();
+        transform.transform.rotation.w = q.w();
+
+        tf_msg.transforms.push_back(transform);
+        RCLCPP_INFO(this->get_logger(), "Prepared static TF 'base_link_lidar': base_link -> lidar");
+        return true;
+    } catch (const std::exception& e) {
+        RCLCPP_ERROR(this->get_logger(), "Error appending base_link->lidar static TF: %s", e.what());
+    }
+    return false;
+}
+
+bool TFPubNode::appendMapToBaseLinkFromOdom(tf2_msgs::msg::TFMessage& tf_msg)
 {
     std::lock_guard<std::mutex> lock(odom_mutex_);
 
     if (!has_odom_data_ || !latest_odom_msg_) {
-        RCLCPP_DEBUG(this->get_logger(), "No /sim/odom data available yet, skip map->lidar dynamic TF");
+        RCLCPP_DEBUG(this->get_logger(), "No /sim/odom data available yet, skip map->base_link dynamic TF");
         return false;
     }
 
     try {
-        // 从 /sim/odom 获取位姿信息
-        // /sim/odom 提供的是 world 坐标系下的车辆位姿
-        // 我们需要将其转换为 map->lidar 的变换
-
+        // /sim/odom 提供的是 world 坐标系下的车辆 CG 位姿（模型原点 = base_link）。
+        // 这里直接作为 map->base_link 发布；world<->map 的偏移关系在
+        // docs/design/coordinate-system.md 的全局部分标注，待后续深审。
         const auto& pose = latest_odom_msg_->pose.pose;
 
-        // 发布 map -> lidar 变换
-        geometry_msgs::msg::TransformStamped transform_map_to_lidar;
-        transform_map_to_lidar.header.stamp = this->get_clock()->now();
-        transform_map_to_lidar.header.frame_id = "map";
-        transform_map_to_lidar.child_frame_id = "lidar";
+        // 发布 map -> base_link 变换
+        geometry_msgs::msg::TransformStamped transform_map_to_base_link;
+        transform_map_to_base_link.header.stamp = this->get_clock()->now();
+        transform_map_to_base_link.header.frame_id = "map";
+        transform_map_to_base_link.child_frame_id = "base_link";
 
-        // 使用 /sim/odom 中的位置作为平移
-        transform_map_to_lidar.transform.translation.x = pose.position.x;
-        transform_map_to_lidar.transform.translation.y = pose.position.y;
-        transform_map_to_lidar.transform.translation.z = pose.position.z;
+        transform_map_to_base_link.transform.translation.x = pose.position.x;
+        transform_map_to_base_link.transform.translation.y = pose.position.y;
+        transform_map_to_base_link.transform.translation.z = pose.position.z;
+        transform_map_to_base_link.transform.rotation = pose.orientation;
 
-        // 使用 /sim/odom 中的方向作为旋转（四元数）
-        transform_map_to_lidar.transform.rotation = pose.orientation;
+        tf_msg.transforms.push_back(transform_map_to_base_link);
 
-        tf_msg.transforms.push_back(transform_map_to_lidar);
-
-        RCLCPP_DEBUG(this->get_logger(), "Published dynamic TF 'map_to_lidar': map -> lidar");
+        RCLCPP_DEBUG(this->get_logger(), "Published dynamic TF 'map_to_base_link': map -> base_link");
         return true;
 
     } catch (const std::exception& e) {
-        RCLCPP_ERROR(this->get_logger(), "Error appending map->lidar dynamic TF from /sim/odom: %s", e.what());
+        RCLCPP_ERROR(this->get_logger(), "Error appending map->base_link dynamic TF from /sim/odom: %s", e.what());
     }
 
     return false;

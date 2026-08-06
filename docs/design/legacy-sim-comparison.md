@@ -128,7 +128,7 @@
 - **圈速计时 / 性能统计**：两边都只有消息定义（老仿真 `eufs_msgs/LapStats.msg`），无运行时实现
 - **完赛自动判定**：新仿真 COMPLETE 事件无触发源；老仿真靠算法侧发 `/ros_can/mission_completed`
 - **批量实验编排**：新仿真有原料（`--gui false` 无人值守 + `command_replay_node` 回放 + debug snapshot CSV），但无编排脚本
-- **IMU 桥接**：新仿真 IMU `update_rate: 1` 且未在 `ros_gz_bridge.yaml` 注册（老仿真的 IMU 数据也是 INS 插件合成的，同样没走 Gazebo IMU 传感器）
+- **IMU 桥接**：新仿真物理 IMU 已删除（2026-08，幽灵车下无意义且零消费者，见 [coordinate-system.md](coordinate-system.md)）；将来算法若需 IMU，走 hps_core 合成路线（仿 INSOutput 从 odom 派生）
 
 ---
 

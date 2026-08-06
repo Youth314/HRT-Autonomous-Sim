@@ -27,6 +27,10 @@ main() {
     # 构建前先做 schema + 语义校验，任一错误即终止构建（仅全量构建执行）。
     hps_log "validating track JSON files"
     python3 src/tools/track/validate_tracks.py
+    # 车辆局部坐标系唯一真源（racecar.yaml geometry/sensors）结构校验，
+    # 并确保感知层未残留挂载副本（见 docs/design/coordinate-system.md）。
+    hps_log "validating racecar.yaml vehicle coordinate config"
+    python3 src/tools/vehicle/validate_vehicle_config.py
     packages=("${FULL_PACKAGES[@]}")
   fi
 
