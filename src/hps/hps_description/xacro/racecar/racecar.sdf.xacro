@@ -83,18 +83,10 @@
       </visual>
 
       <collision name="chassis_collision">
-        <!-- 车身基础碰撞体采用小球；碰撞检测由下方 body_collision 包络盒负责 -->
-        <pose>0 0 0 0 0 0</pose>
-        <geometry>
-          <sphere>
-            <radius>0.05</radius>
-          </sphere>
-        </geometry>
-      </collision>
-
-      <collision name="body_collision">
-        <!-- 车身包络碰撞盒：作为 contact sensor 的检测源与锥桶产生接触。
-             底面在 chassis 系 z=-0.15（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间 -->
+        <!-- 车身包络碰撞盒（原 body_collision 并入，chassis 仅此一个碰撞体）：
+             作为 contact sensor 的检测源与锥桶产生接触。
+             底面在 chassis 系 z=-0.15（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间。
+             车辆为 kinematic，碰撞体不参与物理求解，仅用于接触检测 -->
         <pose>0.35 0 0.1 0 0 0</pose>
         <geometry>
           <box>
@@ -103,11 +95,11 @@
         </geometry>
       </collision>
 
-      <!-- 锥桶接触传感器：仅监测 body_collision 的接触，需要 world 中加载 contact-system。
+      <!-- 锥桶接触传感器：仅监测 chassis_collision 的接触，需要 world 中加载 contact-system。
            注意：Fortress 忽略 <topic> 覆盖，实际话题为 scoped 默认路径，由 ConeContactPlugin 自动拼接 -->
       <sensor name="cone_contact_sensor" type="contact">
         <contact>
-          <collision>body_collision</collision>
+          <collision>chassis_collision</collision>
         </contact>
         <always_on>1</always_on>
         <update_rate>100</update_rate>
@@ -220,6 +212,10 @@
         </geometry>
       </visual>
 
+      <!-- 轮子碰撞体已停用（kinematic 下无物理作用，接触检测仅靠 chassis_collision，
+           停用以减少窄相检测配对）。若将来切回真物理驱动（static:false + 恢复
+           inertial），需恢复下面整个 collision 块 -->
+      <!--
       <collision name="wheel_lf_collision">
         <geometry>
           <cylinder>
@@ -228,6 +224,7 @@
           </cylinder>
         </geometry>
       </collision>
+      -->
     </link>
 
     <!-- 右前轮 -->
@@ -246,6 +243,8 @@
         </geometry>
       </visual>
 
+      <!-- 轮子碰撞体已停用：原因同 wheel_lf_collision -->
+      <!--
       <collision name="wheel_rf_collision">
         <geometry>
           <cylinder>
@@ -254,6 +253,7 @@
           </cylinder>
         </geometry>
       </collision>
+      -->
     </link>
 
     <!-- 左后轮 -->
@@ -272,6 +272,8 @@
         </geometry>
       </visual>
 
+      <!-- 轮子碰撞体已停用：原因同 wheel_lf_collision -->
+      <!--
       <collision name="wheel_lb_collision">
         <geometry>
           <cylinder>
@@ -280,6 +282,7 @@
           </cylinder>
         </geometry>
       </collision>
+      -->
     </link>
 
     <!-- 右后轮 -->
@@ -298,6 +301,8 @@
         </geometry>
       </visual>
 
+      <!-- 轮子碰撞体已停用：原因同 wheel_lf_collision -->
+      <!--
       <collision name="wheel_rb_collision">
         <geometry>
           <cylinder>
@@ -306,6 +311,7 @@
           </cylinder>
         </geometry>
       </collision>
+      -->
     </link>
 
     <!-- 轮子与车架固连：当前 rigid-body 方案下保证整车作为一体运动 -->

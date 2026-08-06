@@ -1,7 +1,7 @@
 # 设计决策：车-锥桶碰撞检测
 
 - 状态：已实施（2026-07）
-- 相关代码：`hps_gazebo/ConeContactPlugin`、`hps_description/models/cones/*`、`racecar.sdf.xacro` 的 `body_collision` 与 `cone_contact_sensor`、`base.sdf.xacro` 的 contact-system、`ros_gz_bridge.yaml` 的 `/sim/cone_collision`
+- 相关代码：`hps_gazebo/ConeContactPlugin`、`hps_description/models/cones/*`、`racecar.sdf.xacro` 的 `chassis_collision`（包络盒）与 `cone_contact_sensor`、`base.sdf.xacro` 的 contact-system、`ros_gz_bridge.yaml` 的 `/sim/cone_collision`
 
 ## 背景与需求
 
@@ -30,7 +30,7 @@
 - static 模型不做动力学积分，与地面零接触，天然消除约束 4 的求解开销（RTF 保持 1.0）
 - 不显式声明 `<inertial>`——static 模型不做动力学积分，惯量完全无关；曾用 500 kg 大质量"锚定"锥桶，实测无惯量时检测照常触发后删除（2026-08）
 
-车辆侧：chassis 加 `body_collision` 包络盒（2.8×1.5×0.5 m，位姿 `0.35 0 0.1`，底面离地约 0.10 m；原 `chassis_collision` 是 0.05 m 小球，够不到锥桶），同 link 挂 `<sensor type="contact">`；world 加载 `contact-system`。
+车辆侧：chassis 的 `chassis_collision` 即包络盒（2.8×1.5×0.5 m，位姿 `0.35 0 0.1`，底面离地约 0.10 m；原 0.05 m 小球已并入移除，chassis 仅此一个碰撞体），同 link 挂 `<sensor type="contact">`；world 加载 `contact-system`。
 
 `ConeContactPlugin`（挂在车辆模型上）：
 

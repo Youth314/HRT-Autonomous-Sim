@@ -27,8 +27,12 @@
   </xacro:macro>
 
   <world name="default_world">
-    <physics name="1ms" type="bullet">
-      <max_step_size>0.001</max_step_size>
+    <!-- 物理步长 2ms：车辆为幽灵车（kinematic + RacecarCorePlugin 写回位姿），物理引擎
+         只做碰撞检测（锥桶接触），步长仅决定检测频率；车辆动力学由 Pacejka 内部
+         ≤1ms 子步推进（kMaxSubStep=0.001），不受引擎步长影响。2ms 将引擎循环降为
+         500Hz，且恰好保持 OdomPubPlugin（500Hz）每步一发的精确频率 -->
+    <physics name="2ms" type="bullet">
+      <max_step_size>0.002</max_step_size>
       <real_time_factor>1.0</real_time_factor>
     </physics>
 

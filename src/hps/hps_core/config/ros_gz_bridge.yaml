@@ -61,3 +61,11 @@
   ros_type_name: "tf2_msgs/msg/TFMessage"
   lazy: false
   direction: GZ_TO_ROS
+
+# 仿真性能统计（含 real_time_factor / iterations / sim_time / real_time / publishing_time）
+- gz_topic_name: "/world/default_world/stats"
+  gz_type_name: "gz.msgs.WorldStatistics"
+  ros_topic_name: "/sim/world_stats"
+  ros_type_name: "ros_gz_interfaces/msg/WorldStatistics"
+  lazy: false
+  direction: GZ_TO_ROS
