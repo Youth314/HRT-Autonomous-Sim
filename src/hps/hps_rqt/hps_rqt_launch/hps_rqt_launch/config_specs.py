@@ -16,6 +16,8 @@ class WidgetSpec:
     default: Any                                    # 配置侧默认值（与 launch.yaml 同单位）
     to_config: Callable[[Any], Any] = lambda v: v   # 控件值 -> 配置值
     from_config: Callable[[Any], Any] = lambda v: v  # 配置值 -> 控件值
+    config_file: str = ''                           # 对应节点系统配置文件（hps_core/config/<file>），配置按钮打开
+    config_button: str = ''                         # 打开该文件的按钮控件名；为空则不接线
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,9 @@ WIDGET_SPECS = [
     WidgetSpec('terminal_log_output', 'TerminalLogOutputCheckBox', 'bool', False),
     WidgetSpec('control_snapshot', 'ControlSnapshotCheckBox', 'bool', False),
     WidgetSpec('foxglove_bridge', 'FoxgloveBridgeCheckBox', 'bool', False),
-    WidgetSpec('planning_simulator_node', 'PlanningSimulatorNodeCheckBox', 'bool', False),
+    WidgetSpec('planning_simulator_node', 'PlanningSimulatorNodeCheckBox', 'bool', False,
+               config_file='planning_simulator.yaml',
+               config_button='PlanningSimulatorConfigPushButton'),
     # 执行器命令延迟：launch.yaml 存秒，UI 以毫秒显示
     WidgetSpec('command_delay', 'ControllerDelaySpinBox', 'value', 0.0,
                to_config=lambda ms: ms / 1000.0,

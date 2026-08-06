@@ -103,10 +103,10 @@ class ConfigControllerMixin:
                 'button': button,
             }
 
-    def _open_topic_config(self, spec):
-        """用系统默认编辑器打开该话题对应节点的配置文件（hps_core/config/<file>）。"""
-        if not spec.config_file:
-            print(f'[WARN] 话题 {spec.topic} 没有对应的节点配置文件。', flush=True)
+    def _open_system_config(self, config_file):
+        """用系统默认编辑器打开 hps_core/config/<file>（只读系统配置，symlink-install 下编辑直接落到源文件）。"""
+        if not config_file:
+            print('[WARN] 该配置项没有对应的节点配置文件。', flush=True)
             return
         try:
             package_share = get_package_share_directory('hps_core')
@@ -114,12 +114,20 @@ class ConfigControllerMixin:
             print(f'[ERROR] 获取 hps_core 包路径失败: {e}', flush=True)
             return
         # symlink-install 下 install/ 路径是软链，realpath 解析到真实的 src 路径，编辑直接落到源文件
-        path = os.path.realpath(os.path.join(package_share, 'config', spec.config_file))
+        path = os.path.realpath(os.path.join(package_share, 'config', config_file))
         if not os.path.exists(path):
             print(f'[ERROR] 配置文件不存在: {path}', flush=True)
             return
         print(f'[INFO] 打开配置文件: {path}', flush=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+    def _open_topic_config(self, spec):
+        """打开列表行话题对应节点的配置文件（hps_core/config/<file>）。"""
+        self._open_system_config(spec.config_file)
+
+    def _open_widget_config(self, spec):
+        """打开顶层配置项（如规划仿真节点）对应节点的配置文件（hps_core/config/<file>）。"""
+        self._open_system_config(spec.config_file)
 
     # ========================= 配置初始化 =========================
 
@@ -447,6 +455,9 @@ class ConfigControllerMixin:
             else:
                 widget.valueChanged.connect(
                     lambda value, s=spec: self._on_value_spec_changed(s, value))
+            if spec.config_button:
+                getattr(self._ui, spec.config_button).clicked.connect(
+                    lambda checked=False, s=spec: self._open_widget_config(s))
 
         # 话题配置项（注册表驱动）
         for spec in TOPIC_SPECS:
