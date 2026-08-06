@@ -36,6 +36,18 @@
       <real_time_factor>1.0</real_time_factor>
     </physics>
 
+    <!-- 物理引擎：使用 dartsim（默认）。
+         <physics> 元素上的 type 属性在 gz-sim6 中仅为标签（引擎名映射仅有 dart），
+         不控制引擎加载；实际引擎由插件的 <engine> 指定，缺省即 dartsim。
+         曾尝试用插件级 <engine> 强制加载 bullet（gz-physics5），实测不可用，已回退：
+         - bullet 的 FreeGroupFeatures::GetFreeGroupRootLink 未实现（恒返回 invalid，
+           上游 ign-physics5 至今未实现），导致 gz-sim6 对模型 WorldPoseCmd 的
+           位姿写回被静默丢弃 —— 幽灵车无法被 RacecarCorePlugin 移动；
+         - bullet 不支持 contact features（"doesn't support contact features"），
+           锥桶接触检测（cone_contact_sensor / ConeContactPlugin）彻底失效；
+         - bullet 的 ConstructSdfLink 忽略 <kinematic>/<gravity>，车辆所有 link 被
+           建成受重力动态刚体，碰撞盒落到地面把车钉住。
+         详见 docs/design/cone-collision-detection.md。 -->
     <plugin
       filename="libignition-gazebo-physics-system.so"
       name="ignition::gazebo::systems::Physics">

@@ -11,8 +11,8 @@
 
 以下每一条都经过实测确认，是理解当前实现的关键：
 
-1. **车辆是 static 模型**（`racecar.yaml` 的 `racecar.static`），由控制器（`DefaultDynamicsModel`）自积分动力学后每步直接设位姿（`WorldPoseCmd`）。物理引擎无法阻挡它的运动——"车穿过锥桶"是该架构的固有行为，不是 bug。
-2. **static-static 接触在 bullet 物理下会被计算**。早期"static-static 无接触"的结论来自 DART（`ignition`）时代；2026-07-29 换用 bullet 后（commit `0b42106`），实测（2026-08）：static 锥桶与 static 车重叠时 contact sensor 正常触发。锥桶已直接改为 `<static>true</static>`。
+1. **车辆是"幽灵车"**：`racecar.yaml` 的 `racecar.static: false`，且 5 个 link 全部 `<kinematic>true</kinematic>` + `<gravity>false</gravity>`。动力学由 `RacecarCorePlugin` 装配的整车模型（如 `PacejkaFourWheelModel`）自积分，每步以模型级 `WorldPoseCmd` 直接写回位姿。物理引擎不参与车辆刚体积分——"车穿过锥桶"是该架构的固有行为，不是 bug。
+2. **static 锥桶与幽灵车重叠时 contact sensor 会被触发**。引擎实际长期为 DART：gz-sim6 的 `<physics type>` 引擎名映射仅有 `dart`，早期把 `type="bullet"`（commit `0b42106`）当作引擎切换，实际静默回退 dartsim（日志恒定 `Loaded ignition::physics::dartsim::Plugin`），"static-static 接触在 bullet 下可算"的结论是 DART 时代误标。2026-08 用插件级 `<engine>` 真正加载 bullet 后接触检测彻底失效（见下文"引擎选择"）。锥桶为 `<static>true</static>`。
 3. **Fortress 不支持 `collide_without_contact`**（该特性仅存在于 Gazebo classic，未移植到 gz-physics/DART），无法实现"只检测、无力反馈"的幽灵碰撞体。
 4. **常规动态锥桶代价不可接受**：196 个带重力的动态锥桶持续压在地面上，DART 每步需求解 196 个持久接触，实测 RTF（real_time_factor，实时率）跌至 **0.095**，整个仿真慢约 10 倍。
 5. **Fortress 忽略 `<sensor><topic>` 覆盖**：contact sensor 实际发布在 scoped 默认路径（`/world/<world>/model/<model>/link/chassis/sensor/cone_contact_sensor/contact`），自定义话题名不生效。
@@ -24,9 +24,9 @@
 
 ## 最终方案
 
-锥桶为 **static 检测体**（4 个 `model.sdf` 统一处理，约束 2 随引擎切换失效后简化而来）：
+锥桶为 **static 检测体**（4 个 `model.sdf` 统一处理）：
 
-- `<static>true</static>` —— bullet 计算 static-static 接触，可被检测；static 锥桶天然静止、零位移
+- `<static>true</static>` —— DART 为 kinematic 幽灵车与 static 锥桶计算接触，contact sensor 可检测；static 锥桶天然静止、零位移
 - static 模型不做动力学积分，与地面零接触，天然消除约束 4 的求解开销（RTF 保持 1.0）
 - 不显式声明 `<inertial>`——static 模型不做动力学积分，惯量完全无关；曾用 500 kg 大质量"锚定"锥桶，实测无惯量时检测照常触发后删除（2026-08）
 
@@ -55,6 +55,16 @@
 - static 锥桶永不移动，感知真值（`sense_cone_bbox`）与物理锥桶位置完全一致（早期动态锥桶的毫米级偏差已消失）。
 - 若未来车辆切换为真物理驱动（`static: false` + `GazeboPhysicsDynamicsModel`），约束 1 失效，锥桶参数（static/碰撞几何）应重新评估，可实现真实的撞飞效果。
 
+## 引擎选择：为什么不用 bullet（2026-08 实测）
+
+2026-08 曾用插件级 `<engine>` 强制加载 bullet（gz-physics5），实测三种致命缺陷后回退 dartsim：
+
+1. **位姿写回被静默丢弃**：gz-sim6 对模型级 `WorldPoseCmd` 走 FreeGroup 路径（`Physics.cc`：`FindFreeGroup` → `freeGroup->RootLink()`），而 bullet 的 `FreeGroupFeatures::GetFreeGroupRootLink` 未实现（恒返回 invalid，注释 `Todo implement canonical links`，上游 ign-physics5 至今未实现）→ `WorldPoseCmd` 每步被静默跳过，幽灵车完全无法被 `RacecarCorePlugin` 移动。
+2. **contact 特征缺失**：日志实证 `physics engine doesn't support contact features`（同时缺失 `CollisionFilterMask`）→ `cone_contact_sensor` / `ConeContactPlugin` 锥桶检测彻底失效。
+3. **`<kinematic>`/`<gravity>` 被忽略**：bullet `ConstructSdfLink` 只读 name/pose/inertial，车辆 link 全部成为受重力动态刚体；`chassis_collision` 盒作为真实刚体落到地面、地面摩擦把车钉住（"几乎无法移动"）；改 `body_collision_pose` 只改变整车落定高度（显示模型移动），碰撞盒始终贴地（"原地不动"）。
+
+结论：bullet 与"幽灵车 + contact sensor"架构根本性不兼容，仅靠配置无法修复，当前继续使用 dartsim。若未来切换真物理驱动（`static: false` + 恢复轮子碰撞/惯性），可重新评估 bullet。详见 `base.sdf.xacro` 的注释。
+
 ## 验证记录（headless 实测，2026-07-26）
 
 | 项目 | 结果 |
@@ -64,6 +74,6 @@
 | INITIALIZED 重置 | 锥桶精确回到初始位姿，计数清零后可重新触发 |
 | 被撞位移 | < 6 mm |
 
-> 注：上表为 2026-07-26 DART 时代的动态锥桶记录。2026-08 锥桶改 `static`（bullet）后，碰撞事件仍每锥桶精确一条，锥桶零位移、RTF 不受影响。
+> 注：上表为 2026-07-26 的动态锥桶记录。2026-08 锥桶改 `static` 后（引擎仍为 DART），碰撞事件仍每锥桶精确一条，锥桶零位移、RTF 不受影响。
 
 复现方法见[碰撞调试指南](../guides/collision-debug.md)。

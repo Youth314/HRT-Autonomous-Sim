@@ -60,6 +60,10 @@ world ──静态 start_pose──→ map ──动态 odom(CG)──→ base_l
 
 若将来需要"感知假设的雷达位置 ≠ 物理位置"的标定错位测试，应在感知节点本地 yaml 增加**可选偏移**（真源挂载 + 偏移覆盖），而非复制挂载——保持唯一真源不变。
 
+## 物理引擎结论（2026-08）
+
+物理引擎为 **dartsim**（默认）。曾尝试用插件级 `<engine>` 强制加载 bullet（gz-physics5），实测与"幽灵车 + contact sensor"架构根本性不兼容（位姿写回被静默丢弃、contact 特征缺失、`<kinematic>`/`<gravity>` 被忽略）后回退 DART。完整推导见 [cone-collision-detection.md](cone-collision-detection.md)；`base.sdf.xacro` 的 `<engine>` 块已移除。
+
 ## 待办与挂起
 
 - **全局坐标系深审**（挂起）：world↔map 偏移与 `map→base_link` 动态 TF 的严格自洽性、各节点 map/world 语义核对。
