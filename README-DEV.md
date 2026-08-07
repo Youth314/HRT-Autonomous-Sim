@@ -117,6 +117,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 - [碰撞调试指南](docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
 - [启动链路指南](docs/guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
+- [无头自动化仿真验证指南](docs/guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
 - [新增话题节点指南](docs/guides/add-topic-node.md)：在 hps_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
 - [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
 - [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
@@ -198,6 +199,10 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 ## 开发计划
 * **传感器统一链路延迟**
+
+* **暂停功能**
+
+* **track-editor**: 优化交互逻辑和代码，弄清validate逻辑，尝试用electron等重写
 
 * **手动控制器操作和界面优化**
 
