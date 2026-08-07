@@ -27,7 +27,8 @@
   </xacro:macro>
 
   <world name="default_world">
-    <!-- 物理步长 2ms：车辆为幽灵车（kinematic + RacecarCorePlugin 写回位姿），物理引擎
+    <!-- 物理步长 2ms：车辆为幽灵车（<gravity>false</gravity> 关重力 +
+         RacecarCorePlugin 位姿写回驱动，见 racecar.sdf.xacro），物理引擎
          只做碰撞检测（锥桶接触），步长仅决定检测频率；车辆动力学由 Pacejka 内部
          ≤1ms 子步推进（kMaxSubStep=0.001），不受引擎步长影响。2ms 将引擎循环降为
          500Hz，且恰好保持 OdomPubPlugin（500Hz）每步一发的精确频率 -->
@@ -45,8 +46,9 @@
            位姿写回被静默丢弃 —— 幽灵车无法被 RacecarCorePlugin 移动；
          - bullet 不支持 contact features（"doesn't support contact features"），
            锥桶接触检测（cone_contact_sensor / ConeContactPlugin）彻底失效；
-         - bullet 的 ConstructSdfLink 忽略 <kinematic>/<gravity>，车辆所有 link 被
-           建成受重力动态刚体，碰撞盒落到地面把车钉住。
+         - bullet 的 ConstructSdfLink 忽略 <gravity>（<kinematic> 在 dart 下同样是
+           no-op，见 racecar.sdf.xacro），车辆所有 link 建成受重力动态刚体，
+           碰撞盒落到地面把车钉住。
          详见 docs/design/cone-collision-detection.md。 -->
     <plugin
       filename="libignition-gazebo-physics-system.so"

@@ -11,7 +11,7 @@
 racecar:
   # Gazebo 中实体名称（spawn 时可被 launch 参数 entity_name 覆盖）
   name: racecar
-  # 车辆是否静态（false + 所有 link kinematic = 幽灵车 + contact sensor 可用）
+  # 车辆是否静态（false + link 关重力 + RacecarCorePlugin 位姿写回 = 幽灵车 + contact sensor 可用）
   static: false
 
 core_plugin:

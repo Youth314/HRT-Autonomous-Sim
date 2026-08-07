@@ -69,7 +69,7 @@ world ──静态 start_pose──→ map ──动态 Inverse(world↔map)·od
 
 ## 物理引擎结论（2026-08）
 
-物理引擎为 **dartsim**（默认）。曾尝试用插件级 `<engine>` 强制加载 bullet（gz-physics5），实测与"幽灵车 + contact sensor"架构根本性不兼容（位姿写回被静默丢弃、contact 特征缺失、`<kinematic>`/`<gravity>` 被忽略）后回退 DART。完整推导见 [cone-collision-detection.md](cone-collision-detection.md)；`base.sdf.xacro` 的 `<engine>` 块已移除。
+物理引擎为 **dartsim**（默认）。曾尝试用插件级 `<engine>` 强制加载 bullet（gz-physics5），实测与"幽灵车 + contact sensor"架构根本性不兼容（位姿写回被静默丢弃、contact 特征缺失、`<gravity>` 被忽略）后回退 DART。完整推导见 [cone-collision-detection.md](cone-collision-detection.md)；`base.sdf.xacro` 的 `<engine>` 块已移除。注：`<kinematic>` 标签在 Fortress 整条链路为 no-op（2026-08 沙盒实证），已从 racecar.sdf.xacro 删除，不影响任何行为。
 
 ## 待办与挂起
 

@@ -29,6 +29,6 @@
 5. 命令延迟由 RacecarController 实现，分辨率为外层步长（当前 10ms），
    对所有模型统一生效。
 6. 历史：2026-07 之前这里是 Executor -> Tire -> Dynamics(Force+Integrator)
-   多层接口链路，另有 Gazebo 物理引擎积分路径（kinematic link 下无法工作）
+   多层接口链路，另有 Gazebo 物理引擎积分路径（幽灵车位姿写回驱动下无法工作）
    与独立的 neural 控制器分支，均已在重构中移除，可查 git 历史。
    reference.cpp 为 EUFS 动态自行车参考实现，留作后续简单自行车模型的参照。

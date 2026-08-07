@@ -73,7 +73,15 @@
 
     <!-- 车身 -->
     <link name="chassis">
-      <kinematic>true</kinematic>
+      <!-- 幽灵车：物理引擎只做接触检测，不驱动车辆。
+           实证（2026-08，见 docs/design/cone-collision-detection.md）：Fortress
+           整条链路（sdformat12 / gz-sim6 / ign-physics5 dartsim）对 <kinematic>
+           无任何实现（sdformat12 无 Link::Kinematic API，dartsim ConstructSdfLink
+           不读取），<kinematic>true</kinematic> 是 no-op，故不再书写。
+           真正让整车"不落不沉"的是 <gravity>false</gravity>（dart 下映射
+           BodyNode::mGravityMode，可靠生效）；位姿由 RacecarCorePlugin 每步以
+           模型级 WorldPoseCmd 写回。 -->
+      <gravity>false</gravity>
       <visual name="chassis_visual">
         <geometry>
           <mesh>
@@ -87,7 +95,8 @@
              作为 contact sensor 的检测源与锥桶产生接触。
              位姿来自 racecar.yaml geometry.body_collision_pose（相对 CG）：
              底面在 CG 下 0.15m（离地约 0.10 m），既不蹭地又能覆盖锥桶高度区间。
-             车辆为 kinematic，碰撞体不参与物理求解，仅用于接触检测 -->
+             碰撞体是普通动态刚体，但整车位姿每步被 RacecarCorePlugin 写回覆盖，
+             碰撞位移被抵消 → 等效"只参与接触检测、不产生位移反馈"（穿锥桶固有） -->
         <pose>${body_collision_pose}</pose>
         <geometry>
           <box>
@@ -97,7 +106,9 @@
       </collision>
 
       <!-- 锥桶接触传感器：仅监测 chassis_collision 的接触，需要 world 中加载 contact-system。
-           注意：Fortress 忽略 <topic> 覆盖，实际话题为 scoped 默认路径，由 ConeContactPlugin 自动拼接 -->
+            不写 <topic>，话题落在 scoped 默认路径，由 ConeContactPlugin 自动拼接。
+            注：2026-08 沙盒实测 <sensor><topic> 覆盖实际生效（Fortress 并不忽略），
+            此处维持不写是沿用默认路径约定，非受限于引擎。 -->
       <sensor name="cone_contact_sensor" type="contact">
         <contact>
           <collision>chassis_collision</collision>
@@ -106,12 +117,11 @@
         <update_rate>100</update_rate>
       </sensor>
 
-      <!-- 惯性参数已停用：当前所有 link 均为 kinematic（幽灵车），位姿由
-           RacecarCorePlugin 每步直接写回，物理引擎不对本模型做刚体积分，
-           mass/inertia 完全不参与计算。整车质量与偏航惯量由插件参数
-           core_plugin.mass / core_plugin.yaw_inertia 提供（现移至
+      <!-- 惯性参数已停用：当前为幽灵车架构（位姿由 RacecarCorePlugin 每步直接写回，
+           物理引擎不对本模型做刚体积分），mass/inertia 完全不参与计算。整车质量与
+           偏航惯量由插件参数 core_plugin.mass / core_plugin.yaw_inertia 提供（现移至
            config/vehicle_models/<模型>.yaml）。
-           省略 inertial 时 sdformat 会填入默认惯性，对 kinematic link 无影响。
+           省略 inertial 时 sdformat 会填入默认惯性，对本模型无影响。
            停用前的取值（历史 racecar.yaml chassis 段）：
              mass 225.0，ixx 16.3，iyy 33.6，izz 31.27，非对角项全为 0
            若将来改为动态刚体、把刚体积分交给物理引擎，需恢复本段，并与
@@ -179,9 +189,9 @@
 
     <!-- 左前轮 -->
     <link name="wheel_lf">
-      <kinematic>true</kinematic>
+      <gravity>false</gravity>
       <pose relative_to="chassis">${front_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+      <!-- 惯性参数已停用，原因同 chassis（幽灵车，位姿写回驱动，物理引擎不积分本模型）。
            停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
@@ -193,9 +203,8 @@
         </geometry>
       </visual>
 
-      <!-- 轮子碰撞体已停用（kinematic 下无物理作用，接触检测仅靠 chassis_collision，
-           停用以减少窄相检测配对）。若将来切回真物理驱动（static:false + 恢复
-           inertial），需恢复下面整个 collision 块 -->
+      <!-- 轮子碰撞体已停用（接触检测仅靠 chassis_collision，停用以减少窄相检测配对）。
+           若将来切回真物理驱动（static:false + 恢复 inertial），需恢复下面整个 collision 块 -->
       <!--
       <collision name="wheel_lf_collision">
         <geometry>
@@ -210,9 +219,9 @@
 
     <!-- 右前轮 -->
     <link name="wheel_rf">
-      <kinematic>true</kinematic>
+      <gravity>false</gravity>
       <pose relative_to="chassis">${front_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+      <!-- 惯性参数已停用，原因同 chassis（幽灵车，位姿写回驱动，物理引擎不积分本模型）。
            停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
@@ -239,9 +248,9 @@
 
     <!-- 左后轮 -->
     <link name="wheel_lb">
-      <kinematic>true</kinematic>
+      <gravity>false</gravity>
       <pose relative_to="chassis">${-rear_axle_x} ${half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+      <!-- 惯性参数已停用，原因同 chassis（幽灵车，位姿写回驱动，物理引擎不积分本模型）。
            停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
@@ -268,9 +277,9 @@
 
     <!-- 右后轮 -->
     <link name="wheel_rb">
-      <kinematic>true</kinematic>
+      <gravity>false</gravity>
       <pose relative_to="chassis">${-rear_axle_x} ${-half_track} ${wheel_center_z} 1.5708 0 0</pose>
-      <!-- 惯性参数已停用，原因同 chassis（kinematic link 不参与物理积分）。
+      <!-- 惯性参数已停用，原因同 chassis（幽灵车，位姿写回驱动，物理引擎不积分本模型）。
            停用前的取值（历史 racecar.yaml wheel 段）：mass 0.001，三个主惯量 1e-6，
            非对角项全为 0 —— 这组极小值本身就是为了让引擎侧不起作用而设的。 -->
 
