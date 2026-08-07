@@ -43,6 +43,7 @@ WIDGET_SPECS = [
     WidgetSpec('terminal_log_output', 'TerminalLogOutputCheckBox', 'bool', False),
     WidgetSpec('control_snapshot', 'ControlSnapshotCheckBox', 'bool', False),
     WidgetSpec('foxglove_bridge', 'FoxgloveBridgeCheckBox', 'bool', False),
+    WidgetSpec('use_sim_time', 'UseSimTimeCheckBox', 'bool', True),
     WidgetSpec('planning_simulator_node', 'PlanningSimulatorNodeCheckBox', 'bool', False,
                config_file='planning_simulator.yaml',
                config_button='PlanningSimulatorConfigPushButton'),

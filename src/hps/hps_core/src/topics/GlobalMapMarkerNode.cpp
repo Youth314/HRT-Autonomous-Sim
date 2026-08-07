@@ -30,7 +30,10 @@ GlobalMapMarkerNode::GlobalMapMarkerNode()
 
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(1.0 / static_cast<double>(kPublishRateHz)));
-    publish_timer_ = this->create_wall_timer(period, std::bind(&GlobalMapMarkerNode::PublishCachedMarkerArray, this));
+    publish_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(period),
+        std::bind(&GlobalMapMarkerNode::PublishCachedMarkerArray, this));
 }
 
 bool GlobalMapMarkerNode::LoadMapData()

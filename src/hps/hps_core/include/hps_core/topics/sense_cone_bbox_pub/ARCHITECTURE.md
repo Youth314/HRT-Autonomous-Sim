@@ -131,7 +131,7 @@
   - `lidar.range_max`
   - `lidar.fov_deg`
   - `bbox.size.{x,y,z}`
-  - `publish.timestamp_source`
+  - `delay.{mode,fixed_ms}`（时间戳策略见 `delay` 段注释：无延迟用节点时钟 now()=sim 时间，延迟启用用 odom sim 源戳）
 
 ---
 

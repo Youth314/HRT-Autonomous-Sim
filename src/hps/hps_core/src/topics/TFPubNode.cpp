@@ -26,14 +26,14 @@ TFPubNode::TFPubNode() : common::ManagedNode("tf_pub_node")
         std::bind(&TFPubNode::onOdom, this, std::placeholders::_1));
 
     // 加载配置并发布（LoadPackageYaml 内部已处理定位/解析异常）
-    // （timestamp_source 由 loadTFConfig 从 tf.yaml 读取）
     if (loadTFConfig()) {
         LoadLidarMount();   // 加载雷达挂载（racecar.yaml sensors.lidar），失败仅告警
         LoadWorldToMap();   // 加载 world<->map 变换（TrackProvider），失败仅告警
         publishTFStatic();
         publishTF();
-        publish_timer_ = this->create_wall_timer(
-            std::chrono::milliseconds(10),
+        publish_timer_ = rclcpp::create_timer(
+            this->get_node_base_interface(), this->get_node_timers_interface(),
+            this->get_clock(), rclcpp::Duration(std::chrono::milliseconds(10)),
             std::bind(&TFPubNode::onTimer, this));
     }
 }
@@ -49,15 +49,7 @@ bool TFPubNode::loadTFConfig()
     const YAML::Node root = *config_opt;
 
     if (root.IsMap()) {
-        // 新格式：顶层 map {timestamp_source, transforms: [...]}
-        if (root["timestamp_source"]) {
-            timestamp_source_ = root["timestamp_source"].as<std::string>();
-        }
-        if (timestamp_source_ != "sim" && timestamp_source_ != "system") {
-            RCLCPP_WARN(this->get_logger(),
-                "Invalid timestamp_source '%s', fallback to 'sim'.", timestamp_source_.c_str());
-            timestamp_source_ = "sim";
-        }
+        // 新格式：顶层 map {transforms: [...]}
         const YAML::Node transforms = root["transforms"];
         if (!transforms || !transforms.IsSequence() || transforms.size() == 0) {
             RCLCPP_ERROR(this->get_logger(), "tf.yaml missing transforms sequence");
@@ -66,9 +58,9 @@ bool TFPubNode::loadTFConfig()
         tf_configs_ = transforms;
     }
     else if (root.IsSequence()) {
-        // 旧格式兼容：顶层序列直接作为 transforms，timestamp_source 用默认
+        // 旧格式兼容：顶层序列直接作为 transforms
         RCLCPP_WARN(this->get_logger(),
-            "tf.yaml old format (top-level sequence), timestamp_source defaults to 'sim'.");
+            "tf.yaml old format (top-level sequence)");
         tf_configs_ = root;
     }
     else {
@@ -90,8 +82,8 @@ bool TFPubNode::loadTFConfig()
         }
     }
 
-    RCLCPP_INFO(this->get_logger(), "Loaded %zu TF configurations, timestamp_source=%s",
-        tf_configs_.size(), timestamp_source_.c_str());
+    RCLCPP_INFO(this->get_logger(), "Loaded %zu TF configurations",
+        tf_configs_.size());
     return true;
 }
 
@@ -357,15 +349,10 @@ bool TFPubNode::appendMapToBaseLinkFromOdom(tf2_msgs::msg::TFMessage& tf_msg)
             tf2::Vector3(pose.position.x, pose.position.y, pose.position.z));
         const tf2::Transform t_map_base = world_to_map_.inverse() * t_world_base;
 
-        // 发布 map -> base_link 变换
+        // 发布 map -> base_link 变换：时间戳固定用 odom 的 sim 时间戳，
+        // 与点云/odom 同源（foxglove 可精确匹配，避免显示错位）。
         geometry_msgs::msg::TransformStamped transform_map_to_base_link;
-        // 时间戳来源由 timestamp_source 参数控制：
-        //   sim    —— 用 odom 的 sim 时间戳，与点云/odom 同源（foxglove 可精确匹配）
-        //   system —— 用墙钟（旧行为，会与 sim 时间的点云不同源导致显示错位）
-        if (timestamp_source_ == "sim")
-            transform_map_to_base_link.header.stamp = latest_odom_msg_->header.stamp;
-        else
-            transform_map_to_base_link.header.stamp = this->get_clock()->now();
+        transform_map_to_base_link.header.stamp = latest_odom_msg_->header.stamp;
         transform_map_to_base_link.header.frame_id = "map";
         transform_map_to_base_link.child_frame_id = "base_link";
 

@@ -90,7 +90,10 @@ FinalWaypointsPubNode::FinalWaypointsPubNode() : common::ManagedNode("final_wayp
 
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(1.0 / static_cast<double>(publish_rate_hz)));
-    publish_timer_ = this->create_wall_timer(period, std::bind(&FinalWaypointsPubNode::OnPublishTimer, this));
+    publish_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(period),
+        std::bind(&FinalWaypointsPubNode::OnPublishTimer, this));
 
     RCLCPP_INFO(this->get_logger(), "Publishing %s at %d Hz (%zu centerline points, closed=%d).",
         topic_name.c_str(), publish_rate_hz, centerline_.size(), static_cast<int>(centerline_closed_));
@@ -418,11 +421,12 @@ bool FinalWaypointsPubNode::BuildWindow(const common::Vec3& car_map, double car_
 void FinalWaypointsPubNode::PublishFinalWaypoints(const autoware_msgs::msg::Lane& msg,
                                                   const rclcpp::Time& ref_stamp)
 {
-    // 输出延迟：以 odom 的 sim 时间戳为参考，push 后发布到期帧。
+    // 输出延迟：release 以 odom 的 sim 戳为基准（消息戳 = 源戳，不改写）；
+    // 放行参考钟用节点时钟（use_sim_time 下即 sim 时间，暂停时定时器/时钟同步冻结）。
     const rclcpp::Time release_stamp =
         ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
     delay_pub_.Push(msg, release_stamp);
-    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    if (const auto* due = delay_pub_.GetDue(this->now()))
     {
         final_waypoints_pub_->publish(*due);
     }

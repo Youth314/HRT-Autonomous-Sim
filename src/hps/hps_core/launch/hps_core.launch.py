@@ -102,6 +102,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./sense_cone_bbox.pub_rate', 20),
                     'topic_name': topic_name,
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -111,7 +112,8 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='sense_cone_bbox_marker_node',
                 name='sense_cone_bbox_marker_node',
-                parameters=[{'input_topic': topic_name}],
+                parameters=[{'input_topic': topic_name,
+                             'use_sim_time': bool(get_config_value('use_sim_time', True))}],
                 output='screen'
             )
         )
@@ -126,6 +128,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./INSOutput.pub_rate', 10),
                     'topic_name': get_config_value('ros_topics./INSOutput.topic_name', '/INSOutput'),
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -141,6 +144,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./current_pose.pub_rate', 10),
                     'topic_name': get_config_value('ros_topics./current_pose.topic_name', '/current_pose'),
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -155,6 +159,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 name='global_map_marker_node',
                 parameters=[{
                     'topic_name': get_config_value('ros_topics./core/global_map.topic_name', '/core/global_map'),
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -171,6 +176,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./lidar_output.pub_rate', 10),
                     'topic_name': topic_name,
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -180,7 +186,8 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='lidar_output_marker_node',
                 name='lidar_output_marker_node',
-                parameters=[{'input_topic': topic_name}],
+                parameters=[{'input_topic': topic_name,
+                             'use_sim_time': bool(get_config_value('use_sim_time', True))}],
                 output='screen'
             )
         )
@@ -194,6 +201,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 name='ecu_msg_pub_node',
                 parameters=[{
                     'topic_name': get_config_value('ros_topics./ECU_msg.topic_name', '/ECU_msg'),
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -218,6 +226,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='racecar_mesh_pub_node',
                 name='racecar_mesh_pub_node',
+                parameters=[{'use_sim_time': bool(get_config_value('use_sim_time', True))}],
                 output='screen'
             )
         )
@@ -232,6 +241,7 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 parameters=[{
                     'publish_rate': get_config_value('ros_topics./final_waypoints.pub_rate', 10),
                     'topic_name': get_config_value('ros_topics./final_waypoints.topic_name', '/final_waypoints'),
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
                 }],
                 output='screen'
             )
@@ -244,9 +254,31 @@ def build_config_dependent_actions(context, *args, **kwargs):
                 package='hps_core',
                 executable='planning_simulator_node',
                 name='planning_simulator_node',
+                parameters=[{'use_sim_time': bool(get_config_value('use_sim_time', True))}],
                 output='screen'
             )
         )
+
+    # racecar_state_node / command_sub_node（无定时器，use_sim_time 对它们无实际影响，
+    # 仅保持一致）
+    actions.append(
+        Node(
+            package='hps_core',
+            executable='racecar_state_node',
+            name='racecar_state_node',
+            parameters=[{'use_sim_time': bool(get_config_value('use_sim_time', True))}],
+            output='screen'
+        )
+    )
+    actions.append(
+        Node(
+            package='hps_core',
+            executable='command_sub_node',
+            name='command_sub_node',
+            parameters=[{'use_sim_time': bool(get_config_value('use_sim_time', True))}],
+            output='screen'
+        )
+    )
 
     return actions
 
@@ -262,23 +294,8 @@ def generate_launch_description():
     config_dependent_actions = OpaqueFunction(function=build_config_dependent_actions)
     ld.add_action(config_dependent_actions)
 
-    # racecar_state_node
-    racecar_state_node = Node(
-        package='hps_core',
-        executable='racecar_state_node',
-        name='racecar_state_node',
-        output='screen'
-    )
-    ld.add_action(racecar_state_node)
-
-    # command_sub_node
-    command_sub_node = Node(
-        package='hps_core',
-        executable='command_sub_node',
-        name='command_sub_node',
-        output='screen'
-    )
-    ld.add_action(command_sub_node)
+    # racecar_state_node / command_sub_node 已并入 build_config_dependent_actions
+    # （需读取 use_sim_time 配置，须在配置加载后创建）。
 
     # 运行控制面板已并入 hps_rqt_launch（use_gui 模式），此处不再单独启动 hps_rqt_control。
     # 需要手动控制面板时：ros2 run rqt --standalone hps_rqt_control.hps_rqt_control_plugin.HpsRqtControlPlugin

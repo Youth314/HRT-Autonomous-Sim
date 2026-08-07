@@ -69,3 +69,11 @@
   ros_type_name: "ros_gz_interfaces/msg/WorldStatistics"
   lazy: false
   direction: GZ_TO_ROS
+
+# 仿真时钟（use_sim_time 的时钟源；暂停时 sim 值冻结，节点时钟随之冻结）
+- gz_topic_name: "/world/default_world/clock"
+  gz_type_name: "gz.msgs.Clock"
+  ros_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  lazy: false
+  direction: GZ_TO_ROS

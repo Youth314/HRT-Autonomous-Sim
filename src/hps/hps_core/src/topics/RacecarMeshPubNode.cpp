@@ -81,8 +81,10 @@ RacecarMeshPubNode::RacecarMeshPubNode() : common::ManagedNode("racecar_mesh_pub
         "/sim/odom", 10, std::bind(&RacecarMeshPubNode::OnOdom, this, std::placeholders::_1));
 
     // 兜底重发：后连接的 Foxglove 客户端能在 1 s 内看到锥桶。
-    fallback_timer_ = this->create_wall_timer(
-        std::chrono::seconds(1), std::bind(&RacecarMeshPubNode::OnFallbackTimer, this));
+    fallback_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(std::chrono::seconds(1)),
+        std::bind(&RacecarMeshPubNode::OnFallbackTimer, this));
 
     RCLCPP_INFO(this->get_logger(), "Publishing racecar/cone meshes on %s (frame %s).",
         this->get_parameter("mesh_topic").as_string().c_str(), frame_id_.c_str());
@@ -141,6 +143,11 @@ void RacecarMeshPubNode::OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
 
 void RacecarMeshPubNode::OnFallbackTimer()
 {
+    // use_sim_time 下节点时钟即 sim 时间：/clock 未就绪时 now()==0，跳过避免发零戳消息。
+    if (this->now().nanoseconds() <= 0)
+    {
+        return;
+    }
     foxglove_msgs::msg::SceneUpdate update;
     update.entities.push_back(BuildConeEntity());
     scene_pub_->publish(update);

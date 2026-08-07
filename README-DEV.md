@@ -198,8 +198,6 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 编辑器可以使用 Clangd，并指定其读取 ROS2 的编译配置文件 `compile_commands.json` 来获得更好的代码提示和错误检查，尤其是头文件查找的问题。
 
 ## 开发计划
-* **传感器统一链路延迟**
-
 * **暂停功能**
 
 * **track-editor**: 优化交互逻辑和代码，弄清validate逻辑，尝试用electron等重写

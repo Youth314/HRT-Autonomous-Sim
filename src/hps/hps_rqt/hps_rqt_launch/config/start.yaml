@@ -1,5 +1,6 @@
 gazebo_log: false
 gazebo_headless: false
+use_sim_time: true
 foxglove_bridge: false
 planning_simulator_node: false
 terminal_log_output: false

@@ -37,7 +37,10 @@ CurrentPosePubNode::CurrentPosePubNode() : common::ManagedNode("current_pose_pub
 
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(1.0 / static_cast<double>(publish_rate_hz_)));
-    publish_timer_ = this->create_wall_timer(period, std::bind(&CurrentPosePubNode::OnPublishTimer, this));
+    publish_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(period),
+        std::bind(&CurrentPosePubNode::OnPublishTimer, this));
 
     RCLCPP_INFO(this->get_logger(), "Publishing %s at %d Hz.",
         topic_name_.c_str(), publish_rate_hz_);
@@ -128,12 +131,13 @@ void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPt
     const auto& v = msg->twist.twist.linear;
     poseStamped.pose.orientation.w = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 
-    // 输出延迟：以 odom 的 sim 时间戳为参考（源戳 = 参考戳），push 后发布到期帧。
+    // 输出延迟：release 以数据源 sim 戳为基准（消息戳 = 源戳，不改写）；
+    // 放行参考钟用节点时钟（use_sim_time 下即 sim 时间，暂停时定时器/时钟同步冻结）。
     const rclcpp::Time ref_stamp(msg->header.stamp);
     const rclcpp::Time release_stamp =
         ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
     delay_pub_.Push(poseStamped, release_stamp);
-    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    if (const auto* due = delay_pub_.GetDue(this->now()))
     {
         current_pose_publisher_->publish(*due);
     }

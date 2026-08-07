@@ -20,6 +20,8 @@ namespace common
 // 用法：节点算好一帧并打好源 sim 戳后 Push(msg, release_stamp) 入队；
 //      每个发布 tick 用 GetDue(ref_stamp) 取应发布的帧（release_stamp ≤ ref_stamp 的最新一条）。
 //      release_stamp 通常 = 源戳 + 延迟，由节点按自身延迟策略计算——本类不含任何延迟策略。
+//      参考钟 ref_stamp 统一传节点时钟 this->now()（use_sim_time 下即 sim 时间）：
+//      与 create_timer 同源，暂停时定时器与 now() 同步冻结 → 延迟缓冲自然停发、恢复后继续。
 //
 // 约束：
 //   1) Push/GetDue 必须在同一个发布定时器线程调用（各节点发布路径天然满足）。

@@ -87,7 +87,10 @@ PlanningSimulatorNode::PlanningSimulatorNode() : common::ManagedNode("planning_s
     // command 模式独立高频定时器；set_pose 模式由 /sim/odom 回调驱动。
     const auto period = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::duration<double>(1.0 / motion_config_.follower.command_rate_hz));
-    command_timer_ = this->create_wall_timer(period, std::bind(&PlanningSimulatorNode::OnCommandTimer, this));
+    command_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(period),
+        std::bind(&PlanningSimulatorNode::OnCommandTimer, this));
 
     RCLCPP_INFO(this->get_logger(),
         "Using tracking_mode=%s, command_rate=%.1f Hz.",

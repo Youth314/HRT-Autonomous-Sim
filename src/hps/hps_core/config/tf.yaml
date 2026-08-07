@@ -1,7 +1,5 @@
-# 动态 TF 时间戳来源：sim（默认，用 odom sim 时间戳，与点云/odom 同源，
-# foxglove 可精确匹配）/ system（墙钟，旧行为，会与 sim 时间的点云不同源）。
-# 详见 docs/design/timestamp-system.md
-timestamp_source: sim
+# 动态 TF（map->base_link）时间戳固定使用 odom 的 sim 时间戳，与点云/odom 同源，
+# foxglove 可精确匹配。详见 docs/design/timestamp-system.md
 
 # 静态/动态 TF 配置列表（type: static 走 /tf_static，否则走 /tf 动态）
 transforms:

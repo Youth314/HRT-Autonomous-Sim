@@ -271,14 +271,21 @@
              <layout class="QVBoxLayout" name="verticalLayout">
               <item>
                <layout class="QVBoxLayout" name="TestVerticalLayout">
-                <item>
-                 <widget class="QCheckBox" name="GlobalMapPubCheckBox">
-                  <property name="text">
-                   <string>发布全局地图（/core/global_map）</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
+                 <item>
+                  <widget class="QCheckBox" name="GlobalMapPubCheckBox">
+                   <property name="text">
+                    <string>发布全局地图（/core/global_map）</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QCheckBox" name="UseSimTimeCheckBox">
+                   <property name="text">
+                    <string>跟随仿真时间（use_sim_time）</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
                  <layout class="QHBoxLayout" name="horizontalLayout_2">
                   <item>
                    <widget class="QCheckBox" name="PlanningSimulatorNodeCheckBox">

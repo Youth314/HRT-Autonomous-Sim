@@ -46,12 +46,6 @@ private:
   bool appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg);
   bool appendMapToBaseLinkFromOdom(tf2_msgs::msg::TFMessage& tf_msg);
 
-  // 动态 TF 时间戳来源（来自 tf.yaml 的 timestamp_source，loadTFConfig 读取）：
-  //   "sim"    —— 用 odom 消息的 sim 时间戳（与点云/odom 同源，foxglove 可精确匹配）
-  //   "system" —— 用墙钟 get_clock()->now()（旧行为）
-  // 默认 sim。详见 docs/design/timestamp-system.md
-  std::string timestamp_source_ = "sim";
-
   // world<->map 变换缓存（TrackProvider 提供）。map 原点 = INS(base_link/CG) 发车
   // 时刻，方向 x 右 / y 前 / z 上；world_to_map_ 满足 p_world = world_to_map_ * p_map。
   bool LoadWorldToMap();

@@ -35,8 +35,6 @@ private:
     bool LoadProcessorConfig();
     // 读取输出延迟配置（sense_cone_bbox_pub.yaml 的 delay 段）
     bool LoadDelayConfig();
-    // 缓存激光雷达时间戳，仅在时间戳来源配置为 lidar 时用于 /sense_cone_bbox 的消息时间
-    void OnLidarPoints(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
     // 订阅 /tf_static，提取 world->map 变换
     void OnTfStatic(const tf2_msgs::msg::TFMessage::SharedPtr msg);
     // 订阅 /sim/odom，获取车辆在 world 下位姿
@@ -50,15 +48,12 @@ private:
 
     int publish_rate_hz_ = 10; // 发布 /sense_cone_bbox 的频率
     std::string topic_name_ = "/sense_cone_bbox"; // 发布话题名参数
-    std::string timestamp_source_ = "System"; // 发布时间戳来源（System/Lidar）
 
     // 输出延迟（sense_cone_bbox_pub.yaml 的 delay 段；delay>0 时戳强制用 odom sim 戳）
     common::DelayConfig delay_cfg_;
     common::DelayedPublisher<jsk_recognition_msgs::msg::BoundingBoxArray> delay_pub_;
 
     std::mutex state_mutex_;
-    bool has_lidar_stamp_ = false;
-    rclcpp::Time latest_lidar_stamp_;
     bool has_odom_stamp_ = false;
     rclcpp::Time latest_odom_stamp_;
     bool has_world_to_map_tf_ = false;
@@ -80,7 +75,6 @@ private:
 
     rclcpp::TimerBase::SharedPtr publish_timer_;
     rclcpp::Publisher<jsk_recognition_msgs::msg::BoundingBoxArray>::SharedPtr sense_cone_bbox_pub_;
-    rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr lidar_points_sub_;
     rclcpp::Subscription<tf2_msgs::msg::TFMessage>::SharedPtr tf_static_sub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr sim_odom_sub_;
 

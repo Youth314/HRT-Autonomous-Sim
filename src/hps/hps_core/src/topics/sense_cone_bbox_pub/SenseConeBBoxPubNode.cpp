@@ -18,25 +18,6 @@ namespace hps
 namespace
 {
 
-std::string NormalizeTimestampSource(const std::string& timestamp_source_raw)
-{
-    std::string source = timestamp_source_raw;
-    for (char& ch : source)
-    {
-        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    }
-
-    if (source == "system" || source == "system_time" || source == "wall" || source == "wall_time")
-    {
-        return "System";
-    }
-    if (source == "lidar" || source == "lidar_time" || source == "sensor")
-    {
-        return "Lidar";
-    }
-    return "";
-}
-
 } // namespace
 
 SenseConeBBoxPubNode::SenseConeBBoxPubNode()
@@ -59,11 +40,6 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
         publish_rate_hz_ = 10;
     }
 
-    // 订阅仿真激光雷达点云，仅在时间戳来源配置为 lidar 时用于对齐 /sense_cone_bbox 时间戳语义。
-    lidar_points_sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
-        "/sim/lidar/points", 10,
-        std::bind(&SenseConeBBoxPubNode::OnLidarPoints, this, std::placeholders::_1));
-
     auto tf_static_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local();
     tf_static_sub_ = this->create_subscription<tf2_msgs::msg::TFMessage>(
         "/tf_static", tf_static_qos,
@@ -75,8 +51,9 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
 
     sense_cone_bbox_pub_ = this->create_publisher<jsk_recognition_msgs::msg::BoundingBoxArray>(
         topic_name_, rclcpp::QoS(10).best_effort());
-    publish_timer_ = this->create_wall_timer(
-        std::chrono::milliseconds(1000 / publish_rate_hz_),
+    publish_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(std::chrono::milliseconds(1000 / publish_rate_hz_)),
         std::bind(&SenseConeBBoxPubNode::OnPublishTimer, this));
 
     if (!LoadInitialMapFromJson())
@@ -89,9 +66,8 @@ SenseConeBBoxPubNode::SenseConeBBoxPubNode()
     }
     LoadDelayConfig(); // 读取输出延迟配置（sense_cone_bbox_pub.yaml 的 delay 段）
 
-    RCLCPP_INFO(this->get_logger(),
-        "Publishing %s at %d Hz, timestamp_source=%s.",
-        topic_name_.c_str(), publish_rate_hz_, timestamp_source_.c_str());
+    RCLCPP_INFO(this->get_logger(), "Publishing %s at %d Hz.",
+        topic_name_.c_str(), publish_rate_hz_);
 }
 
 bool SenseConeBBoxPubNode::LoadInitialMapFromJson()
@@ -191,18 +167,6 @@ bool SenseConeBBoxPubNode::LoadProcessorConfig()
         }
     }
 
-    const std::string timestamp_source_raw = root["publish"] && root["publish"]["timestamp_source"]
-        ? root["publish"]["timestamp_source"].as<std::string>()
-        : "system";
-    timestamp_source_ = NormalizeTimestampSource(timestamp_source_raw);
-    if (timestamp_source_.empty())
-    {
-        RCLCPP_WARN(this->get_logger(),
-            "Invalid publish.timestamp_source=%s in sense_cone_bbox_pub.yaml, fallback to System.",
-            timestamp_source_raw.c_str());
-        timestamp_source_ = "System";
-    }
-
     map_processor_.SetConfig(cfg);
     return true;
 }
@@ -217,13 +181,6 @@ bool SenseConeBBoxPubNode::LoadDelayConfig()
     delay_pub_.Configure(delay_cfg_.delay_s(), publish_rate_hz_);
     RCLCPP_INFO(this->get_logger(), "Output delay: %s (%.0f ms).",
         delay_cfg_.delay_s() > 0.0 ? "enabled" : "disabled", delay_cfg_.fixed_ms);
-    // delay 启用时输出时间戳强制使用 /sim/odom 的 sim 戳，否则年龄混用两个时钟不可测。
-    if (delay_cfg_.delay_s() > 0.0 && timestamp_source_ != "Lidar")
-    {
-        RCLCPP_WARN(this->get_logger(),
-            "delay enabled: header.stamp forced to /sim/odom sim time "
-            "(overriding publish.timestamp_source=%s).", timestamp_source_.c_str());
-    }
     return true;
 }
 
@@ -242,13 +199,6 @@ std::string SenseConeBBoxPubNode::ResolveClassIdFromLabel(int label)
         return "2";
     }
     return "100";
-}
-
-void SenseConeBBoxPubNode::OnLidarPoints(const sensor_msgs::msg::PointCloud2::SharedPtr msg)
-{
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    latest_lidar_stamp_ = msg->header.stamp;
-    has_lidar_stamp_ = true;
 }
 
 void SenseConeBBoxPubNode::OnTfStatic(const tf2_msgs::msg::TFMessage::SharedPtr msg)
@@ -394,16 +344,11 @@ void SenseConeBBoxPubNode::OnPublishTimer()
     rclcpp::Time output_stamp;
     bool has_tf_ready = false;
     const bool delay_enabled = delay_cfg_.delay_s() > 0.0;
-    const bool use_lidar_timestamp = !delay_enabled && (timestamp_source_ == "Lidar");
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         has_tf_ready = has_world_to_map_tf_ && has_world_to_vehicle_pose_;
         if (!has_tf_ready)
-        {
-            return;
-        }
-        if (use_lidar_timestamp && !has_lidar_stamp_)
         {
             return;
         }
@@ -416,18 +361,15 @@ void SenseConeBBoxPubNode::OnPublishTimer()
         t_world_vehicle = t_world_vehicle_;
         if (delay_enabled)
         {
-            // 延迟语义要求 sim 源戳：delay>0 时强制用 odom 的 sim 时间戳。
+            // 延迟语义要求 sim 源戳：delay>0 时用 odom 的 sim 时间戳作为数据源戳。
             output_stamp = latest_odom_stamp_;
-        }
-        else if (use_lidar_timestamp)
-        {
-            output_stamp = latest_lidar_stamp_;
         }
     }
 
-    if (!use_lidar_timestamp && !delay_enabled)
+    if (!delay_enabled)
     {
-        output_stamp = rclcpp::Clock(RCL_SYSTEM_TIME).now();
+        // 无延迟时输出戳用节点时钟（use_sim_time 下即 sim 时间，与定时器同源）。
+        output_stamp = this->now();
     }
 
     // 先在锁外执行地图处理，减少锁占用时间。
@@ -461,12 +403,13 @@ void SenseConeBBoxPubNode::OnPublishTimer()
         msg_to_publish = cached_output_msg_;
     }
 
-    // 输出延迟：以输出时间戳为参考（sim 源），push 后发布到期帧。
+    // 输出延迟：release 以数据源 sim 戳为基准（消息戳 = 源戳，不改写）；
+    // 放行参考钟用节点时钟（use_sim_time 下即 sim 时间，暂停时定时器/时钟同步冻结）。
     const rclcpp::Time ref_stamp(output_stamp);
     const rclcpp::Time release_stamp =
         ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
     delay_pub_.Push(msg_to_publish, release_stamp);
-    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    if (const auto* due = delay_pub_.GetDue(this->now()))
     {
         sense_cone_bbox_pub_->publish(*due);
     }

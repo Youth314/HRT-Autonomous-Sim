@@ -45,8 +45,9 @@ LidarOutputPubNode::LidarOutputPubNode() : common::ManagedNode("lidar_output_pub
         std::bind(&LidarOutputPubNode::OnRacecarEvent, this, std::placeholders::_1));
 
     lidar_output_pub_ = this->create_publisher<lidar_msgs::msg::LidarOutput>(topic_name_, 10);
-    publish_timer_ = this->create_wall_timer(
-        std::chrono::milliseconds(1000 / publish_rate_hz_),
+    publish_timer_ = rclcpp::create_timer(
+        this->get_node_base_interface(), this->get_node_timers_interface(),
+        this->get_clock(), rclcpp::Duration(std::chrono::milliseconds(1000 / publish_rate_hz_)),
         std::bind(&LidarOutputPubNode::OnPublishTimer, this));
 
     if (!LoadInitialMapFromJson())
@@ -468,11 +469,12 @@ void LidarOutputPubNode::OnPublishTimer()
         }
     }
 
-    // 输出延迟：以 odom 的 sim 时间戳为参考（消息戳 = odom 戳），push 后发布到期帧。
+    // 输出延迟：release 以 odom 的 sim 戳为基准（消息戳 = odom 戳，不改写）；
+    // 放行参考钟用节点时钟（use_sim_time 下即 sim 时间，暂停时定时器/时钟同步冻结）。
     const rclcpp::Time release_stamp =
         ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
     delay_pub_.Push(msg_to_publish, release_stamp);
-    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    if (const auto* due = delay_pub_.GetDue(this->now()))
     {
         lidar_output_pub_->publish(*due);
     }
