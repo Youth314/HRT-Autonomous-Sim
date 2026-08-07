@@ -27,18 +27,25 @@
 
 > IMU 物理传感器已删除（2026-08）：幽灵车下角速度/加速度恒 0，无实际意义且全局无消费者；将来算法若需要 IMU 类数据，走 hps_core 合成路线（仿 `INSOutputPubNode` 从 odom 派生）。
 
+## 全局约定：map 原点 = INS(base_link/CG) 发车时刻
+
+- **INS == base_link == odom == CG**：HPS 无物理 INS 传感器（物理 IMU 已删），`INSOutputPubNode` 从 `/sim/odom` 合成、无独立挂载，故三者同点（CG 模型原点），不存在挂载偏移。
+- **map 坐标系**：原点 = INS（base_link/CG）在**发车时刻**的位置（即 start_pose）；方向约定 **x 右、y 前、z 上**（REP-103）。map 是**固定**坐标系，车开动后 map 不动，只有 base_link 相对 map 移动。
+- 实现：`t_world_map_ = TransformFromPose(start_pose) ∘ R(-90°)`（TrackProvider），把 track 的 +x（车前）旋转到 map 的 +y（前）。
+- 因此在发车时刻 `base_link` 在 map 中 = **(0, 0, 0, yaw +90°)**（base_link +x 前 → map +y 前）。
+
 ## TF 树
 
 ```
-world ──静态 start_pose──→ map ──动态 odom(CG)──→ base_link ──静态 sensors.lidar──→ lidar ──静态 identity──→ racecar/chassis/gpu_lidar(点云)
+world ──静态 start_pose──→ map ──动态 Inverse(world↔map)·odom──→ base_link ──静态 sensors.lidar──→ lidar ──静态 identity──→ racecar/chassis/gpu_lidar(点云)
 ```
 
-- `world → map`：静态，来自 TrackProvider（launch.yaml 的 start_pose），由 `TFPubNode::appendWorldToMapFromLaunch` 发布
-- `map → base_link`：动态，取 `/sim/odom` 车辆 CG 位姿（`TFPubNode::appendMapToBaseLinkFromOdom`）
+- `world → map`：静态，来自 TrackProvider（`t_world_map_`，map 原点 = INS 发车时刻），由 `TFPubNode::LoadWorldToMap` / `appendWorldToMapFromLaunch` 发布
+- `map → base_link`：动态，odom（world 系 CG 位姿）经 `Inverse(world_to_map_)` 转成 **map 系**后发布（`TFPubNode::appendMapToBaseLinkFromOdom`），发车时为 (0,0,0,+90°)
 - `base_link → lidar`：静态，挂载来自 `racecar.yaml sensors.lidar`（`TFPubNode::AppendBaseLinkToLidar`）
 - `lidar → racecar/chassis/gpu_lidar`：静态 identity（`tf.yaml`），作为点云 frame 别名
 
-> ⚠️ 已知待审项：`map → base_link` 当前直接用 odom 的 **world 系**位姿发布，未叠加 world↔map 偏移。start_pose 非零时该 TF 与 `world→map` 严格自洽性存疑。由于点云/感知当前无消费该 TF 链路，未做修复；**全局坐标系深审（挂起任务）**时一并核对。详见"待办与挂起"。
+> 注：`map → base_link` 曾误用 odom 的 **world 系**位姿直接发布（2026-08 修复），导致 TF 树把 base_link 平移 start_pose 并旋转约 -93°；因当时无消费者使用该 TF 链路而未被发现。现改为与 `CurrentPosePubNode` / `PlanningSimulatorNode` 一致的 world→map 换算。
 
 ## 唯一真源与同步机制
 
@@ -66,6 +73,6 @@ world ──静态 start_pose──→ map ──动态 odom(CG)──→ base_l
 
 ## 待办与挂起
 
-- **全局坐标系深审**（挂起）：world↔map 偏移与 `map→base_link` 动态 TF 的严格自洽性、各节点 map/world 语义核对。
+- **全局坐标系深审**（挂起）：`map→base_link` 已修复为 map 系位姿；后续深审各节点 map/world 语义是否仍有遗漏（当前 planning / current_pose / final_waypoints 均经 TrackProvider 自换算，已核对一致）。
 - **雷达传感器参数**（挂起）：`racecar.yaml lidar` 段的扫描/量程/噪声参数对标 AT128 的调整与垂直密度降配。
 - 视觉模型（dae）四轮/车身相对位置为手调结果，**保持不动**；其位置由 geometry 驱动，几何改动会连带移动车轮。

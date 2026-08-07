@@ -1,14 +1,21 @@
-- name: "/sim/gpu_lidar"
-  type: "static"
-  frame_id: "lidar"
-  child_frame_id: "racecar/chassis/gpu_lidar"
-  transform:
-    translation:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-    rotation:
-      x: 0.0
-      y: 0.0
-      z: 0.0
-      w: 1.0
+# 动态 TF 时间戳来源：sim（默认，用 odom sim 时间戳，与点云/odom 同源，
+# foxglove 可精确匹配）/ system（墙钟，旧行为，会与 sim 时间的点云不同源）。
+# 详见 docs/design/timestamp-system.md
+timestamp_source: sim
+
+# 静态/动态 TF 配置列表（type: static 走 /tf_static，否则走 /tf 动态）
+transforms:
+  - name: "/sim/gpu_lidar"
+    type: "static"
+    frame_id: "lidar"
+    child_frame_id: "racecar/chassis/gpu_lidar"
+    transform:
+      translation:
+        x: 0.0
+        y: 0.0
+        z: 0.0
+      rotation:
+        x: 0.0
+        y: 0.0
+        z: 0.0
+        w: 1.0

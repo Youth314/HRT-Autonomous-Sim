@@ -26,8 +26,10 @@ TFPubNode::TFPubNode() : common::ManagedNode("tf_pub_node")
         std::bind(&TFPubNode::onOdom, this, std::placeholders::_1));
 
     // 加载配置并发布（LoadPackageYaml 内部已处理定位/解析异常）
+    // （timestamp_source 由 loadTFConfig 从 tf.yaml 读取）
     if (loadTFConfig()) {
         LoadLidarMount();   // 加载雷达挂载（racecar.yaml sensors.lidar），失败仅告警
+        LoadWorldToMap();   // 加载 world<->map 变换（TrackProvider），失败仅告警
         publishTFStatic();
         publishTF();
         publish_timer_ = this->create_wall_timer(
@@ -44,19 +46,41 @@ bool TFPubNode::loadTFConfig()
     if (!config_opt) {
         return false;
     }
-    tf_configs_ = *config_opt;
+    const YAML::Node root = *config_opt;
 
-    // 验证顶级是数组
-    if (!tf_configs_.IsSequence()) {
-        RCLCPP_ERROR(this->get_logger(), "TF config must be a YAML sequence (array)");
+    if (root.IsMap()) {
+        // 新格式：顶层 map {timestamp_source, transforms: [...]}
+        if (root["timestamp_source"]) {
+            timestamp_source_ = root["timestamp_source"].as<std::string>();
+        }
+        if (timestamp_source_ != "sim" && timestamp_source_ != "system") {
+            RCLCPP_WARN(this->get_logger(),
+                "Invalid timestamp_source '%s', fallback to 'sim'.", timestamp_source_.c_str());
+            timestamp_source_ = "sim";
+        }
+        const YAML::Node transforms = root["transforms"];
+        if (!transforms || !transforms.IsSequence() || transforms.size() == 0) {
+            RCLCPP_ERROR(this->get_logger(), "tf.yaml missing transforms sequence");
+            return false;
+        }
+        tf_configs_ = transforms;
+    }
+    else if (root.IsSequence()) {
+        // 旧格式兼容：顶层序列直接作为 transforms，timestamp_source 用默认
+        RCLCPP_WARN(this->get_logger(),
+            "tf.yaml old format (top-level sequence), timestamp_source defaults to 'sim'.");
+        tf_configs_ = root;
+    }
+    else {
+        RCLCPP_ERROR(this->get_logger(), "tf.yaml must be a YAML map or sequence");
         return false;
     }
 
     if (tf_configs_.size() == 0) {
-        RCLCPP_ERROR(this->get_logger(), "TF config array is empty");
+        RCLCPP_ERROR(this->get_logger(), "tf.yaml transforms is empty");
         return false;
     }
-        
+
     // 验证每个配置项都有必要字段
     for (size_t i = 0; i < tf_configs_.size(); ++i) {
         const auto& item = tf_configs_[i];
@@ -66,7 +90,8 @@ bool TFPubNode::loadTFConfig()
         }
     }
 
-    RCLCPP_INFO(this->get_logger(), "Loaded %zu TF configurations", tf_configs_.size());
+    RCLCPP_INFO(this->get_logger(), "Loaded %zu TF configurations, timestamp_source=%s",
+        tf_configs_.size(), timestamp_source_.c_str());
     return true;
 }
 
@@ -195,41 +220,51 @@ void TFPubNode::appendTransform(const YAML::Node& transform_config, tf2_msgs::ms
     }
 }
 
-bool TFPubNode::appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg)
+bool TFPubNode::LoadWorldToMap()
 {
-    try {
-        // world<-map 变换由 TrackProvider 统一提供（start_pose 优先级见 common/README.md）。
-        common::TrackProvider track_provider;
-        const auto [ok, error] = track_provider.Load();
-        if (!ok) {
-            RCLCPP_WARN(this->get_logger(), "Failed to load track data (%s), skip world->map static TF", error.c_str());
-            return false;
-        }
-
-        const common::Transform t = track_provider.GetTransform(common::Frame::Map, common::Frame::World);
-
-        geometry_msgs::msg::TransformStamped transform;
-        transform.header.stamp = rclcpp::Time(0);
-        transform.header.frame_id = "world";
-        transform.child_frame_id = "map";
-        transform.transform.translation.x = t.translation.x;
-        transform.transform.translation.y = t.translation.y;
-        transform.transform.translation.z = t.translation.z;
-        transform.transform.rotation.x = t.rotation.x;
-        transform.transform.rotation.y = t.rotation.y;
-        transform.transform.rotation.z = t.rotation.z;
-        transform.transform.rotation.w = t.rotation.w;
-
-        tf_msg.transforms.push_back(transform);
-        RCLCPP_INFO(this->get_logger(), "Prepared static TF 'start_pose_world_map': world -> map");
-        return true;
-    } catch (const YAML::Exception& e) {
-        RCLCPP_ERROR(this->get_logger(), "Failed to parse launch.yaml from HPS_CONFIG_DIR: %s", e.what());
-    } catch (const std::exception& e) {
-        RCLCPP_ERROR(this->get_logger(), "Failed to append world->map static TF: %s", e.what());
+    // world<-map 变换统一经 TrackProvider 提供（start_pose 优先级见 common/README.md；
+    // map 原点 = INS(base_link/CG) 发车时刻，方向 x 右 / y 前 / z 上）。
+    common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
+    if (!ok) {
+        RCLCPP_WARN(this->get_logger(), "Failed to load track data (%s), world->map TF disabled.", error.c_str());
+        return false;
     }
 
-    return false;
+    const common::Transform t = track_provider.GetTransform(common::Frame::Map, common::Frame::World);
+    world_to_map_ = tf2::Transform(
+        tf2::Quaternion(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+        tf2::Vector3(t.translation.x, t.translation.y, t.translation.z));
+    has_world_to_map_ = true;
+
+    RCLCPP_INFO(this->get_logger(),
+        "Prepared world<-map transform: x=%.3f, y=%.3f, z=%.3f.",
+        t.translation.x, t.translation.y, t.translation.z);
+    return true;
+}
+
+bool TFPubNode::appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg)
+{
+    if (!has_world_to_map_ && !LoadWorldToMap()) {
+        return false;
+    }
+
+    geometry_msgs::msg::TransformStamped transform;
+    transform.header.stamp = rclcpp::Time(0);
+    transform.header.frame_id = "world";
+    transform.child_frame_id = "map";
+    transform.transform.translation.x = world_to_map_.getOrigin().x();
+    transform.transform.translation.y = world_to_map_.getOrigin().y();
+    transform.transform.translation.z = world_to_map_.getOrigin().z();
+    const tf2::Quaternion& q = world_to_map_.getRotation();
+    transform.transform.rotation.x = q.x();
+    transform.transform.rotation.y = q.y();
+    transform.transform.rotation.z = q.z();
+    transform.transform.rotation.w = q.w();
+
+    tf_msg.transforms.push_back(transform);
+    RCLCPP_INFO(this->get_logger(), "Prepared static TF 'start_pose_world_map': world -> map");
+    return true;
 }
 
 void TFPubNode::onOdom(const nav_msgs::msg::Odometry::SharedPtr msg)
@@ -307,23 +342,42 @@ bool TFPubNode::appendMapToBaseLinkFromOdom(tf2_msgs::msg::TFMessage& tf_msg)
         RCLCPP_DEBUG(this->get_logger(), "No /sim/odom data available yet, skip map->base_link dynamic TF");
         return false;
     }
+    if (!has_world_to_map_ && !LoadWorldToMap()) {
+        RCLCPP_WARN(this->get_logger(), "world->map transform unavailable, skip map->base_link dynamic TF");
+        return false;
+    }
 
     try {
-        // /sim/odom 提供的是 world 坐标系下的车辆 CG 位姿（模型原点 = base_link）。
-        // 这里直接作为 map->base_link 发布；world<->map 的偏移关系在
-        // docs/design/coordinate-system.md 的全局部分标注，待后续深审。
+        // /sim/odom 提供 world 系车辆 CG 位姿（模型原点 = base_link = INS）。
+        // map 原点 = INS 发车时刻，故 map 系位姿 = Inverse(world_to_map_) * world 位姿
+        // （与 CurrentPosePubNode / PlanningSimulatorNode 的 world->map 换算一致）。
         const auto& pose = latest_odom_msg_->pose.pose;
+        const tf2::Transform t_world_base(
+            tf2::Quaternion(pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w),
+            tf2::Vector3(pose.position.x, pose.position.y, pose.position.z));
+        const tf2::Transform t_map_base = world_to_map_.inverse() * t_world_base;
 
         // 发布 map -> base_link 变换
         geometry_msgs::msg::TransformStamped transform_map_to_base_link;
-        transform_map_to_base_link.header.stamp = this->get_clock()->now();
+        // 时间戳来源由 timestamp_source 参数控制：
+        //   sim    —— 用 odom 的 sim 时间戳，与点云/odom 同源（foxglove 可精确匹配）
+        //   system —— 用墙钟（旧行为，会与 sim 时间的点云不同源导致显示错位）
+        if (timestamp_source_ == "sim")
+            transform_map_to_base_link.header.stamp = latest_odom_msg_->header.stamp;
+        else
+            transform_map_to_base_link.header.stamp = this->get_clock()->now();
         transform_map_to_base_link.header.frame_id = "map";
         transform_map_to_base_link.child_frame_id = "base_link";
 
-        transform_map_to_base_link.transform.translation.x = pose.position.x;
-        transform_map_to_base_link.transform.translation.y = pose.position.y;
-        transform_map_to_base_link.transform.translation.z = pose.position.z;
-        transform_map_to_base_link.transform.rotation = pose.orientation;
+        const tf2::Vector3& origin = t_map_base.getOrigin();
+        transform_map_to_base_link.transform.translation.x = origin.x();
+        transform_map_to_base_link.transform.translation.y = origin.y();
+        transform_map_to_base_link.transform.translation.z = origin.z();
+        const tf2::Quaternion& rot = t_map_base.getRotation();
+        transform_map_to_base_link.transform.rotation.x = rot.x();
+        transform_map_to_base_link.transform.rotation.y = rot.y();
+        transform_map_to_base_link.transform.rotation.z = rot.z();
+        transform_map_to_base_link.transform.rotation.w = rot.w();
 
         tf_msg.transforms.push_back(transform_map_to_base_link);
 
