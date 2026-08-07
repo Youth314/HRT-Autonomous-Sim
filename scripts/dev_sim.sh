@@ -33,6 +33,18 @@ is_alive() {
   [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null
 }
 
+# 递归收集指定进程的所有后代 PID（含 gz server 等可能脱离启动进程组的进程）。
+collect_tree() {
+  local parent="$1"
+  local children
+  children="$(pgrep -P "${parent}" 2>/dev/null || true)"
+  local c
+  for c in ${children}; do
+    echo "${c}"
+    collect_tree "${c}"
+  done
+}
+
 cmd_start() {
   local config_dir="${HPS_CONFIG_DIR:-}"
   local log_file=""
@@ -90,6 +102,9 @@ cmd_stop() {
     return 0
   fi
   local pid; pid="$(cat "${pidfile}")"
+  # 停止前记录整棵进程树，供兜底清理（gz server 可能脱离启动进程组，进程组杀不死）。
+  local descendants
+  descendants="$(collect_tree "${pid}" || true)"
 
   # 优雅停止：请求 gz 的 /server_control 服务（按分区路由，只作用于本 sim 的 gz-server）。
   # gz-server 退出 → on_exit_shutdown 触发 → launch 树连带关闭各节点。
@@ -120,6 +135,21 @@ cmd_stop() {
     hps_error "进程组未退出，强制 kill -9。"
     kill -9 -- "-${pid}" 2>/dev/null || true
   fi
+
+  # 残留后代兜底清理（如 gz server）：SIGTERM 优先，随后 SIGKILL。
+  local d
+  for d in ${descendants}; do
+    if is_alive "${d}"; then
+      kill "${d}" 2>/dev/null || true
+    fi
+  done
+  sleep 3
+  for d in ${descendants}; do
+    if is_alive "${d}"; then
+      kill -9 "${d}" 2>/dev/null || true
+    fi
+  done
+
   rm -f "${pidfile}"
   hps_log "仿真已停止。"
 }
