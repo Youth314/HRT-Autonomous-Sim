@@ -120,6 +120,33 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# cone_mesh_pub_node
+add_executable(cone_mesh_pub_node
+  app/ConeMeshPubNodeMain.cpp
+  src/topics/ConeMeshPubNode.cpp
+)
+
+target_include_directories(cone_mesh_pub_node PUBLIC
+  include
+)
+
+target_link_libraries(cone_mesh_pub_node
+  yaml-cpp
+)
+
+ament_target_dependencies(cone_mesh_pub_node
+  rclcpp
+  std_srvs
+  foxglove_msgs
+  geometry_msgs
+  ament_index_cpp
+)
+
+install(TARGETS
+  cone_mesh_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # final_waypoints_pub_node
 add_executable(final_waypoints_pub_node
   app/FinalWaypointsPubNodeMain.cpp

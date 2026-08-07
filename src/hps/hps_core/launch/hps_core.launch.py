@@ -205,12 +205,23 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
-        # racecar_mesh_pub_node：向 Foxglove 发布车模与锥桶 mesh（SceneUpdate）
+        # racecar_mesh_pub_node：向 Foxglove 发布车模 mesh（SceneUpdate，100Hz 节流）
         actions.append(
             Node(
                 package='hps_core',
                 executable='racecar_mesh_pub_node',
                 name='racecar_mesh_pub_node',
+                parameters=[{'use_sim_time': bool(get_config_value('use_sim_time', True))}],
+                output='screen'
+            )
+        )
+
+        # cone_mesh_pub_node：向 Foxglove 发布赛道锥桶 mesh（SceneUpdate，1Hz 兜底重发）
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='cone_mesh_pub_node',
+                name='cone_mesh_pub_node',
                 parameters=[{'use_sim_time': bool(get_config_value('use_sim_time', True))}],
                 output='screen'
             )
