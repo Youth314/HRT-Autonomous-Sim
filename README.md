@@ -138,7 +138,7 @@ hps build hps_core hps_rqt_launch # 多包
 * **启动配置**：`${HPS_CONFIG_DIR}/launch.yaml`（默认 `.config/launch.yaml`），通过 rqt 或手动编辑。
 * **话题配置**：rqt"启动配置"页的 ROS2 话题列表，每行 = 启用开关 | 话题名 | 频率 | **配置**按钮。
   * 4 个列表行：`/sense_cone_bbox`、`/INSOutput`、`/current_pose`、`/lidar_output`（可改话题名与频率）。
-  * 2 个独立开关：`/ECU_msg`（自动 res_go）、`/core/global_map`（发布全局地图）。
+  * 1 个独立开关：`/ECU_msg`（自动 res_go）。
   * 统一按频率定时发布（**无发布模式**）；点击"配置"会用系统默认编辑器打开对应节点的 YAML（`hps_core/config/*.yaml`），深度参数在那里调整。
 
 ### 主题

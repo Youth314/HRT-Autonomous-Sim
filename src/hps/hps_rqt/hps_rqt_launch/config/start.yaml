@@ -33,6 +33,3 @@ ros_topics:
   /ECU_msg:
     enabled: false
     topic_name: /ECU_msg
-  /core/global_map:
-    enabled: false
-    topic_name: /core/global_map

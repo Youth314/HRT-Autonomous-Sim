@@ -150,21 +150,6 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
-    # global_map_marker_node
-    if bool(get_config_value('ros_topics./core/global_map.enabled', False)):
-        actions.append(
-            Node(
-                package='hps_core',
-                executable='global_map_marker_node',
-                name='global_map_marker_node',
-                parameters=[{
-                    'topic_name': get_config_value('ros_topics./core/global_map.topic_name', '/core/global_map'),
-                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
-                }],
-                output='screen'
-            )
-        )
-
     # lidar_output_pub_node / lidar_output_marker_node
     if bool(get_config_value('ros_topics./lidar_output.enabled', False)):
         topic_name = get_config_value('ros_topics./lidar_output.topic_name', '/lidar_output')

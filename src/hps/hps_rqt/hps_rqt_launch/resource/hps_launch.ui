@@ -134,7 +134,7 @@
              <enum>QFrame::Plain</enum>
             </property>
             <property name="currentIndex">
-             <number>2</number>
+             <number>0</number>
             </property>
             <widget class="QWidget" name="LaunchConfigPage">
              <property name="geometry">
@@ -180,13 +180,6 @@
                  </widget>
                 </item>
                 <item>
-                 <widget class="QPushButton" name="pushButton">
-                  <property name="text">
-                   <string/>
-                  </property>
-                 </widget>
-                </item>
-                <item>
                  <spacer name="verticalSpacer_2">
                   <property name="orientation">
                    <enum>Qt::Vertical</enum>
@@ -208,8 +201,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>305</width>
-               <height>370</height>
+               <width>250</width>
+               <height>125</height>
               </rect>
              </property>
              <attribute name="label">
@@ -271,21 +264,14 @@
              <layout class="QVBoxLayout" name="verticalLayout">
               <item>
                <layout class="QVBoxLayout" name="TestVerticalLayout">
-                 <item>
-                  <widget class="QCheckBox" name="GlobalMapPubCheckBox">
-                   <property name="text">
-                    <string>发布全局地图（/core/global_map）</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <widget class="QCheckBox" name="UseSimTimeCheckBox">
-                   <property name="text">
-                    <string>跟随仿真时间（use_sim_time）</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
+                <item>
+                 <widget class="QCheckBox" name="UseSimTimeCheckBox">
+                  <property name="text">
+                   <string>跟随仿真时间（use_sim_time）</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <layout class="QHBoxLayout" name="horizontalLayout_2">
                   <item>
                    <widget class="QCheckBox" name="PlanningSimulatorNodeCheckBox">

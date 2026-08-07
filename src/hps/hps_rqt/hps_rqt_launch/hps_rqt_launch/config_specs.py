@@ -61,10 +61,9 @@ TOPIC_SPECS = [
     TopicSpec('/lidar_output', default_rate=10, config_file='lidar_output_pub.yaml'),
     TopicSpec('/final_waypoints', default_rate=10, config_file='final_waypoints_pub.yaml'),
     TopicSpec('/ECU_msg', prefix='AutoResGo', has_rate=False, list_row=False),
-    TopicSpec('/core/global_map', prefix='GlobalMapPub', has_rate=False, list_row=False),
 ]
 
 
 def _topic_settings_name(topic):
-    """QSettings 键使用的话题名（与迁移逻辑一致）：/core/global_map -> core_global_map"""
+    """QSettings 键使用的话题名（与迁移逻辑一致）：/sense_cone_bbox -> sense_cone_bbox"""
     return topic.strip('/').replace('/', '_')

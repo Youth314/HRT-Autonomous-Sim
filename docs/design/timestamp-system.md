@@ -1,7 +1,7 @@
 # 时间戳系统现状盘点
 
 - 状态：现状盘点（2026-08）；全数据链已启用 `use_sim_time`（`/clock` 桥 + yaml 开关 + create_timer），动态 TF 固定 sim 戳，`timestamp_source` 配置已移除
-- 相关代码：hps_gazebo 的 `OdomPubPlugin`；hps_core 的 `CurrentPosePubNode` / `INSOutputPubNode` / `LidarOutputPubNode` / `SenseConeBBoxPubNode` / `FinalWaypointsPubNode` / `GlobalMapMarkerNode` / `RacecarMeshPubNode` / `TFPubNode` / `EcuMsgPubNode`；ros_gz_bridge；`base.sdf.xacro` SceneBroadcaster
+- 相关代码：hps_gazebo 的 `OdomPubPlugin`；hps_core 的 `CurrentPosePubNode` / `INSOutputPubNode` / `LidarOutputPubNode` / `SenseConeBBoxPubNode` / `FinalWaypointsPubNode` / `RacecarMeshPubNode` / `TFPubNode` / `EcuMsgPubNode`；ros_gz_bridge；`base.sdf.xacro` SceneBroadcaster
 
 ## 1. 时间基准定义
 
@@ -25,7 +25,6 @@
 | `/core/racecar_mesh` | RacecarMeshPubNode | 继承 odom stamp；兜底定时器用 `this->now()` | **sim** | `RacecarMeshPubNode.cpp:153,192` |
 | `/sense_cone_bbox` | SenseConeBBoxPubNode | 无延迟用 `this->now()`；delay 启用用 odom sim 戳 | **sim** | `SenseConeBBoxPubNode.cpp` `OnPublishTimer` |
 | `/final_waypoints` | FinalWaypointsPubNode | `this->now()`（use_sim_time 下即 sim） | **sim** | `FinalWaypointsPubNode.cpp:370` |
-| `/core/global_map` marker | GlobalMapMarkerNode | `this->now()`（use_sim_time 下即 sim） | **sim** | `GlobalMapMarkerNode.cpp:95` |
 | 动态 TF `map→base_link` | TFPubNode | 固定 odom `header.stamp` | **sim** | `TFPubNode.cpp` `appendMapToBaseLinkFromOdom` |
 | 静态 TF | TFPubNode | `rclcpp::Time(0)` | 0 | `TFPubNode.cpp` |
 | `/ECU_msg` | EcuMsgPubNode | **未设置**（header.stamp 恒 0） | 0 | `EcuMsgPubNode.cpp` |
@@ -47,7 +46,6 @@ info.simTime (gz)                              /core/set_pose
    ├─ /lidar_output(对齐odom)
    ├─ /sense_cone_bbox
    ├─ /final_waypoints
-   ├─ /core/global_map marker
    ├─ /core/racecar_mesh
    └─ 动态 TF map→base_link（odom 戳）
 
@@ -75,7 +73,7 @@ info.simTime (gz)                              /core/set_pose
 
 ## 7. 现状结论
 
-- 全数据链（odom、点云、current_pose、INS、lidar_output、sense_cone_bbox、final_waypoints、global_map、racecar_mesh、动态 TF）已统一 **sim 时间**，且定时器/时钟/延迟全部同源。
+- 全数据链（odom、点云、current_pose、INS、lidar_output、sense_cone_bbox、final_waypoints、racecar_mesh、动态 TF）已统一 **sim 时间**，且定时器/时钟/延迟全部同源。
 - 暂停/继续语义由 `/clock` 冻结/推进自然承载，无需任何节点感知暂停。
 - 残留墙钟节点均为交互/工具性质，不与传感器链混用。
 

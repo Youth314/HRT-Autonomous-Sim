@@ -348,36 +348,6 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-# global_map_marker_node
-add_executable(global_map_marker_node
-  app/GlobalMapMarkerNodeMain.cpp
-  src/topics/GlobalMapMarkerNode.cpp
-)
-
-target_include_directories(global_map_marker_node PUBLIC
-  include
-)
-
-target_link_libraries(global_map_marker_node
-  yaml-cpp
-)
-
-ament_target_dependencies(global_map_marker_node
-  rclcpp
-  std_srvs
-  std_msgs
-  visualization_msgs
-  tf2
-  ament_index_cpp
-  nlohmann_json
-  yaml-cpp
-)
-
-install(TARGETS
-  global_map_marker_node
-  DESTINATION lib/${PROJECT_NAME}
-)
-
 # current_pose_pub_node
 add_executable(current_pose_pub_node
   app/CurrentPosePubNodeMain.cpp
