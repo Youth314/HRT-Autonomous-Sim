@@ -15,10 +15,10 @@ SIM_STATUS = {
 }
 
 
-def apply_sim_status(label, status_key):
-    """将仿真状态写入状态标签：设置文本 + QSS state 属性，并触发重新绘制。"""
+def apply_sim_status(group_box, status_key):
+    """将仿真状态写入 LaunchGroupBox 标题：状态文本直接作为标题，并设置 QSS state 属性触发重新绘制。"""
     text, state = SIM_STATUS.get(status_key, SIM_STATUS['idle'])
-    label.setText(text)
-    label.setProperty('state', state)
-    label.style().unpolish(label)
-    label.style().polish(label)
+    group_box.setTitle(text)
+    group_box.setProperty('state', state)
+    group_box.style().unpolish(group_box)
+    group_box.style().polish(group_box)

@@ -6,7 +6,7 @@ hps_rqt_launch/
 │   └── start.yaml            # GUI 默认按键设置文件
 ├── hps_rqt_launch/
 │   ├── __init__.py
-│   ├── hps_rqt_launch_plugin.py    # rqt 插件主类（组装 UI、启动/停止仿真）
+│   ├── hps_rqt_launch_plugin.py    # rqt 插件主类（组装 UI、启动/停止/暂停仿真）
 │   ├── config_specs.py             # 配置项注册表（WidgetSpec/TopicSpec，纯数据）
 │   ├── config_controller.py        # 配置侧 mixin：配置读写 / 赛道映射 / QSettings
 │   ├── control_panel.py            # 控制侧 mixin：命令发布 / 滑条同步 / 车辆状态
@@ -26,7 +26,7 @@ hps_rqt_launch/
 
 - **`ui/*_ui.py` 是构建产物**：由 `tools/ui2py.py`（pyuic）从 `resource/*.ui` 生成，文件头带 "Do not edit" 警告。**永远改 `.ui`，产物不手改**；`hps build`（或 `hps build hps_rqt_launch`）会自动运行 ui2py 再生，手动改 `.ui` 后也可以单独执行 `python3 tools/ui2py.py`。
 - **主题 = [BreezeStyleSheets](https://github.com/Alexhuszagh/BreezeStyleSheets)（dark-blue 默认）**：编译资源已 vendor 在 `hps_rqt_launch/vendor/`（含 LICENSE.breeze.md MIT / LICENSE.material-ui.txt 图标 Apache），插件 `_load_style_sheet()` 运行时注册资源并从 `:/<theme>/stylesheet.qss` 读取，应用到整个 QApplication。**无需 pip 依赖**。主题变体（dark / light / dark-blue / dark-cyan / light-blue 等）用 `HPS_THEME` 环境变量切换（如 `HPS_THEME=light hps run`）。不叠加项目自定义覆盖层。
-- **动态状态色**：`ui_style.py` 集中管理"状态 →（显示文本, QSS `state` 属性）"映射，后端逻辑只声明状态键（如 `apply_sim_status(label, 'running')`），不出现样式字面量。
+- **动态状态色**：`ui_style.py` 集中管理"状态 →（显示文本, QSS `state` 属性）"映射，后端逻辑只声明状态键（如 `apply_sim_status(group_box, 'running')`），不出现样式字面量。仿真运行状态显示在启动面板组框（`LaunchGroupBox`）的标题上。
 
 # 如何拓展
 ## 拓展 GUI 功能

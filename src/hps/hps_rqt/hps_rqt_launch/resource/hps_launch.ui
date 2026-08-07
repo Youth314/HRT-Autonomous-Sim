@@ -180,6 +180,13 @@
                  </widget>
                 </item>
                 <item>
+                 <widget class="QPushButton" name="pushButton">
+                  <property name="text">
+                   <string/>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <spacer name="verticalSpacer_2">
                   <property name="orientation">
                    <enum>Qt::Vertical</enum>
@@ -789,7 +796,7 @@
     </widget>
    </item>
    <item>
-    <widget class="QGroupBox" name="groupBox_2">
+    <widget class="QGroupBox" name="LaunchGroupBox">
      <property name="title">
       <string>启动</string>
      </property>
@@ -818,9 +825,9 @@
        </spacer>
       </item>
       <item>
-       <widget class="QLabel" name="SimStatusLabel">
+       <widget class="QPushButton" name="PauseGazeboPushButton">
         <property name="text">
-         <string>仿真状态</string>
+         <string>暂停 Gazebo</string>
         </property>
        </widget>
       </item>

@@ -42,6 +42,9 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 是否已请求 gz-server 优雅停止（用于状态标签）。
         self._stop_requested = False
 
+        # 当前是否处于暂停状态（PauseGazeboPushButton 切换用）。
+        self._gazebo_paused = False
+
         # 日志显示与落盘状态
         self._log_view = None       # 日志面板（LogViewPlainTextEdit）
         self._log_file = None       # last_run.log（始终写，超限轮转）
@@ -89,9 +92,10 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         """连接信号和槽的函数"""
         self.connect_config_signals()
         self.connect_control_signals()
-        # 启动/停止仿真按钮
+        # 启动/停止/暂停仿真按钮
         self._ui.StartSimButton.clicked.connect(self.on_StartSimulation_clicked)
         self._ui.StopSimButton.clicked.connect(self.on_StopSimulation_clicked)
+        self._ui.PauseGazeboPushButton.clicked.connect(self.on_PauseGazebo_clicked)
 
     # ========================= 初始化 =========================
 
@@ -198,10 +202,11 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             self.sim_process = None
             self._close_log_files()
         else:
-            # 新一次启动：接管 stdout 管道，复位停止状态与日志格式化器
+            # 新一次启动：接管 stdout 管道，复位停止/暂停状态与日志格式化器
             self._log_stdout = self.sim_process.stdout
             self._log_eof = False
             self._stop_requested = False
+            self._gazebo_paused = False
             self._sim_started = True
             if self._log_formatter is not None:
                 self._log_formatter.reset()
@@ -248,19 +253,55 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         except Exception as e:
             print(f'[WARN] 调用 /server_control 失败: {e}，请手动停止 gz。', flush=True)
 
+    def on_PauseGazebo_clicked(self):
+        """处理暂停/继续 Gazebo 按钮点击事件：翻转暂停状态并调用 gz 服务。"""
+        proc = self.sim_process
+        if proc is None or proc.poll() is not None:
+            self._gazebo_paused = False
+            print('[WARN] 仿真未在运行，无法暂停/继续。', flush=True)
+            self._update_sim_controls()
+            return
+
+        self._gazebo_paused = not self._gazebo_paused
+        self._request_pause_gazebo(self._gazebo_paused)
+        self._update_sim_controls()
+
+    def _request_pause_gazebo(self, pause):
+        """调用 gz 的 /world/default_world/control 服务暂停/恢复仿真。
+
+        请求类型 ignition.msgs.WorldControl，其 pause 字段为 true 暂停、false 恢复。
+        """
+        cmd = [
+            '/usr/bin/ign', 'service',
+            '-s', '/world/default_world/control',
+            '--reqtype', 'ignition.msgs.WorldControl',
+            '--reptype', 'ignition.msgs.Boolean',
+            '--timeout', '1000',
+            '-r', 'pause: 1' if pause else 'pause: 0',
+        ]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
+            print(f'[INFO] 已请求 gz {"暂停" if pause else "继续"} (rc={result.returncode})。', flush=True)
+        except Exception as e:
+            print(f'[WARN] 调用 /world/default_world/control 失败: {e}。', flush=True)
+
     # ======================== 仿真状态管理 ========================
 
     def _update_sim_controls(self):
-        """根据仿真进程存活状态同步 Start/Stop 按钮与状态标签。"""
+        """根据仿真进程存活状态同步 Start/Stop/暂停按钮、按钮文本与状态标签。"""
         proc = self.sim_process
         running = proc is not None and proc.poll() is None
         if proc is not None and proc.poll() is not None:
-            # 进程已退出，回收句柄并复位停止状态
+            # 进程已退出，回收句柄并复位停止/暂停状态
             self.sim_process = None
             self._stop_requested = False
+            self._gazebo_paused = False
 
         self._ui.StartSimButton.setEnabled(not running)
         self._ui.StopSimButton.setEnabled(running)
+        self._ui.PauseGazeboPushButton.setEnabled(running)
+        self._ui.PauseGazeboPushButton.setText(
+            '继续 Gazebo' if self._gazebo_paused else '暂停 Gazebo')
 
         if not running:
             status_key = 'stopped' if self._sim_started else 'idle'
@@ -268,7 +309,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             status_key = 'stopping'
         else:
             status_key = 'running'
-        apply_sim_status(self._ui.SimStatusLabel, status_key)
+        apply_sim_status(self._ui.LaunchGroupBox, status_key)
 
     # ======================== 日志显示与落盘 ========================
 
