@@ -70,6 +70,7 @@ FinalWaypointsPubNode::FinalWaypointsPubNode() : common::ManagedNode("final_wayp
     {
         RCLCPP_WARN(this->get_logger(), "Failed to load final_waypoints_pub config, use built-in defaults.");
     }
+    LoadDelayConfig(publish_rate_hz); // 读取输出延迟配置（final_waypoints_pub.yaml 的 delay 段）
 
     // 赛道中线采样。失败时降级为空转节点（不发布 /final_waypoints）：
     // 与 PlanningSimulatorNode / TFPubNode 的降级风格一致，且设计文档将"中线缺失"
@@ -251,6 +252,8 @@ void FinalWaypointsPubNode::OnSimOdom(const nav_msgs::msg::Odometry::SharedPtr m
     std::lock_guard<std::mutex> lock(odom_mutex_);
     latest_sim_pose_ = msg->pose.pose;
     has_latest_sim_pose_ = true;
+    latest_sim_stamp_ = msg->header.stamp;
+    has_latest_sim_stamp_ = true;
 }
 
 void FinalWaypointsPubNode::OnPublishTimer()
@@ -261,6 +264,7 @@ void FinalWaypointsPubNode::OnPublishTimer()
     }
 
     geometry_msgs::msg::Pose sim_pose;
+    rclcpp::Time sim_stamp;
     {
         std::lock_guard<std::mutex> lock(odom_mutex_);
         if (!has_latest_sim_pose_)
@@ -268,6 +272,7 @@ void FinalWaypointsPubNode::OnPublishTimer()
             return;
         }
         sim_pose = latest_sim_pose_;
+        sim_stamp = latest_sim_stamp_;
     }
 
     // /sim/odom 提供 world 系位姿，转成 map 系（与 PlanningSimulatorNode 一致）。
@@ -284,7 +289,12 @@ void FinalWaypointsPubNode::OnPublishTimer()
     autoware_msgs::msg::Lane lane;
     if (BuildWindow(car_map, car_yaw_map, lane))
     {
-        PublishFinalWaypoints(lane);
+        // 延迟语义要求 sim 源戳：delay 启用时 header.stamp 从墙钟改为 odom sim 戳。
+        if (delay_cfg_.delay_s() > 0.0)
+        {
+            lane.header.stamp = sim_stamp;
+        }
+        PublishFinalWaypoints(lane, sim_stamp);
     }
 }
 
@@ -405,9 +415,30 @@ bool FinalWaypointsPubNode::BuildWindow(const common::Vec3& car_map, double car_
     return !out.waypoints.empty();
 }
 
-void FinalWaypointsPubNode::PublishFinalWaypoints(const autoware_msgs::msg::Lane& msg)
+void FinalWaypointsPubNode::PublishFinalWaypoints(const autoware_msgs::msg::Lane& msg,
+                                                  const rclcpp::Time& ref_stamp)
 {
-    final_waypoints_pub_->publish(msg);
+    // 输出延迟：以 odom 的 sim 时间戳为参考，push 后发布到期帧。
+    const rclcpp::Time release_stamp =
+        ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
+    delay_pub_.Push(msg, release_stamp);
+    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    {
+        final_waypoints_pub_->publish(*due);
+    }
+}
+
+bool FinalWaypointsPubNode::LoadDelayConfig(int publish_rate_hz)
+{
+    auto config_opt = LoadPackageYaml("hps_core", "final_waypoints_pub.yaml");
+    if (config_opt)
+    {
+        delay_cfg_ = common::ParseDelayConfig(*config_opt);
+    }
+    delay_pub_.Configure(delay_cfg_.delay_s(), publish_rate_hz);
+    RCLCPP_INFO(this->get_logger(), "Output delay: %s (%.0f ms).",
+        delay_cfg_.delay_s() > 0.0 ? "enabled" : "disabled", delay_cfg_.fixed_ms);
+    return true;
 }
 
 } // namespace hps

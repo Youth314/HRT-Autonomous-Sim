@@ -14,6 +14,8 @@
 #include "hps_core/common/ManagedNode.hpp"
 
 #include "hps_core/common/NoiseModel.hpp"
+#include "hps_core/common/DelayConfig.hpp"
+#include "hps_core/common/DelayedPublisher.hpp"
 
 namespace hps
 {
@@ -44,6 +46,11 @@ private:
     double noise_stddev_y_ = 0.0; // map 系 y 位置噪声标准差（m）
     double noise_stddev_yaw_ = 0.0; // 航向噪声标准差（rad）
     common::SeedableGaussian noise_rng_; // 噪声采样器（按配置 seed 播种）
+
+    // 输出延迟（config/current_pose_pub.yaml 的 delay 段）
+    void LoadDelayConfig();
+    common::DelayConfig delay_cfg_;
+    common::DelayedPublisher<geometry_msgs::msg::PoseStamped> delay_pub_;
 
     int publish_rate_hz_ = 10; // 发布频率参数
     std::string topic_name_ = "/current_pose"; // 发布话题名参数

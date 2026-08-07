@@ -75,3 +75,8 @@ position_noise:
       x: 0.1
       y: 0.1
       z: 0.0
+
+# /lidar_output 输出延迟（模拟感知链路时延；v1 仅固定延迟，sim 时间基准）
+delay:
+  mode: none        # none=关闭；fixed=固定延迟
+  fixed_ms: 0       # 毫秒；0 即直通

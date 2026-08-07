@@ -30,3 +30,10 @@ noise:
 publish:
   # /sense_cone_bbox 的 header.stamp 来源：system=当前系统时间，lidar=最近一次 /sim/lidar/points 时间戳
   timestamp_source: system
+
+# /sense_cone_bbox 输出延迟（模拟感知链路时延；v1 仅固定延迟，sim 时间基准）。
+# 注意：delay 启用时输出时间戳强制使用 /sim/odom 的 sim 时间戳（覆盖 timestamp_source=system），
+#       否则"送达时刻 − 消息戳"混用两个时钟，数据年龄不可测。
+delay:
+  mode: none        # none=关闭；fixed=固定延迟
+  fixed_ms: 0       # 毫秒；0 即直通

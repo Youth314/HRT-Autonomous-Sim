@@ -75,3 +75,34 @@ info.simTime (gz)
 - 传感器/真值链（odom、点云、current_pose、INS、lidar_output、racecar_mesh）已统一 **sim 时间**，自洽。
 - 动态 TF 用墙钟是**唯一结构性错配**，也是 foxglove 点云显示问题的根因。
 - 其余墙钟话题（final_waypoints、global_map marker、sense_cone_bbox 默认）属路径/可视化辅助，不与传感器链混用，暂不影响一致性。
+
+## 8. 统一输出延迟机制（2026-08）
+
+为传感器/算法话题模拟**链路时延**，与 gz 侧命令延迟线（`command_delay`）配套、语义一致。
+
+### 8.1 语义
+
+- **延迟 δ = 送达时参考 sim 时间 − 消息 `header.stamp`**（数据年龄 at arrival）。
+- 铁律：**只延送达、不改写时间戳**——`header.stamp` 保持源 sim 戳，年龄才可测（与 INS 卡顿"冻结内容、刷新戳"相反）。
+- 参考时钟：**sim 时间**，键控在数据自带戳（`/sim/odom`）；不依赖墙钟，实时率 0.5x/2x、暂停均不影响语义。
+
+### 8.2 实现
+
+- `hps_core/common/DelayedPublisher.hpp`：纯缓冲工具（按 `release_stamp` 放行、零阶保持、不阻塞，规避单线程 executor 饿死订阅回调）。节点算好一帧后 `Push(msg, source_stamp+δ)`，每 tick `GetDue(ref_stamp)` 取应发帧；`δ=0` 时透明直通。
+- `hps_core/common/DelayConfig.hpp`：`delay:{mode, fixed_ms}` 纯解析（不涉及文件 IO，文件加载走各节点 `LoadPackageYaml`）。
+
+### 8.3 覆盖话题与参考戳
+
+| 话题 | 参考/source 戳 | 特别说明 |
+|---|---|---|
+| `/current_pose` | odom `header.stamp` | — |
+| `/INSOutput` | odom `header.stamp` | 正常路径与 stutter 冻结路径统一走延迟 |
+| `/lidar_output` | `latest_odom_stamp_` | RESET 时清空延迟缓冲，丢弃重置前滞留消息 |
+| `/sense_cone_bbox` | odom 戳 | **delay>0 时输出戳强制 odom sim 戳**（覆盖 `timestamp_source=system` 墙钟） |
+| `/final_waypoints` | odom 戳 | **delay>0 时 `header.stamp` 从墙钟改 odom sim 戳** |
+
+### 8.4 边界
+
+- **量化**：输出按发布周期（1/rate）取齐，δ 小于一个 tick 时实际生效延迟在 0~1 tick 间抖动。
+- **启动期**：头 ~δ 秒无发布（缓冲填充）属预期，非故障。
+- **暂停时**：sim 时间不推进 → 延迟缓冲停止放行，恢复后继续，语义正确。

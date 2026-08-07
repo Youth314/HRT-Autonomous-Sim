@@ -10,6 +10,8 @@
 #include <rclcpp/subscription.hpp>
 
 #include "hps_core/common/NoiseModel.hpp"
+#include "hps_core/common/DelayConfig.hpp"
+#include "hps_core/common/DelayedPublisher.hpp"
 #include <yaml-cpp/yaml.h>
 
 namespace hps
@@ -29,6 +31,8 @@ private:
                          const rclcpp::Time& first_odom_stamp);
     ins_msgs::msg::INSOutput BuildINSOutput(const nav_msgs::msg::Odometry::SharedPtr msg,
                                             bool apply_jump);
+    // 输出延迟统一入口（正常路径与 stutter 冻结路径共用）
+    void PublishDelayed(const ins_msgs::msg::INSOutput& msg);
 
     // ins_output_pub.yaml 缓存：构造时一次加载，geodetic/noise/fault_injection 三段共用
     YAML::Node config_root_;
@@ -39,6 +43,10 @@ private:
     // 发布 INSOutput 消息
     rclcpp::Publisher<ins_msgs::msg::INSOutput>::SharedPtr ins_output_publisher_;
     rclcpp::TimerBase::SharedPtr publish_timer_;
+
+    // 输出延迟（ins_output_pub.yaml 的 delay 段）
+    common::DelayConfig delay_cfg_;
+    common::DelayedPublisher<ins_msgs::msg::INSOutput> delay_pub_;
 
     int publish_rate_hz_ = 10; // 发布频率参数
     std::string topic_name_ = "/INSOutput"; // 发布话题名参数

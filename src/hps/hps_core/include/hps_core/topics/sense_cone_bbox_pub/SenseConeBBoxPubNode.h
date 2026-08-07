@@ -10,6 +10,8 @@
 
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxMapProcessor.h"
 #include "hps_core/topics/sense_cone_bbox_pub/SenseConeBBoxTypes.hpp"
+#include "hps_core/common/DelayConfig.hpp"
+#include "hps_core/common/DelayedPublisher.hpp"
 
 #include "nav_msgs/msg/odometry.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
@@ -31,6 +33,8 @@ private:
     bool LoadInitialMapFromJson();
     // 从 hps_core/config/sense_cone_bbox_pub.yaml 加载激光雷达、bbox 与发布时间戳配置
     bool LoadProcessorConfig();
+    // 读取输出延迟配置（sense_cone_bbox_pub.yaml 的 delay 段）
+    bool LoadDelayConfig();
     // 缓存激光雷达时间戳，仅在时间戳来源配置为 lidar 时用于 /sense_cone_bbox 的消息时间
     void OnLidarPoints(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
     // 订阅 /tf_static，提取 world->map 变换
@@ -48,9 +52,15 @@ private:
     std::string topic_name_ = "/sense_cone_bbox"; // 发布话题名参数
     std::string timestamp_source_ = "System"; // 发布时间戳来源（System/Lidar）
 
+    // 输出延迟（sense_cone_bbox_pub.yaml 的 delay 段；delay>0 时戳强制用 odom sim 戳）
+    common::DelayConfig delay_cfg_;
+    common::DelayedPublisher<jsk_recognition_msgs::msg::BoundingBoxArray> delay_pub_;
+
     std::mutex state_mutex_;
     bool has_lidar_stamp_ = false;
     rclcpp::Time latest_lidar_stamp_;
+    bool has_odom_stamp_ = false;
+    rclcpp::Time latest_odom_stamp_;
     bool has_world_to_map_tf_ = false;
     bool has_world_to_vehicle_pose_ = false;
     bool dirty_ = true;

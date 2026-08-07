@@ -50,6 +50,12 @@ INSOutputPubNode::INSOutputPubNode() : common::ManagedNode("ins_output_pub_node"
     LoadNoiseConfig();
     LoadFaultConfig();
 
+    // 输出延迟配置（ins_output_pub.yaml 的 delay 段，从 config_root_ 解析）
+    delay_cfg_ = common::ParseDelayConfig(config_root_);
+    delay_pub_.Configure(delay_cfg_.delay_s(), publish_rate_hz_);
+    RCLCPP_INFO(this->get_logger(), "Output delay: %s (%.0f ms).",
+        delay_cfg_.delay_s() > 0.0 ? "enabled" : "disabled", delay_cfg_.fixed_ms);
+
     // 创建 Odom 订阅者
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
         "/sim/odom", 10, std::bind(&INSOutputPubNode::OnOdom, this, std::placeholders::_1));
@@ -134,7 +140,7 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
         }
         auto out = *this->stutter_frozen_msg_;
         out.header.stamp = msg->header.stamp; // 内容冻结，时间戳刷新
-        this->ins_output_publisher_->publish(out);
+        PublishDelayed(out);
         return;
     }
 
@@ -143,7 +149,20 @@ void INSOutputPubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr 
         RCLCPP_INFO(this->get_logger(), "INS stutter ended, back to real-time.");
     }
 
-    ins_output_publisher_->publish(BuildINSOutput(msg, jump_this_frame));
+    PublishDelayed(BuildINSOutput(msg, jump_this_frame));
+}
+
+void INSOutputPubNode::PublishDelayed(const ins_msgs::msg::INSOutput &msg)
+{
+    // 输出延迟统一入口：以 odom 的 sim 时间戳为参考（消息戳 = odom 戳），push 后发布到期帧。
+    const rclcpp::Time ref_stamp(msg.header.stamp);
+    const rclcpp::Time release_stamp =
+        ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
+    delay_pub_.Push(msg, release_stamp);
+    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    {
+        this->ins_output_publisher_->publish(*due);
+    }
 }
 
 ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(

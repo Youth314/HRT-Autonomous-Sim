@@ -28,6 +28,7 @@ CurrentPosePubNode::CurrentPosePubNode() : common::ManagedNode("current_pose_pub
     
     SimToMapTransform(); // 从配置文件读取仿真坐标系到地图坐标系的变换
     LoadNoiseConfig(); // 读取噪声配置（current_pose_pub.yaml 的 noise 段）
+    LoadDelayConfig(); // 读取输出延迟配置（current_pose_pub.yaml 的 delay 段）
 
     current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>(topic_name_, 10);
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
@@ -127,7 +128,15 @@ void CurrentPosePubNode::PublishFromOdom(const nav_msgs::msg::Odometry::SharedPt
     const auto& v = msg->twist.twist.linear;
     poseStamped.pose.orientation.w = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 
-    current_pose_publisher_->publish(poseStamped);
+    // 输出延迟：以 odom 的 sim 时间戳为参考（源戳 = 参考戳），push 后发布到期帧。
+    const rclcpp::Time ref_stamp(msg->header.stamp);
+    const rclcpp::Time release_stamp =
+        ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
+    delay_pub_.Push(poseStamped, release_stamp);
+    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    {
+        current_pose_publisher_->publish(*due);
+    }
 }
 
 void CurrentPosePubNode::LoadNoiseConfig()
@@ -187,6 +196,18 @@ void CurrentPosePubNode::LoadNoiseConfig()
         "Loaded current_pose noise config: mode=%s, stddev=(%.3f, %.3f, %.4f), seed=%ld",
         this->noise_mode_.c_str(), this->noise_stddev_x_, this->noise_stddev_y_,
         this->noise_stddev_yaw_, seed);
+}
+
+void CurrentPosePubNode::LoadDelayConfig()
+{
+    auto config_opt = LoadPackageYaml("hps_core", "current_pose_pub.yaml");
+    if (config_opt)
+    {
+        delay_cfg_ = common::ParseDelayConfig(*config_opt);
+    }
+    delay_pub_.Configure(delay_cfg_.delay_s(), publish_rate_hz_);
+    RCLCPP_INFO(this->get_logger(), "Output delay: %s (%.0f ms).",
+        delay_cfg_.delay_s() > 0.0 ? "enabled" : "disabled", delay_cfg_.fixed_ms);
 }
 
 void CurrentPosePubNode::SimToMapTransform()

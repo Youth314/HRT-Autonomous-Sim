@@ -9,6 +9,8 @@
 #include "hps_core/common/ManagedNode.hpp"
 
 #include "hps_core/common/MapTypes.hpp"
+#include "hps_core/common/DelayConfig.hpp"
+#include "hps_core/common/DelayedPublisher.hpp"
 #include "hps_core/topics/lidar_output_pub/LidarOutputMapProcessor.h"
 
 #include <lidar_msgs/msg/lidar_output.hpp>
@@ -34,12 +36,18 @@ private:
 
     bool LoadInitialMapFromJson(); // 从 JSON 文件加载初始地图
     bool LoadProcessorConfig(); // 主节点使用 yaml-cpp 读取配置并传给 Processor
+    bool LoadDelayConfig(); // 读取输出延迟配置（lidar_output_pub.yaml 的 delay 段）
     bool ApplyPendingOps(); // 应用所有待处理的增量修改，返回是否有改动
     void RebuildCachedOutput(); // 从 cone_table_ 重建发布缓存，更新 publish_order_ 和 cached_output_msg_
     void RefreshHeaderStamp(); // 仅更新 cached_output_msg_ 的 header.stamp，保持其他内容不变
 
     int publish_rate_hz_ = 10;
     std::string topic_name_ = "/lidar_output"; // 发布话题名参数
+
+    // 输出延迟（lidar_output_pub.yaml 的 delay 段；仅发布线程访问缓冲，RESET 经标志清除）
+    common::DelayConfig delay_cfg_;
+    common::DelayedPublisher<lidar_msgs::msg::LidarOutput> delay_pub_;
+    bool delay_clear_requested_ = false;
 
     std::mutex state_mutex_;
     bool has_odom_stamp_ = false;

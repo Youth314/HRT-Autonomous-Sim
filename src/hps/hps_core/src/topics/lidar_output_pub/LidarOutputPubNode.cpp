@@ -58,6 +58,7 @@ LidarOutputPubNode::LidarOutputPubNode() : common::ManagedNode("lidar_output_pub
     {
         RCLCPP_WARN(this->get_logger(), "Failed to load lidar_output_pub.yaml config, using defaults.");
     }
+    LoadDelayConfig(); // 读取输出延迟配置（lidar_output_pub.yaml 的 delay 段）
 
     RCLCPP_INFO(this->get_logger(),
         "Publishing %s at %d Hz.",
@@ -127,6 +128,8 @@ void LidarOutputPubNode::OnRacecarEvent(const std_msgs::msg::String::SharedPtr m
         has_world_to_vehicle_pose_ = false;
         has_odom_stamp_ = false;
         t_world_vehicle_.setIdentity();
+        // 丢弃延迟缓冲中重置前滞留的消息（由发布线程在下一 tick 清除）。
+        delay_clear_requested_ = true;
     }
 }
 
@@ -283,6 +286,19 @@ bool LidarOutputPubNode::LoadProcessorConfig()
     return true;
 }
 
+bool LidarOutputPubNode::LoadDelayConfig()
+{
+    auto config_opt = LoadPackageYaml("hps_core", "lidar_output_pub.yaml");
+    if (config_opt)
+    {
+        delay_cfg_ = common::ParseDelayConfig(*config_opt);
+    }
+    delay_pub_.Configure(delay_cfg_.delay_s(), publish_rate_hz_);
+    RCLCPP_INFO(this->get_logger(), "Output delay: %s (%.0f ms).",
+        delay_cfg_.delay_s() > 0.0 ? "enabled" : "disabled", delay_cfg_.fixed_ms);
+    return true;
+}
+
 bool LidarOutputPubNode::ApplyPendingOps()
 {
     if (pending_ops_.empty())
@@ -397,6 +413,7 @@ void LidarOutputPubNode::OnPublishTimer()
     lidar_msgs::msg::LidarOutput msg_to_publish;
     tf2::Transform t_world_map;
     tf2::Transform t_world_vehicle;
+    rclcpp::Time ref_stamp;
     bool has_tf_ready = false;
 
     {
@@ -441,10 +458,24 @@ void LidarOutputPubNode::OnPublishTimer()
         }
 
         msg_to_publish = cached_output_msg_;
+        ref_stamp = latest_odom_stamp_;
+
+        // RESET 请求由发布线程消费：丢弃重置前滞留的延迟消息。
+        if (delay_clear_requested_)
+        {
+            delay_pub_.Clear();
+            delay_clear_requested_ = false;
+        }
     }
 
-    // 按当前约定，仅填 header 与 global_bounding_box_array。
-    lidar_output_pub_->publish(msg_to_publish);
+    // 输出延迟：以 odom 的 sim 时间戳为参考（消息戳 = odom 戳），push 后发布到期帧。
+    const rclcpp::Time release_stamp =
+        ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
+    delay_pub_.Push(msg_to_publish, release_stamp);
+    if (const auto* due = delay_pub_.GetDue(ref_stamp))
+    {
+        lidar_output_pub_->publish(*due);
+    }
 }
 
 } // namespace hps

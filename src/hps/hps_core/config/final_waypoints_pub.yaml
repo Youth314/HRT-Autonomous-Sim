@@ -16,3 +16,9 @@ visibility:
   max_distance_m: 10.0
   # 车辆前方 waypoint 的可视角，总角度（度），参考 sense_cone_bbox 的 lidar.fov_deg。
   fov_deg: 120.0
+
+# /final_waypoints 输出延迟（模拟算法链路时延；v1 仅固定延迟，sim 时间基准）。
+# 注意：delay 启用时 header.stamp 从墙钟改为 /sim/odom 的 sim 时间戳，年龄才可测。
+delay:
+  mode: none        # none=关闭；fixed=固定延迟
+  fixed_ms: 0       # 毫秒；0 即直通

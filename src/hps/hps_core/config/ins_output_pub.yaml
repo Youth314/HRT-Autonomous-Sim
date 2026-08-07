@@ -41,3 +41,8 @@ noise:
     vz: 0.0
     # 航向（度，与 INSOutput 角单位一致）
     heading_deg: 0.0
+
+# /INSOutput 输出延迟（模拟传感器链路时延；v1 仅固定延迟，sim 时间基准）
+delay:
+  mode: none        # none=关闭；fixed=固定延迟
+  fixed_ms: 0       # 毫秒；0 即直通
