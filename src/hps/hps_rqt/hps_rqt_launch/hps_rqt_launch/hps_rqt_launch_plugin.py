@@ -17,6 +17,29 @@ from hps_rqt_launch.log_formatter import LogFormatter
 from hps_rqt_launch.ui_style import apply_sim_status
 
 
+def _classify_service_result(result):
+    """根据 ign service 的输出判断请求是否真正送达。
+
+    ign service 的 returncode 不可靠（超时同样返回 0），必须解析输出：
+      - stdout 含 "data: true"  → 服务端已确认成功；
+      - stdout 含 "data: false" → 服务端明确拒绝；
+      - stderr 含 "timed out"   → 请求未送达（服务不存在/响应超时）；
+      - 其他 stderr（如 protobuf 解析错误）→ 请求文本非法或未知失败。
+    返回 (is_success, detail)。
+    """
+    out = result.stdout or ''
+    err = (result.stderr or '').strip()
+    if 'data: true' in out:
+        return True, '服务端已确认'
+    if 'data: false' in out:
+        return False, f'服务端返回拒绝(data: false): {err}'
+    if 'timed out' in err or 'timed out' in out:
+        return False, f'服务请求超时，未送达: {err}'
+    if err:
+        return False, err
+    return False, '未知失败（未收到 data: true 响应）'
+
+
 class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
     # 日志面板滚动尾部最大行数（QPlainTextEdit 自动丢弃最旧块，限制内存）。
     _LOG_MAX_BLOCKS = 5000
@@ -238,6 +261,8 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         该服务按 gz transport 分区路由，只作用于本机本分区的 gz-server，
         是官方设计的无头模式停止入口，不误杀其他进程。
+        ign service 的 returncode 在超时与成功时都是 0，因此按响应文本
+        （data: true / timed out）严格判定是否送达，避免"已请求"假成功。
         """
         cmd = [
             '/usr/bin/ign', 'service',
@@ -249,9 +274,14 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         ]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
-            print(f'[INFO] 已请求 gz-server 优雅停止 (rc={result.returncode})。', flush=True)
         except Exception as e:
-            print(f'[WARN] 调用 /server_control 失败: {e}，请手动停止 gz。', flush=True)
+            print(f'[WARN] 调用 /server_control 异常: {e}，请手动停止 gz。', flush=True)
+            return
+        ok, detail = _classify_service_result(result)
+        if ok:
+            print('[INFO] gz-server 停止请求已送达并确认 (data: true)。', flush=True)
+        else:
+            print(f'[WARN] 调用 /server_control 失败: {detail}，请手动停止 gz。', flush=True)
 
     def on_PauseGazebo_clicked(self):
         """处理暂停/继续 Gazebo 按钮点击事件：翻转暂停状态并调用 gz 服务。"""
@@ -270,6 +300,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         """调用 gz 的 /world/default_world/control 服务暂停/恢复仿真。
 
         请求类型 ignition.msgs.WorldControl，其 pause 字段为 true 暂停、false 恢复。
+        与 _request_server_stop 相同，按响应文本严格判定送达与否。
         """
         cmd = [
             '/usr/bin/ign', 'service',
@@ -281,9 +312,17 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         ]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
-            print(f'[INFO] 已请求 gz {"暂停" if pause else "继续"} (rc={result.returncode})。', flush=True)
         except Exception as e:
-            print(f'[WARN] 调用 /world/default_world/control 失败: {e}。', flush=True)
+            print(f'[WARN] 调用 /world/default_world/control 异常: {e}。', flush=True)
+            return
+        ok, detail = _classify_service_result(result)
+        if ok:
+            print(f'[INFO] 已请求 gz {"暂停" if pause else "继续"} (data: true)。', flush=True)
+        else:
+            print(
+                f'[WARN] 调用 /world/default_world/control 失败: {detail}。',
+                flush=True,
+            )
 
     # ======================== 仿真状态管理 ========================
 
@@ -455,12 +494,16 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._log_archive_file = None
 
     def shutdown_plugin(self):
-        """插件关闭时清理：若仿真仍在运行则请求 gz-server 优雅停止（安全，不误杀其他进程）。"""
+        """插件关闭时清理：若仿真仍在运行则请求 gz-server 优雅停止（安全，不误杀其他进程）。
+
+        先打印日志再调用 _request_server_stop：若进程在请求完成前被强制结束，
+        日志只会有本条，不会有 _request_server_stop 的 rc 结果，据此可定位问题。
+        """
         proc = self.sim_process
         if proc is not None and proc.poll() is None:
+            print('[INFO] 插件关闭，正在请求 gz-server 优雅停止...', flush=True)
             try:
                 self._request_server_stop()
-                print('[INFO] 插件关闭，正在停止仿真...', flush=True)
             except Exception:
                 pass
         self.sim_process = None
