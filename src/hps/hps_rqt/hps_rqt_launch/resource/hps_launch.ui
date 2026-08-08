@@ -25,7 +25,7 @@
       </attribute>
       <layout class="QHBoxLayout" name="LauncherHorizontalLayout" stretch="5,3">
        <item>
-        <layout class="QVBoxLayout" name="verticalLayout_3" stretch="1,0">
+        <layout class="QVBoxLayout" name="verticalLayout_3" stretch="5,2">
          <item>
           <widget class="QGroupBox" name="TrackGroupBox">
            <property name="title">
@@ -254,8 +254,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>305</width>
-               <height>370</height>
+               <width>276</width>
+               <height>155</height>
               </rect>
              </property>
              <attribute name="label">
