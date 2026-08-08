@@ -10,7 +10,7 @@ SIM_STATUS = {
     'running':       ('● 仿真运行中', 'running'),
     'stopping':      ('● 正在停止… 再次点击可强制结束', 'stopping'),
     'stopping_term': ('● 已发送 SIGTERM，仍在运行…', 'stopping_term'),
-    'stopping_kill': ('● 已发送 SIGKILL，仍在运行…', 'stopping_term'),
+    'stopping_kill': ('● 已发送 SIGKILL，仍在运行…', 'stopping_kill'),
     'stopped':       ('● 仿真已停止', 'stopped'),
 }
 

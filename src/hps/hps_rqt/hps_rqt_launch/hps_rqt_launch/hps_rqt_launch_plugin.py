@@ -1,5 +1,8 @@
 import os
+import shutil
+import signal
 import subprocess
+import time
 from datetime import datetime
 
 from python_qt_binding.QtCore import Qt, QTimer
@@ -40,6 +43,37 @@ def _classify_service_result(result):
     return False, '未知失败（未收到 data: true 响应）'
 
 
+def _request_gz_service(service, reqtype, reptype, request_text,
+                        retries=1, retry_interval=1.0, timeout_ms=5000):
+    """带重试地调用 gz 服务请求，返回 (is_success, detail)。
+
+    ign 用 shutil.which('ign') 从 PATH 解析（与 gz_sim.launch.py 的
+    get_executable_path('ign') 一致，保证客户端与服务端同版本同 transport），
+    解析不到再回退固定路径。外层 subprocess 超时 = timeout_ms + 3s 余量，
+    避免外层提前掐掉内层请求。
+    """
+    ign_bin = shutil.which('ign') or '/usr/bin/ign'
+    detail = ''
+    for attempt in range(retries + 1):
+        cmd = [ign_bin, 'service', '-s', service,
+               '--reqtype', reqtype,
+               '--reptype', reptype,
+               '--timeout', str(timeout_ms),
+               '-r', request_text]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True,
+                                    timeout=timeout_ms / 1000 + 3)
+        except Exception as e:
+            ok, detail = False, f'调用异常: {e}'
+        else:
+            ok, detail = _classify_service_result(result)
+        if ok:
+            return True, detail
+        if attempt < retries:
+            time.sleep(retry_interval)
+    return False, detail
+
+
 class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
     # 日志面板滚动尾部最大行数（QPlainTextEdit 自动丢弃最旧块，限制内存）。
     _LOG_MAX_BLOCKS = 5000
@@ -64,6 +98,9 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         # 是否已请求 gz-server 优雅停止（用于状态标签）。
         self._stop_requested = False
+
+        # 第二层保险的进程级强杀阶段：None / 'term' / 'kill'（驱动 stopping_term/kill 状态）。
+        self._kill_escalated = None
 
         # 当前是否处于暂停状态（PauseGazeboPushButton 切换用）。
         self._gazebo_paused = False
@@ -209,7 +246,8 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._setup_log_targets()
 
         try:
-            # 以新会话（进程组）方式启动 ros2 launch，便于 StopSim 通过 killpg 优雅关闭。
+            # 以新会话（进程组）方式启动 ros2 launch：PID 即 PGID，
+            # 停止链路为 服务请求(重试) → killpg 信号升级 → pkill 兜底。
             # stdout 走管道由 _drain_log 定时读取（界面滚动尾 + 文件落盘），HPS_LOG_DIR 等
             # 环境变量随 rqt 进程继承。
             self.sim_process = subprocess.Popen(
@@ -229,6 +267,7 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             self._log_stdout = self.sim_process.stdout
             self._log_eof = False
             self._stop_requested = False
+            self._kill_escalated = None
             self._gazebo_paused = False
             self._sim_started = True
             if self._log_formatter is not None:
@@ -240,48 +279,98 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
     def on_StopSimulation_clicked(self):
         """处理停止仿真按钮点击事件的回调函数。
 
-        通过 gz 的 /server_control 服务优雅停止 gz-server：
+        停止链路分两层：
+          第一次点击：先通过 gz 的 /server_control 服务优雅停止（带重试），
+                      重试耗尽后自动升级到进程级强杀兜底；
+          第二次点击（_stop_requested 已置位）：直接执行进程级强杀。
         gz-server 退出 → 其父进程 sh 退出 → launch 的 on_exit_shutdown 触发
-        → launch 关闭所有节点。安全且只作用于本 sim 的 gz-server，不涉及杀其他进程。
+        → launch 关闭所有节点。强杀兜底限定在本 sim 进程组，不误伤其他进程。
         """
         proc = self.sim_process
         if proc is None or proc.poll() is not None:
             self.sim_process = None
             self._stop_requested = False
+            self._kill_escalated = None
             print('[INFO] 仿真未在运行。', flush=True)
             self._update_sim_controls()
             return
 
-        self._stop_requested = True
-        self._request_server_stop()
+        if self._stop_requested:
+            # 第二次点击：直接第二层保险（进程级强杀）。
+            self._force_kill_sim()
+        else:
+            self._stop_requested = True
+            self._request_server_stop(
+                retries=1, retry_interval=1.0, timeout_ms=5000, escalate=True)
         self._update_sim_controls()
 
-    def _request_server_stop(self):
-        """调用 gz 的 /server_control 服务，优雅停止 gz-server。
+    def _request_server_stop(self, retries=1, retry_interval=1.0,
+                             timeout_ms=5000, escalate=False):
+        """带重试地请求 gz-server 优雅停止；escalate=True 时失败后升级进程级强杀。
 
         该服务按 gz transport 分区路由，只作用于本机本分区的 gz-server，
         是官方设计的无头模式停止入口，不误杀其他进程。
         ign service 的 returncode 在超时与成功时都是 0，因此按响应文本
         （data: true / timed out）严格判定是否送达，避免"已请求"假成功。
         """
-        cmd = [
-            '/usr/bin/ign', 'service',
-            '-s', '/server_control',
-            '--reqtype', 'ignition.msgs.ServerControl',
-            '--reptype', 'ignition.msgs.Boolean',
-            '--timeout', '1000',
-            '-r', 'stop: 1',
-        ]
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
-        except Exception as e:
-            print(f'[WARN] 调用 /server_control 异常: {e}，请手动停止 gz。', flush=True)
-            return
-        ok, detail = _classify_service_result(result)
+        ok, detail = _request_gz_service(
+            '/server_control',
+            'ignition.msgs.ServerControl',
+            'ignition.msgs.Boolean',
+            'stop: 1',
+            retries=retries,
+            retry_interval=retry_interval,
+            timeout_ms=timeout_ms,
+        )
         if ok:
             print('[INFO] gz-server 停止请求已送达并确认 (data: true)。', flush=True)
-        else:
-            print(f'[WARN] 调用 /server_control 失败: {detail}，请手动停止 gz。', flush=True)
+            return True
+        print(f'[WARN] 调用 /server_control 失败: {detail}。', flush=True)
+        if escalate:
+            self._force_kill_sim()
+        return False
+
+    def _force_kill_sim(self):
+        """第二层保险：进程级强杀（仅当仿真仍在运行）。
+
+        安全边界：
+          - sim_process 以 start_new_session=True 启动，其 PID 即本 sim 会话的
+            PGID，os.killpg 只作用于该进程组，绝不波及组外进程；
+          - 升级顺序 SIGTERM → 等待 2s → SIGKILL，全程记录 _kill_escalated
+            状态（复用 ui_style 的 stopping_term / stopping_kill）；
+          - 组内杀不干净（gz-server 脱离进程组）时才按 'ign gazebo' pkill -9
+            兜底，仅限单 sim 环境，并打印日志便于排查。
+        """
+        proc = self.sim_process
+        if proc is None or proc.poll() is not None:
+            print('[WARN] 仿真未在运行，无需强杀。', flush=True)
+            return
+        pgid = proc.pid
+        for signame, sig in (('SIGTERM', signal.SIGTERM), ('SIGKILL', signal.SIGKILL)):
+            try:
+                os.killpg(pgid, sig)
+            except ProcessLookupError:
+                # 进程组已不存在，停止升级。
+                break
+            except OSError as e:
+                print(f'[WARN] 向仿真进程组发送 {signame} 失败: {e}。', flush=True)
+                break
+            self._kill_escalated = 'term' if sig == signal.SIGTERM else 'kill'
+            print(f'[WARN] 已向仿真进程组发送 {signame} (PGID={pgid})。', flush=True)
+            time.sleep(2)
+            if proc.poll() is not None:
+                break
+        if proc.poll() is None:
+            # gz-server 脱离进程组的最后兜底（argv 含 'ign gazebo'，即
+            # ruby /usr/bin/ign gazebo ...，headless 下就是服务器本体）。
+            try:
+                result = subprocess.run(
+                    ['pkill', '-9', '-f', 'ign gazebo'],
+                    capture_output=True, text=True, timeout=5,
+                )
+                print(f'[WARN] 已对 gz-server 执行 pkill -9 (rc={result.returncode})。', flush=True)
+            except Exception as e:
+                print(f'[WARN] pkill gz-server 失败: {e}，请手动 pkill -9 -f "ign gazebo"。', flush=True)
 
     def on_PauseGazebo_clicked(self):
         """处理暂停/继续 Gazebo 按钮点击事件：翻转暂停状态并调用 gz 服务。"""
@@ -300,29 +389,21 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         """调用 gz 的 /world/default_world/control 服务暂停/恢复仿真。
 
         请求类型 ignition.msgs.WorldControl，其 pause 字段为 true 暂停、false 恢复。
-        与 _request_server_stop 相同，按响应文本严格判定送达与否。
+        与 _request_server_stop 相同，按响应文本严格判定送达与否；暂停失败无害，
+        不做重试升级。
         """
-        cmd = [
-            '/usr/bin/ign', 'service',
-            '-s', '/world/default_world/control',
-            '--reqtype', 'ignition.msgs.WorldControl',
-            '--reptype', 'ignition.msgs.Boolean',
-            '--timeout', '1000',
-            '-r', 'pause: 1' if pause else 'pause: 0',
-        ]
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=3)
-        except Exception as e:
-            print(f'[WARN] 调用 /world/default_world/control 异常: {e}。', flush=True)
-            return
-        ok, detail = _classify_service_result(result)
+        ok, detail = _request_gz_service(
+            '/world/default_world/control',
+            'ignition.msgs.WorldControl',
+            'ignition.msgs.Boolean',
+            'pause: 1' if pause else 'pause: 0',
+            retries=0,
+            timeout_ms=5000,
+        )
         if ok:
             print(f'[INFO] 已请求 gz {"暂停" if pause else "继续"} (data: true)。', flush=True)
         else:
-            print(
-                f'[WARN] 调用 /world/default_world/control 失败: {detail}。',
-                flush=True,
-            )
+            print(f'[WARN] 调用 /world/default_world/control 失败: {detail}。', flush=True)
 
     # ======================== 仿真状态管理 ========================
 
@@ -331,9 +412,10 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         proc = self.sim_process
         running = proc is not None and proc.poll() is None
         if proc is not None and proc.poll() is not None:
-            # 进程已退出，回收句柄并复位停止/暂停状态
+            # 进程已退出，回收句柄并复位停止/强杀/暂停状态
             self.sim_process = None
             self._stop_requested = False
+            self._kill_escalated = None
             self._gazebo_paused = False
 
         self._ui.StartSimButton.setEnabled(not running)
@@ -344,6 +426,10 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         if not running:
             status_key = 'stopped' if self._sim_started else 'idle'
+        elif self._kill_escalated == 'kill':
+            status_key = 'stopping_kill'
+        elif self._kill_escalated == 'term':
+            status_key = 'stopping_term'
         elif self._stop_requested:
             status_key = 'stopping'
         else:
@@ -494,16 +580,19 @@ class HpsRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._log_archive_file = None
 
     def shutdown_plugin(self):
-        """插件关闭时清理：若仿真仍在运行则请求 gz-server 优雅停止（安全，不误杀其他进程）。
+        """插件关闭时清理：若仿真仍在运行则请求 gz-server 优雅停止。
 
         先打印日志再调用 _request_server_stop：若进程在请求完成前被强制结束，
-        日志只会有本条，不会有 _request_server_stop 的 rc 结果，据此可定位问题。
+        日志只会有本条，不会有 _request_server_stop 的结果，据此可定位问题。
+        失败时 escalate=True 触发进程级强杀兜底，避免插件退出后残留 gz-server。
+        单次短超时（3s）以尽量挤进 launch 的 SIGTERM 宽限内。
         """
         proc = self.sim_process
         if proc is not None and proc.poll() is None:
             print('[INFO] 插件关闭，正在请求 gz-server 优雅停止...', flush=True)
             try:
-                self._request_server_stop()
+                self._request_server_stop(
+                    retries=0, retry_interval=0.5, timeout_ms=3000, escalate=True)
             except Exception:
                 pass
         self.sim_process = None
