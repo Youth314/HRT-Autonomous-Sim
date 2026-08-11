@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <mutex>
 #include <optional>
@@ -34,11 +35,12 @@ private:
     // 输出延迟统一入口（正常路径与 stutter 冻结路径共用）
     void PublishDelayed(const ins_msgs::msg::INSOutput& msg);
 
-    // ins_output_pub.yaml 缓存：构造时一次加载，geodetic/noise/fault_injection 三段共用
+    // ins_output_pub.yaml 缓存：构造时一次加载，geodetic/noise/fault_injection/hardware 四段共用
     YAML::Node config_root_;
     bool LoadGeodeticConfig();
     void LoadNoiseConfig(); // 读取噪声配置（ins_output_pub.yaml 的 noise 段）
     bool LoadFaultConfig(); // 读取故障注入配置（ins_output_pub.yaml 的 fault_injection 段）
+    void LoadHardwareConfig(); // 读取硬件模拟参数（ins_output_pub.yaml 的 hardware 段）
 
     // 发布 INSOutput 消息
     rclcpp::Publisher<ins_msgs::msg::INSOutput>::SharedPtr ins_output_publisher_;
@@ -55,6 +57,20 @@ private:
     double reference_longitude_deg_ = 122.0;
     double reference_altitude_m_ = 0.0;
     double earth_radius_m_ = 6378137.0;
+
+    // 硬件模拟参数（ins_output_pub.yaml 的 hardware 段，对应 Asensing CAN 协议各报文）
+    double speed_std_north_mps_ = 0.03; // 0x510 INS_SpdStd 北向速度标准差
+    double speed_std_east_mps_ = 0.03; // 东向速度标准差
+    double speed_std_down_mps_ = 0.03; // 地向速度标准差
+    double latitude_accuracy_m_ = 0.01; // 0x507 INS_Std 纬度标准差
+    double longitude_accuracy_m_ = 0.01; // 经度标准差
+    double altitude_accuracy_m_ = 0.02; // 高度标准差
+    double roll_std_deg_ = 0.1; // 0x513 INS_Std_PitchAndRoll 横滚标准差（度）
+    double pitch_std_deg_ = 0.1; // 俯仰标准差（度）
+    double yaw_std_deg_ = 0.15; // 0x507 INS_Std_Heading 航向标准差（度）
+    double temperature_celsius_ = 45.0; // 0x511 INS_Temperature 内部温度
+    uint8_t satellite_count_ = 15; // 0x506 INS_NumSV 收星数
+    uint8_t ins_gnss_age_s_ = 1; // 0x506 INS_Gnss_Age 差分延时
 
     // 噪声配置
     std::string noise_mode_ = "none"; // 噪声模式（none/normal）

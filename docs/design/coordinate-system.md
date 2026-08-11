@@ -27,6 +27,8 @@
 
 > IMU 物理传感器已删除（2026-08）：幽灵车下角速度/加速度恒 0，无实际意义且全局无消费者；将来算法若需要 IMU 类数据，走 hps_core 合成路线（仿 `INSOutputPubNode` 从 odom 派生）。
 
+> 注：`INSOutputPubNode` 合成的 `/INSOutput` 消息**内部各字段的坐标系/单位/符号**（角速度=IMU壳系 deg/s、线速度=NED、航向=罗盘度）不在此处约定的车体系/地图系内——它们按硬件 PDF 约定，详见 [ins-output-data-interface.md](ins-output-data-interface.md)。
+
 ## 全局约定：map 原点 = INS(base_link/CG) 发车时刻
 
 - **INS == base_link == odom == CG**：HPS 无物理 INS 传感器（物理 IMU 已删），`INSOutputPubNode` 从 `/sim/odom` 合成、无独立挂载，故三者同点（CG 模型原点），不存在挂载偏移。

@@ -103,7 +103,7 @@
 ### 2.10 其他小项
 
 - **ECU_Msgs 周期发送**：老仿真 MissionControlGUI 的 ECU_Msgs 复选框以 50 Hz 持续发 `can_msgs/EcuMsg` 模拟 RES；新仿真 `EcuMsgPubNode`（`src/hps/hps_core/src/racecar/EcuMsgPubNode.cpp`）只在 START 时发一次。如算法侧依赖持续心跳，需对齐行为
-- **INS 字段对照文档**：老仿真 `eufs_plugins/ins_plugin/INSOutput_field_mapping.md` 明确记录了 `INSOutput` 哪些字段是真值/硬编码/留空。新仿真 `INSOutputPubNode`（`src/hps/hps_core/src/topics/INSOutputPubNode.cpp`）走同类合成路线（同样的 35°N/122°E 基准）——迁移算法时应对照该文档核对字段语义一致性，避免算法在两代仿真间行为不一致
+- **INS 字段对照文档**：老仿真 `eufs_plugins/ins_plugin/INSOutput_field_mapping.md` 明确记录了 `INSOutput` 哪些字段是真值/硬编码/留空。新仿真 `INSOutputPubNode`（`src/hps/hps_core/src/topics/INSOutputPubNode.cpp`）走同类合成路线（同样的 35°N/122°E 基准），各字段的坐标系/单位/符号按硬件 Asensing CAN 协议约定，见 [ins-output-data-interface.md](ins-output-data-interface.md)——迁移算法时应对照该文档核对字段语义一致性，避免算法在两代仿真间行为不一致
 - **实时车速显示**：老仿真 MissionControlGUI 有 SpeedDisplay（订阅 `/ground_truth/state`）；新仿真 `hps_rqt_control` 可加一个订阅 `/sim/odom` 的等价显示
 
 ---

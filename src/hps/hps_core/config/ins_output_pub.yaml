@@ -42,6 +42,21 @@ noise:
     # 航向（度，与 INSOutput 角单位一致）
     heading_deg: 0.0
 
+# 硬件模拟参数（对应 Asensing CAN 协议 V1.2.1，各报文模拟值）
+hardware:
+  # 速度标准差（m/s，0x510 INS_SpdStd：北/东/地）
+  speed_std_mps: [0.03, 0.03, 0.03]
+  # 位置标准差（m，0x507 INS_Std：纬度/经度/高度）
+  position_accuracy_m: [0.01, 0.01, 0.02]
+  # 姿态标准差（deg，0x513 INS_Std_PitchAndRoll + 0x507 INS_Std_Heading：roll/pitch/yaw）
+  attitude_std_deg: [0.1, 0.1, 0.15]
+  # 内部温度（℃，0x511 INS_Temperature）
+  temperature_celsius: 45.0
+  # 收星数（0x506 INS_NumSV）
+  satellite_count: 15
+  # 差分延时（s，0x506 INS_Gnss_Age）
+  gnss_age_s: 1
+
 # /INSOutput 输出延迟（模拟传感器链路时延；v1 仅固定延迟，sim 时间基准）
 delay:
   mode: none        # none=关闭；fixed=固定延迟

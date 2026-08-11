@@ -49,6 +49,7 @@ INSOutputPubNode::INSOutputPubNode() : common::ManagedNode("ins_output_pub_node"
     }
     LoadNoiseConfig();
     LoadFaultConfig();
+    LoadHardwareConfig();
 
     // 输出延迟配置（ins_output_pub.yaml 的 delay 段，从 config_root_ 解析）
     delay_cfg_ = common::ParseDelayConfig(config_root_);
@@ -227,25 +228,31 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
         ins_msg.longitude = reference_longitude_deg_;
     }
 
-    // 角速度、线速度按照车体坐标系映射
-    // ROS Odometry: x forward, y left, z up
-    // Subscriber期望: x right, y forward, z up
-    // 映射关系: x_out = -y_ros, y_out = x_ros, z_out = z_ros
-    ins_msg.angular_velocity.x = -msg->twist.twist.angular.y;
-    ins_msg.angular_velocity.y = msg->twist.twist.angular.x;
-    ins_msg.angular_velocity.z = msg->twist.twist.angular.z;
+    // 角速度：按硬件 IMU壳体系（x前、y右、z下）映射，单位 deg/s（Asensing CAN 0x501）
+    // ROS Odometry: x forward, y left, z up（rad/s）
+    // IMU壳体系: x forward, y right, z down；映射 x->x, y->-y, z->-z，再 rad/s -> deg/s
+    ins_msg.angular_velocity.x = msg->twist.twist.angular.x * kRadToDeg;
+    ins_msg.angular_velocity.y = -msg->twist.twist.angular.y * kRadToDeg;
+    ins_msg.angular_velocity.z = -msg->twist.twist.angular.z * kRadToDeg;
 
-    ins_msg.liner_velocity.x = -linear_vel_y;
-    ins_msg.liner_velocity.y = linear_vel_x;
-    ins_msg.liner_velocity.z = linear_vel_z;
+    // 线速度：北东地（NED）导航系（Asensing CAN 0x505）
+    // odom 线速度为世界系（与经纬度映射一致：世界x=北、世界y=西、世界z=上）
+    ins_msg.liner_velocity.x = linear_vel_x;   // 北向速度
+    ins_msg.liner_velocity.y = -linear_vel_y;  // 东向速度
+    ins_msg.liner_velocity.z = -linear_vel_z;  // 地向速度
 
-    // x/y 为 0，z 为重力加速度 9.81。
+    // x/y 为 0，z 为重力加速度 9.81（静止比力在 z 上系的表现，同硬件 0x500 的 -1g）。
     ins_msg.liner_acceleration.x = 0.0;
     ins_msg.liner_acceleration.y = 0.0;
     ins_msg.liner_acceleration.z = 9.81;
 
-    // 当前实现将该字段写为线速度值，而非精度统计量。
-    ins_msg.liner_velocity_accuracy = ins_msg.liner_velocity;
+    // 精度统计：速度标准差（0x510 INS_SpdStd）、位置标准差（0x507 INS_Std）
+    ins_msg.liner_velocity_accuracy.x = speed_std_north_mps_;
+    ins_msg.liner_velocity_accuracy.y = speed_std_east_mps_;
+    ins_msg.liner_velocity_accuracy.z = speed_std_down_mps_;
+    ins_msg.latitude_accuracy = latitude_accuracy_m_;
+    ins_msg.longitude_accuracy = longitude_accuracy_m_;
+    ins_msg.altitude_accuracy = altitude_accuracy_m_;
 
     // 姿态转换：根据Subscriber的期望坐标系转换RPY
     // Subscriber期望坐标系: 前y, 右x, 上z
@@ -286,6 +293,16 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
     ins_msg.satellite_orientation_status = ins_msgs::msg::INSOutput::STATUS_NARROW_INT; // 50
 
     ins_msg.ins_status = 2;
+
+    // 姿态标准差（0x513 INS_Std_PitchAndRoll + 0x507 INS_Std_Heading，单位度与 rpy_angle 一致）
+    ins_msg.roll_std = roll_std_deg_;
+    ins_msg.pitch_std = pitch_std_deg_;
+    ins_msg.yaw_std = yaw_std_deg_;
+
+    // 设备状态字段（0x511 内部温度 / 0x506 收星数、差分延时）
+    ins_msg.temperature = temperature_celsius_;
+    ins_msg.satellite_count = satellite_count_;
+    ins_msg.ins_gnss_age = ins_gnss_age_s_;
 
     // 故障注入：异常跳变（单帧尖峰，只作用本帧，下一帧恢复正常）
     if (apply_jump) {
@@ -475,6 +492,51 @@ bool INSOutputPubNode::LoadFaultConfig() {
                 this->anomaly_jump_interval_s_, this->anomaly_pos_jump_max_m_,
                 this->anomaly_alt_jump_max_m_, this->anomaly_heading_jump_max_deg_);
     return true;
+}
+
+void INSOutputPubNode::LoadHardwareConfig() {
+    const YAML::Node root = config_root_;
+    if (!root["hardware"]) {
+        RCLCPP_INFO(this->get_logger(),
+                    "ins_output_pub.yaml has no hardware section, using defaults.");
+        return;
+    }
+
+    const auto hardware = root["hardware"];
+    const auto load_vector3 = [&hardware](const char* key, double& a, double& b, double& c) {
+        if (!hardware[key] || hardware[key].size() != 3) {
+            return;
+        }
+        a = hardware[key][0].as<double>();
+        b = hardware[key][1].as<double>();
+        c = hardware[key][2].as<double>();
+    };
+
+    load_vector3("speed_std_mps", speed_std_north_mps_, speed_std_east_mps_, speed_std_down_mps_);
+    load_vector3("position_accuracy_m", latitude_accuracy_m_, longitude_accuracy_m_,
+                 altitude_accuracy_m_);
+    load_vector3("attitude_std_deg", roll_std_deg_, pitch_std_deg_, yaw_std_deg_);
+
+    if (hardware["temperature_celsius"]) {
+        temperature_celsius_ = hardware["temperature_celsius"].as<double>();
+    }
+    if (hardware["satellite_count"]) {
+        const int64_t sat = hardware["satellite_count"].as<int64_t>();
+        satellite_count_ = static_cast<uint8_t>(std::clamp<int64_t>(sat, 0, 255));
+    }
+    if (hardware["gnss_age_s"]) {
+        const int64_t age = hardware["gnss_age_s"].as<int64_t>();
+        ins_gnss_age_s_ = static_cast<uint8_t>(std::clamp<int64_t>(age, 0, 255));
+    }
+
+    RCLCPP_INFO(this->get_logger(),
+                "Loaded ins_output_pub hardware config: spd_std=(%.3f,%.3f,%.3f)m/s, "
+                "pos_acc=(%.3f,%.3f,%.3f)m, att_std=(%.2f,%.2f,%.2f)deg, temp=%.1fC, "
+                "sat=%u, gnss_age=%us",
+                speed_std_north_mps_, speed_std_east_mps_, speed_std_down_mps_,
+                latitude_accuracy_m_, longitude_accuracy_m_, altitude_accuracy_m_,
+                roll_std_deg_, pitch_std_deg_, yaw_std_deg_,
+                temperature_celsius_, satellite_count_, ins_gnss_age_s_);
 }
 
 } // namespace hps
