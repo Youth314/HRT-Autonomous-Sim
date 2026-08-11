@@ -61,6 +61,7 @@ TOPIC_SPECS = [
     TopicSpec('/lidar_output', default_rate=10, config_file='lidar_output_pub.yaml'),
     TopicSpec('/final_waypoints', default_rate=10, config_file='final_waypoints_pub.yaml'),
     TopicSpec('/ECU_msg', prefix='AutoResGo', has_rate=False, list_row=False),
+    TopicSpec('/core/ground_truth', prefix='GroundTruthPub', has_rate=False, list_row=False),
 ]
 
 

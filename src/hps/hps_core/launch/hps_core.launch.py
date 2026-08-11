@@ -150,6 +150,22 @@ def build_config_dependent_actions(context, *args, **kwargs):
             )
         )
 
+    # ground_truth_pub_node
+    if bool(get_config_value('ros_topics./core/ground_truth.enabled', False)):
+        actions.append(
+            Node(
+                package='hps_core',
+                executable='ground_truth_pub_node',
+                name='ground_truth_pub_node',
+                parameters=[{
+                    'topic_name': get_config_value('ros_topics./core/ground_truth.topic_name', '/core/ground_truth'),
+                    'publish_rate': get_config_value('ros_topics./core/ground_truth.pub_rate', 1),
+                    'use_sim_time': bool(get_config_value('use_sim_time', True)),
+                }],
+                output='screen'
+            )
+        )
+
     # lidar_output_pub_node / lidar_output_marker_node
     if bool(get_config_value('ros_topics./lidar_output.enabled', False)):
         topic_name = get_config_value('ros_topics./lidar_output.topic_name', '/lidar_output')

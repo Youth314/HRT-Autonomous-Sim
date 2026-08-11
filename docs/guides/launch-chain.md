@@ -38,9 +38,9 @@ hps run  ──►  ros2 launch hps_bringup launch_hps.launch.py use_gui:=true|f
 ```bash
 读 HPS_CONFIG_DIR/launch.yaml（失败 → 整树退出）
  ├─ 配置开关节点（launch.yaml 的 ros_topics.<topic>.enabled 控制）:
- │    sense_cone_bbox_pub/marker · ins_output_pub · current_pose_pub
+  │    sense_cone_bbox_pub/marker · ins_output_pub · current_pose_pub
   │    lidar_output_pub/marker · final_waypoints_pub · ecu_msg_pub
- │    foxglove_bridge · planning_simulator（顶层 planning_simulator_node 开关）
+  │    ground_truth_pub · foxglove_bridge · planning_simulator（顶层 planning_simulator_node 开关）
  ├─ 常开节点: racecar_state_node · command_sub_node
  ├─ gazebo:  launch/launch_gazebo.launch.py
  │     读 launch.yaml 的 gazebo_log / gazebo_auto_run / gazebo_headless 与 track.name

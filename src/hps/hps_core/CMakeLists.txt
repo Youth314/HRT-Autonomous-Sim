@@ -147,6 +147,33 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# ground_truth_pub_node
+add_executable(ground_truth_pub_node
+  app/GroundTruthPubNodeMain.cpp
+  src/topics/GroundTruthPubNode.cpp
+)
+
+target_include_directories(ground_truth_pub_node PUBLIC
+  include
+)
+
+target_link_libraries(ground_truth_pub_node
+  yaml-cpp
+)
+
+ament_target_dependencies(ground_truth_pub_node
+  ament_index_cpp
+  geometry_msgs
+  jsk_recognition_msgs
+  rclcpp
+  std_srvs
+)
+
+install(TARGETS
+  ground_truth_pub_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # final_waypoints_pub_node
 add_executable(final_waypoints_pub_node
   app/FinalWaypointsPubNodeMain.cpp

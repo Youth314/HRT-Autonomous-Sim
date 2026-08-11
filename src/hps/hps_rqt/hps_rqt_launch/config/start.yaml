@@ -33,3 +33,6 @@ ros_topics:
   /ECU_msg:
     enabled: false
     topic_name: /ECU_msg
+  /core/ground_truth:
+    enabled: false
+    topic_name: /core/ground_truth

@@ -180,6 +180,13 @@
                  </widget>
                 </item>
                 <item>
+                 <widget class="QCheckBox" name="GroundTruthPubCheckBox">
+                  <property name="text">
+                   <string>真实桩桶地图（/core/ground_truth）</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <spacer name="verticalSpacer_2">
                   <property name="orientation">
                    <enum>Qt::Vertical</enum>
