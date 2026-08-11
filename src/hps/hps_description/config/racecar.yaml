@@ -87,7 +87,10 @@ geometry:
 # 各传感器相对 CG（chassis 原点）的安装位姿；odom/INS 以 CG 为原点，无需挂载。
 sensors:
   # 激光雷达挂载（相对 CG）
-  lidar: {x: 0.8, y: 0.0, z: 0.5, roll: 0, pitch: 0, yaw: 0}
+  # x/y 对齐 others/lidar_slam 的 imu_to_lidar 真车标定 {x:0.03右, y:0.08前}（车体系前y右x上z，
+  # 见 config/Track.yaml），换算到本系统 x前y左z上 即 x=0.08（前）、y=-0.03（左）；
+  # z 沿用原挂载高度 0.5（lidar_slam 仅二维标定，无 z 信息）。
+  lidar: {x: 0.08, y: -0.03, z: 0.5, roll: 0, pitch: 0, yaw: 0}
 
 odom_pub:
   # OdomPubPlugin 发布频率（Hz）

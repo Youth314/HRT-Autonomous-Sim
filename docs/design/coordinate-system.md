@@ -21,9 +21,11 @@
 | 前轮 lf/rf | (front_axle_x, ±half_track, wheel_center_z) | xacro 由 geometry 拼装 |
 | 后轮 lb/rb | (-rear_axle_x, ±half_track, wheel_center_z) | 同上 |
 | 车身包络碰撞盒 | (0.35, 0, 0.1)（body_collision_pose） | `racecar.yaml geometry` |
-| 激光雷达 | (0.8, 0, 0.5, 0, 0, 0)（sensors.lidar） | `racecar.yaml sensors` |
+| 激光雷达 | (0.08, -0.03, 0.5, 0, 0, 0)（sensors.lidar） | `racecar.yaml sensors` |
 | odom / INS | CG 原点（无需挂载） | — |
 | 视觉模型（dae） | 底盘 mesh 原点 = CG；四轮随轮 link（**手调对齐，勿改**） | — |
+
+> 注：`sensors.lidar` 的 x/y 对齐 `others/lidar_slam` 的 `imu_to_lidar` 真车标定（`x:0.03` 右、`y:0.08` 前，车体系前y右x上z，见 `config/Track.yaml`），换算到本系统 x前y左z上 即 `(0.08, -0.03)`；z 沿用原挂载高度 0.5（lidar_slam 仅二维标定，无 z 信息）。
 
 > IMU 物理传感器已删除（2026-08）：幽灵车下角速度/加速度恒 0，无实际意义且全局无消费者；将来算法若需要 IMU 类数据，走 hps_core 合成路线（仿 `INSOutputPubNode` 从 odom 派生）。
 
