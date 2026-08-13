@@ -451,7 +451,11 @@ void RacecarCorePlugin::OnInitialize(const gz::sim::UpdateInfo &info,
     (void)info;
 
     ignmsg << "Racecar is initializing..." << std::endl;
-    
+
+    // RESET 后重读 launch.yaml，以最新 track.start_pose 为复位基准
+    // （运行中点击「随机化初始位姿」覆写 launch.yaml 后，RESET 回到新位姿）。
+    LoadInitialDynamics();
+
     // 初始化控制器
     InitializeController(ecm);
 

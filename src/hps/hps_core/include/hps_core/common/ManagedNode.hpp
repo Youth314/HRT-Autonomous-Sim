@@ -9,6 +9,7 @@
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 #include <yaml-cpp/yaml.h>
 
@@ -82,19 +83,35 @@ protected:
     virtual void OnStart() {}
     virtual void OnStop() {}
 
+    // 全局 RESET 钩子：车辆状态机进入 INITIALIZING（RESET 或首次启动）时触发。
+    // 需要重读 launch.yaml / TrackProvider 的节点覆写此钩子完成重载；默认空实现。
+    virtual void OnReset() {}
+
 private:
     void OnShutdownService(const std::shared_ptr<rmw_request_id_t> request_header,
                            const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
                            const std::shared_ptr<std_srvs::srv::Trigger::Response> response);
 
+    // /core/racecar_state 订阅回调：命中 "INITIALIZING" 时触发 OnReset()。
+    // 命名为 OnRacecarStateReset 以避免与子类（如 PlanningSimulatorNode）自有的
+    // OnRacecarState 回调同名冲突。
+    void OnRacecarStateReset(const std_msgs::msg::String::SharedPtr msg);
+
     std::atomic<Phase> phase_{Phase::kIdle};
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr shutdown_service_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr reset_subscription_;
 };
 
 inline ManagedNode::ManagedNode(const std::string& node_name, bool enable_shutdown_service)
 : rclcpp::Node(node_name)
 {
     RCLCPP_DEBUG(this->get_logger(), "%s has been initialized.", node_name.c_str());
+
+    // 全局 RESET：订阅车辆状态，进入 INITIALIZING 时触发 OnReset() 重载。
+    // 无论是否启用 shutdown 服务都订阅（RESET 是全局语义，与关闭能力正交）。
+    reset_subscription_ = this->create_subscription<std_msgs::msg::String>(
+        "/core/racecar_state", 10,
+        std::bind(&ManagedNode::OnRacecarStateReset, this, std::placeholders::_1));
 
     if (!enable_shutdown_service)
     {
@@ -107,6 +124,14 @@ inline ManagedNode::ManagedNode(const std::string& node_name, bool enable_shutdo
             std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
     RCLCPP_INFO(this->get_logger(), "Shutdown service available at %s",
         shutdown_service_->get_service_name());
+}
+
+inline void ManagedNode::OnRacecarStateReset(const std_msgs::msg::String::SharedPtr msg)
+{
+    if (msg->data == "INITIALIZING")
+    {
+        OnReset();
+    }
 }
 
 inline std::optional<YAML::Node> ManagedNode::LoadPackageYaml(

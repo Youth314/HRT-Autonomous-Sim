@@ -235,6 +235,17 @@ bool TFPubNode::LoadWorldToMap()
     return true;
 }
 
+void TFPubNode::OnReset()
+{
+    // 全局 RESET：重读 launch.yaml，刷新 world->map（map 原点）并重发 /tf_static。
+    // map->base_link 动态帧由 10Hz 定时器用新 world_to_map_ 自动重算，无需额外处理。
+    if (!LoadWorldToMap()) {
+        return;
+    }
+    static_published_ = false;
+    publishTFStatic();
+}
+
 bool TFPubNode::appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg)
 {
     if (!has_world_to_map_ && !LoadWorldToMap()) {

@@ -51,6 +51,15 @@ bool GroundTruthPubNode::LoadTrackData()
     return true;
 }
 
+void GroundTruthPubNode::OnReset()
+{
+    // 全局 RESET：重读 TrackProvider，刷新 map 系锥桶（1Hz 定时器下次生效）。
+    if (!LoadTrackData())
+    {
+        RCLCPP_ERROR(this->get_logger(), "Track reload failed on reset; keeping previous cone map.");
+    }
+}
+
 void GroundTruthPubNode::PublishConeMap()
 {
     // use_sim_time 下节点时钟即 sim 时间：/clock 未就绪时 now()==0，跳过避免发零戳消息。

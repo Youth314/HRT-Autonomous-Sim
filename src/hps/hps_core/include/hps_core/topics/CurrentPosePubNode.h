@@ -39,6 +39,9 @@ private:
     tf2::Transform T_start_; // 仿真坐标系下的起始位姿（从配置文件读取）
     void SimToMapTransform();
 
+    // 全局 RESET：重读 world->map 变换。
+    void OnReset() override;
+
     // 噪声配置（config/current_pose_pub.yaml 的 noise 段）
     void LoadNoiseConfig();
     std::string noise_mode_ = "none"; // 噪声模式（none/normal）

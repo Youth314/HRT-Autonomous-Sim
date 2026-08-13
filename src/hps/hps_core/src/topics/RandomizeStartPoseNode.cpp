@@ -111,6 +111,11 @@ RandomizeStartPoseNode::RandomizeStartPoseNode() : common::ManagedNode("randomiz
         std::bind(&RandomizeStartPoseNode::OnRandomize, this,
                   std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
     RCLCPP_INFO(this->get_logger(), "Service available at /randomize_start_pose");
+    reset_service_ = this->create_service<std_srvs::srv::Trigger>(
+        "/reset_start_pose",
+        std::bind(&RandomizeStartPoseNode::OnReset, this,
+                  std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+    RCLCPP_INFO(this->get_logger(), "Service available at /reset_start_pose");
 }
 
 void RandomizeStartPoseNode::OnStart()
@@ -139,6 +144,16 @@ void RandomizeStartPoseNode::OnRandomize(
     const std::shared_ptr<std_srvs::srv::Trigger::Response> response)
 {
     const auto [ok, message] = this->RandomizeStartPose();
+    response->success = ok;
+    response->message = message;
+}
+
+void RandomizeStartPoseNode::OnReset(
+    const std::shared_ptr<rmw_request_id_t>,
+    const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+    const std::shared_ptr<std_srvs::srv::Trigger::Response> response)
+{
+    const auto [ok, message] = this->ResetStartPose();
     response->success = ok;
     response->message = message;
 }
@@ -203,6 +218,47 @@ std::pair<bool, std::string> RandomizeStartPoseNode::RandomizeStartPose()
        << " roll=" << base_roll << " pitch=" << base_pitch << " yaw=" << new_yaw
        << " seed=" << seed;
     RCLCPP_INFO(this->get_logger(), "Randomized start_pose written to launch.yaml: %s",
+                ss.str().c_str());
+    return {true, ss.str()};
+}
+
+std::pair<bool, std::string> RandomizeStartPoseNode::ResetStartPose()
+{
+    // 复位：以 track.json 蓝图 start_pose 为真实值覆写 launch.yaml 的 track.start_pose。
+    common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
+    if (!ok)
+    {
+        return {false, "TrackProvider load failed: " + error};
+    }
+    if (!track_provider.HasBlueprintStartPose())
+    {
+        return {false, "track.json missing start_pose (blueprint)"};
+    }
+
+    const common::Pose base = track_provider.GetBlueprintStartPose(common::Frame::World);
+    double roll = 0.0;
+    double pitch = 0.0;
+    double yaw = 0.0;
+    common::RPYFromQuat(base.orientation, roll, pitch, yaw);
+
+    const char* config_dir = std::getenv("HPS_CONFIG_DIR");
+    if (config_dir == nullptr)
+    {
+        return {false, "HPS_CONFIG_DIR is not set"};
+    }
+    std::string write_error;
+    if (!WriteStartPose(std::string(config_dir) + "/launch.yaml",
+                        base.position.x, base.position.y, base.position.z,
+                        roll, pitch, yaw, write_error))
+    {
+        return {false, write_error};
+    }
+
+    std::ostringstream ss;
+    ss << "x=" << base.position.x << " y=" << base.position.y << " z=" << base.position.z
+       << " roll=" << roll << " pitch=" << pitch << " yaw=" << yaw;
+    RCLCPP_INFO(this->get_logger(), "start_pose reset to blueprint and written to launch.yaml: %s",
                 ss.str().c_str());
     return {true, ss.str()};
 }

@@ -9,6 +9,9 @@ control_snapshot: false
 command_delay: 0.0
 track:
   name: /default/figure8
+  # 建图/定位双模式：track_a=建图（map 原点锚定本次发车位姿）、
+  # track_b=定位（map 原点锚定 track.json 蓝图 start_pose，车辆随机偏移显现在 map 系）。
+  track_mode: track_a
   # 随机发车位姿：由 randomize_start_pose_node 覆写 track.start_pose。
   # GUI「随机初始化位姿」按钮每点一次调一次服务；headless 用
   #   ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true

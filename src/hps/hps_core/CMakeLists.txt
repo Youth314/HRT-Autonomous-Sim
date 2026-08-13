@@ -53,6 +53,7 @@ target_include_directories(command_sub_node PUBLIC
 
 ament_target_dependencies(command_sub_node
   rclcpp
+  std_msgs
   std_srvs
   autoware_msgs
   geometry_msgs
@@ -79,6 +80,7 @@ target_link_libraries(tf_pub_node
 
 ament_target_dependencies(tf_pub_node
   rclcpp
+  std_msgs
   std_srvs
   tf2
   tf2_msgs
@@ -108,6 +110,7 @@ target_link_libraries(racecar_mesh_pub_node
 
 ament_target_dependencies(racecar_mesh_pub_node
   rclcpp
+  std_msgs
   std_srvs
   foxglove_msgs
   nav_msgs
@@ -136,6 +139,7 @@ target_link_libraries(cone_mesh_pub_node
 
 ament_target_dependencies(cone_mesh_pub_node
   rclcpp
+  std_msgs
   std_srvs
   foxglove_msgs
   geometry_msgs
@@ -166,6 +170,7 @@ ament_target_dependencies(ground_truth_pub_node
   geometry_msgs
   jsk_recognition_msgs
   rclcpp
+  std_msgs
   std_srvs
 )
 
@@ -191,6 +196,7 @@ target_link_libraries(final_waypoints_pub_node
 ament_target_dependencies(final_waypoints_pub_node
   ament_index_cpp
   rclcpp
+  std_msgs
   std_srvs
   autoware_msgs
   geometry_msgs
@@ -252,6 +258,7 @@ ament_target_dependencies(sense_cone_bbox_pub_node
   nav_msgs
   nlohmann_json
   rclcpp
+  std_msgs
   std_srvs
   sensor_msgs
   tf2
@@ -307,6 +314,7 @@ target_link_libraries(ins_output_pub_node
 
 ament_target_dependencies(ins_output_pub_node
   rclcpp
+  std_msgs
   std_srvs
   tf2
   nav_msgs
@@ -332,6 +340,7 @@ target_include_directories(ins_output_map_pub_node PUBLIC
 
 ament_target_dependencies(ins_output_map_pub_node
   rclcpp
+  std_msgs
   std_srvs
   geometry_msgs
   ins_msgs
@@ -418,6 +427,7 @@ target_link_libraries(current_pose_pub_node
 
 ament_target_dependencies(current_pose_pub_node
   rclcpp
+  std_msgs
   std_srvs
   tf2
   geometry_msgs
@@ -490,6 +500,7 @@ target_link_libraries(randomize_start_pose_node
 ament_target_dependencies(randomize_start_pose_node
   ament_index_cpp
   rclcpp
+  std_msgs
   std_srvs
 )
 

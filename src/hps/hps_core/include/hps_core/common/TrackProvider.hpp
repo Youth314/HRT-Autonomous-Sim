@@ -33,6 +33,17 @@ enum class Frame : uint8_t
     Map = 2
 };
 
+// 建图/定位双模式（launch.yaml track.track_mode）：
+//   TrackA（建图）——map 原点锚定本次实际发车位姿（有效 start_pose），
+//                   车随机化后仍在 map 原点 (0,0)；
+//   TrackB（定位）——map 原点锚定 track.json 蓝图 start_pose（真实起点），
+//                   车随机化偏移量显现在 map 系，用于测试定位（TrackB）。
+enum class TrackMode : uint8_t
+{
+    TrackA = 0,
+    TrackB = 1
+};
+
 // 赛道信息统一门面：track.json（唯一信源）+ launch.yaml（track.name / start_pose 覆盖）
 // 一次加载，按需提供任意坐标系下的锥桶 / 发车位姿 / 中线数据与坐标系变换。
 // 所有 C++ 运行时代码获取赛道信息必须经由本类，不得自行解析文件。
@@ -65,6 +76,12 @@ public:
         {
             return {false, "launch.yaml missing key: track.name"};
         }
+
+        // 建图/定位模式：缺省 track_a；track_b 要求 track.json 提供蓝图 start_pose。
+        // 未知值静默回退 track_a（本类无日志设施，且取值来自 GUI 二选一单选按钮）。
+        track_mode_ = (launch.ValueOr<std::string>({"track", "track_mode"}, "track_a") == "track_b")
+                          ? TrackMode::TrackB
+                          : TrackMode::TrackA;
 
         std::string track_scope = "default";
         std::string track_id = track_name;
@@ -109,11 +126,28 @@ public:
         }
 
         // map 约定为 x 右、y 前、z 上；track/world 仍沿用 Gazebo 的 x 前、y 左、z 上。
-        // 因此 map 原点仍在 start_pose，但 map 轴相对旧的起点车体视角旋转 +90°；
+        // 因此 map 原点仍在锚点位姿，但 map 轴相对旧的起点车体视角旋转 +90°；
         // world<-map 需要右乘 -90°，使 track 的 +x 前方向在 map 中落到 +y。
+        // 锚点（map 原点）按模式分流：
+        //   TrackA 用有效 start_pose（launch.yaml 覆盖 > 蓝图，车随机化后 map 原点跟随）；
+        //   TrackB 用蓝图 start_pose（track.json 真实起点，map 原点固定，车偏移量显现在 map 系）。
+        Pose map_anchor_pose;
+        if (track_mode_ == TrackMode::TrackB)
+        {
+            if (!has_json_start_pose_)
+            {
+                return {false, "track.track_mode=track_b requires track.json start_pose (blueprint)"};
+            }
+            map_anchor_pose = Apply(t_world_track_, start_pose_track_);
+        }
+        else
+        {
+            map_anchor_pose = start_pose_world_;
+        }
+
         constexpr double kHalfPi = 1.57079632679489661923;
         t_world_map_ = Compose(
-            TransformFromPose(start_pose_world_),
+            TransformFromPose(map_anchor_pose),
             Transform{QuatFromRPY(0.0, 0.0, -kHalfPi), {}});
 
         BuildFrameCaches();
@@ -150,6 +184,12 @@ public:
     Pose GetBlueprintStartPose(Frame frame) const
     {
         return Apply(GetTransform(Frame::Track, frame), start_pose_track_);
+    }
+
+    // 建图/定位模式（launch.yaml track.track_mode）。
+    TrackMode GetTrackMode() const
+    {
+        return track_mode_;
     }
 
     // 指定坐标系下的赛道中线点（蓝图未提供时为空列表）。
@@ -669,6 +709,9 @@ private:
     Pose start_pose_world_;
     Pose start_pose_track_;
     bool has_json_start_pose_ = false;
+
+    // 建图/定位模式（launch.yaml track.track_mode）。
+    TrackMode track_mode_ = TrackMode::TrackA;
 
     bool loaded_ = false;
 };

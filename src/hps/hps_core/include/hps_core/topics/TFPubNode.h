@@ -52,6 +52,9 @@ private:
   tf2::Transform world_to_map_;
   bool has_world_to_map_ = false;
 
+  // 全局 RESET：重读 world->map 并重发 /tf_static。
+  void OnReset() override;
+
   // 雷达挂载（racecar.yaml sensors.lidar，相对 base_link/CG）：
   // 用于发布静态 base_link->lidar TF，单一真源见 docs/design/coordinate-system.md
   struct LidarMount { double x, y, z, roll, pitch, yaw; };

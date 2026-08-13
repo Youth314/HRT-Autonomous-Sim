@@ -41,6 +41,9 @@ private:
     bool LoadConfig();
     bool LoadCenterline();
     bool LoadDelayConfig(int publish_rate_hz); // 读取输出延迟配置（final_waypoints_pub.yaml 的 delay 段）
+
+    // 全局 RESET：重读 TrackProvider 并重采样 map 系中线。
+    void OnReset() override;
     // 闭环回绕 / 开环夹取的采样点访问（index 可为负）。
     common::Vec3 PointAt(std::ptrdiff_t index) const;
 

@@ -164,6 +164,11 @@ class ConfigControllerMixin:
             print(f'[WARNING] 配置文件中的赛道 "{track_name}" 不在下拉列表中，已设置为默认赛道', flush=True)
             track_combo.setCurrentIndex(0)
 
+        # ============= 建图/定位模式单选 =============
+        track_mode = track.get('track_mode', 'track_a')
+        self._ui.TrackARadioButton.setChecked(track_mode != 'track_b')
+        self._ui.TrackBRadioButton.setChecked(track_mode == 'track_b')
+
         # ============= 加载话题设置（注册表驱动） =============
         ros_topics = start_config.get('ros_topics', {})
         self._loaded_ros_topics = ros_topics
@@ -199,6 +204,8 @@ class ConfigControllerMixin:
                 # 随机发车位姿（开关 + seed）：保留既有 launch.yaml 中的值
                 #（如无头脚本已置 enabled），避免 StartSim 整体重写 launch.yaml 时丢失。
                 'start_pose_random': self._load_start_pose_random(),
+                # 建图/定位模式（track_a/track_b）：来自 TrackMode 单选按钮
+                'track_mode': self._track_mode_value(),
             },
             'ros_topics': {},
         }
@@ -246,6 +253,10 @@ class ConfigControllerMixin:
         except Exception:
             pass
         return default
+
+    def _track_mode_value(self):
+        """当前 TrackMode 单选按钮对应的 track_mode 取值（track_a/track_b）。"""
+        return 'track_b' if self._ui.TrackBRadioButton.isChecked() else 'track_a'
 
     def get_selected_track_config(self):
         """读取当前下拉框选中的赛道配置（track.json；yaml.safe_load 可直接解析 JSON）。"""
@@ -356,6 +367,7 @@ class ConfigControllerMixin:
                                             getattr(ui, spec.prefix + 'CheckBox').isChecked())
 
         instance_settings.set_value('widgets/track/name', ui.TrackSelector.currentText())
+        instance_settings.set_value('widgets/track/track_mode', self._track_mode_value())
 
         # UI 状态：最后使用的 tab 与右侧工具箱页
         instance_settings.set_value('widgets/ui/tab_index', ui.MainHorizontalTabWidget.currentIndex())
@@ -389,6 +401,8 @@ class ConfigControllerMixin:
                     # Migrate track name
                     if 'track' in launch_config and 'name' in launch_config['track']:
                         instance_settings.set_value('widgets/track/name', launch_config['track']['name'])
+                    if 'track' in launch_config and 'track_mode' in launch_config['track']:
+                        instance_settings.set_value('widgets/track/track_mode', launch_config['track']['track_mode'])
 
                     # 迁移话题配置（注册表驱动）
                     if 'ros_topics' in launch_config:
@@ -454,6 +468,12 @@ class ConfigControllerMixin:
             saved_track = saved_track[:-len('.yaml')] + TRACK_FILE_SUFFIX
         ui.TrackSelector.setCurrentText(saved_track)
 
+        # 建图/定位模式单选（start.yaml 默认 track_a）
+        start_track_mode = start.get('track', {}).get('track_mode', 'track_a')
+        saved_track_mode = str(instance_settings.value('widgets/track/track_mode', start_track_mode))
+        ui.TrackARadioButton.setChecked(saved_track_mode != 'track_b')
+        ui.TrackBRadioButton.setChecked(saved_track_mode == 'track_b')
+
         # UI 状态：恢复最后使用的 tab 与工具箱页（无存档时默认"启动配置"）
         tab_index = int(instance_settings.value('widgets/ui/tab_index', 0))
         tab_index = max(0, min(tab_index, ui.MainHorizontalTabWidget.count() - 1))
@@ -505,6 +525,13 @@ class ConfigControllerMixin:
         self._ui.RandomStartPosePushButton.clicked.connect(self._call_randomize_start_pose)
         self._ui.RandomStartPoseConfigPushButton.clicked.connect(
             lambda checked=False: self._open_system_config('start_pose_random.yaml'))
+
+        # 复位初始位姿：以 track.json 蓝图 start_pose 覆写 launch.yaml 的 track.start_pose。
+        self._ui.ResetStartPosePushButton.clicked.connect(self._call_reset_start_pose)
+
+        # 建图/定位模式单选：切换即同步 track_mode 到 current_config。
+        self._ui.TrackARadioButton.toggled.connect(self._on_track_mode_toggled)
+        self._ui.TrackBRadioButton.toggled.connect(self._on_track_mode_toggled)
 
     # ======================== 配置回调 =========================
     # 注册表配置项由通用回调处理；专用回调保持 on_<组件名>_<事件名> 命名
@@ -575,6 +602,43 @@ class ConfigControllerMixin:
                     self.current_config.setdefault('track', {})['start_pose'] = pose
             else:
                 print(f'[WARN] 随机发车位姿失败: {response.message}', flush=True)
+        finally:
+            try:
+                self.node.destroy_client(client)
+            except Exception:
+                pass
+
+    def _on_track_mode_toggled(self, _checked=False):
+        """TrackA/TrackB 单选切换：同步 track_mode 到 current_config。"""
+        self.current_config.setdefault('track', {})['track_mode'] = self._track_mode_value()
+
+    def _call_reset_start_pose(self):
+        """「复位初始位姿」按钮：调用 /reset_start_pose 服务，
+        由 randomize_start_pose_node 以 track.json 蓝图 start_pose 覆写 launch.yaml 的 track.start_pose。
+        """
+        client = self.node.create_client(Trigger, '/reset_start_pose')
+        if not client.wait_for_service(timeout_sec=2.0):
+            print('[WARN] reset_start_pose 服务不可用（仿真未运行？），本次未复位。', flush=True)
+            self.node.destroy_client(client)
+            return
+        request = Trigger.Request()
+        future = client.call_async(request)
+        future.add_done_callback(lambda f: self._on_reset_done(client, f))
+
+    def _on_reset_done(self, client, future):
+        """服务响应回调（ROS 线程）：把复位后的位姿注册进 current_config 并打印。"""
+        try:
+            response = future.result()
+        except Exception as e:
+            print(f'[ERROR] 复位初始位姿调用失败: {e}', flush=True)
+        else:
+            if response.success:
+                print(f'[INFO] 初始位姿已复位为真实值并写入 launch.yaml: {response.message}', flush=True)
+                pose = self._parse_pose_message(response.message)
+                if pose is not None:
+                    self.current_config.setdefault('track', {})['start_pose'] = pose
+            else:
+                print(f'[WARN] 复位初始位姿失败: {response.message}', flush=True)
         finally:
             try:
                 self.node.destroy_client(client)

@@ -1,6 +1,6 @@
 # 随机发车位姿采样参数（只读系统配置，GUI「配置」按钮打开）。
 # 偏移为车体系：lateral 垂直车头（正 = 左），longitudinal 沿车头（正 = 前），yaw 弧度。
 # 由 randomize_start_pose_node 读取；范围建议保持较小，避免车落出赛道。
-lateral_range: [-1.5, 1.5]
-longitudinal_range: [-1.0, 1.0]
+lateral_range: [-0.5, 0.5]
+longitudinal_range: [-0.5, 0.5]
 yaw_range: [-0.2, 0.2]

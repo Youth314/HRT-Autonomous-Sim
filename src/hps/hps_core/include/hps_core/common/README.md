@@ -16,7 +16,7 @@
 |---|---|---|
 | `Track` | 蓝图系 | track.json 内的坐标，永远纯净、与摆放无关 |
 | `World` | Gazebo 物理世界系 | 蓝图经摆放变换 T_world←track 落位（**当前恒等**，为"赛道整体偏移/旋转"预留） |
-| `Map` | 算法系 | 锚定在车辆发车位姿，x 右、y 前、z 上；T_world←map 由发车位姿和固定轴向旋转导出 |
+| `Map` | 算法系 | x 右、y 前、z 上；map 原点（T_world←map）按 `track_mode` 锚定（见下） |
 
 `GetTransform(from, to)` 返回把 `from` 系坐标变换到 `to` 系的刚体变换。
 
@@ -34,6 +34,19 @@
 - **蓝图位姿**（`HasBlueprintStartPose` / `GetBlueprintStartPose(Frame)`）：track.json 原始值，
   只作为**随机化的圆心**（稳定基准）。不要用它替代 `GetStartPose` 作仿真真值。
 
+### track_mode（建图/定位模式）
+
+launch.yaml `track.track_mode`（`track_a`/`track_b`，缺省 `track_a`）决定 **map 原点**锚定哪个 start_pose
+（车摆位 `GetStartPose` 始终用有效值，不受影响）：
+
+| 模式 | map 锚点 | 语义 |
+|---|---|---|
+| `track_a`（建图） | 有效 start_pose | map 原点跟随随机发车位姿，车在 map 原点 (0,0) |
+| `track_b`（定位） | 蓝图 start_pose（track.json） | map 原点固定在真实起点，随机化偏移量显现在 map 系 |
+
+`track_b` 要求 track.json 提供蓝图 `start_pose`，缺失时 `Load()` fail-fast。
+详见 [docs/design/track-mode.md](../../../../../../../docs/design/track-mode.md)。
+
 ## 错误策略（fail-fast）
 
 `TrackProvider::Load()` / `LaunchConfig::Load()` 失败即返回 `{false, 错误信息}`，
@@ -49,6 +62,7 @@ track.GetCones(common::Frame::World);   // 指定坐标系的锥桶（返回缓�
 track.GetStartPose(common::Frame::Map);
 track.HasBlueprintStartPose();          // track.json 是否带蓝图 start_pose
 track.GetBlueprintStartPose(common::Frame::World);  // 蓝图位姿（随机化圆心，非仿真真值）
+track.GetTrackMode();                   // 建图/定位模式（track_a/track_b）
 track.GetTransform(common::Frame::World, common::Frame::Map);
 track.GetConeNames();                   // 蓝图主键名单（碰撞检测启动绑定用）
 track.SampleCenterLine(2.0, common::Frame::Map);  // 中线等弧长采样：{x,y,z,yaw,s}+closed，

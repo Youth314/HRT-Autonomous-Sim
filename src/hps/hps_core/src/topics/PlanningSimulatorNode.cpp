@@ -275,6 +275,16 @@ bool PlanningSimulatorNode::LoadWorldToMapTransform()
     return true;
 }
 
+void PlanningSimulatorNode::OnReset()
+{
+    // 全局 RESET：重读 world->map 变换（TrackA 随机化后 map 原点跟随新车位）。
+    if (!LoadWorldToMapTransform())
+    {
+        RCLCPP_ERROR(this->get_logger(),
+            "Failed to reload world<-map transform on reset, keeping previous transform.");
+    }
+}
+
 void PlanningSimulatorNode::ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,
     double& x_map, double& y_map, double& yaw_map) const
 {

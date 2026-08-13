@@ -35,10 +35,19 @@ private:
                      const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
                      const std::shared_ptr<std_srvs::srv::Trigger::Response> response);
 
+    void OnReset(const std::shared_ptr<rmw_request_id_t> request_header,
+                 const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
+                 const std::shared_ptr<std_srvs::srv::Trigger::Response> response);
+
     // 核心逻辑：读基准/采样/覆写 launch.yaml。返回 (成功, 描述消息)。
     std::pair<bool, std::string> RandomizeStartPose();
 
+    // 复位逻辑：以 track.json 蓝图 start_pose 为真实值覆写 launch.yaml 的
+    // track.start_pose（撤销随机化）。返回 (成功, 描述消息)。
+    std::pair<bool, std::string> ResetStartPose();
+
     rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr service_;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_service_;
     // 一次性模式的延迟退出定时器（避免在 spin 前直接 shutdown 导致 context 失效）。
     rclcpp::TimerBase::SharedPtr once_timer_;
 };

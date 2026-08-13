@@ -17,7 +17,7 @@
    <item>
     <widget class="QTabWidget" name="MainHorizontalTabWidget">
      <property name="currentIndex">
-      <number>0</number>
+      <number>1</number>
      </property>
      <widget class="QWidget" name="LaunchConfigHorizontalTabWidgetPage">
       <attribute name="title">
@@ -301,43 +301,6 @@
                </layout>
               </item>
               <item>
-               <layout class="QHBoxLayout" name="RandomStartPoseHorizentalLayout">
-                <item>
-                 <widget class="QPushButton" name="RandomStartPosePushButton">
-                  <property name="text">
-                   <string>随机化初始位姿</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer name="horizontalSpacer_8">
-                  <property name="orientation">
-                   <enum>Qt::Horizontal</enum>
-                  </property>
-                  <property name="sizeHint" stdset="0">
-                   <size>
-                    <width>40</width>
-                    <height>20</height>
-                   </size>
-                  </property>
-                 </spacer>
-                </item>
-                <item>
-                 <widget class="QPushButton" name="RandomStartPoseConfigPushButton">
-                  <property name="maximumSize">
-                   <size>
-                    <width>16777215</width>
-                    <height>16777215</height>
-                   </size>
-                  </property>
-                  <property name="text">
-                   <string>配置</string>
-                  </property>
-                 </widget>
-                </item>
-               </layout>
-              </item>
-              <item>
                <widget class="QLabel" name="ControllerDelayLabel">
                 <property name="text">
                  <string>控制器延迟（单位：ms）</string>
@@ -380,70 +343,152 @@
       <attribute name="title">
        <string>运行控制</string>
       </attribute>
-      <layout class="QHBoxLayout" name="horizontalLayout_5">
+      <layout class="QHBoxLayout" name="horizontalLayout_5" stretch="0,1">
        <item>
-        <widget class="QGroupBox" name="RacecarStateGroupBox">
-         <property name="title">
-          <string>车辆状态</string>
-         </property>
-         <layout class="QVBoxLayout" name="verticalLayout_9">
-          <property name="topMargin">
-           <number>0</number>
-          </property>
-          <item>
-           <layout class="QFormLayout" name="CurrentStateFormLayout">
-            <item row="0" column="0">
-             <widget class="QLabel" name="CurrentRacecarStateLabel">
+        <layout class="QVBoxLayout" name="verticalLayout_15">
+         <item>
+          <widget class="QGroupBox" name="StartPoseGroupBox">
+           <property name="title">
+            <string>初始位姿</string>
+           </property>
+           <layout class="QHBoxLayout" name="horizontalLayout_9">
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QPushButton" name="ResetStartPosePushButton">
               <property name="text">
-               <string>当前车辆状态：</string>
+               <string>复位</string>
               </property>
              </widget>
             </item>
-            <item row="0" column="1">
-             <widget class="QLabel" name="CurrentRacecarState">
+            <item>
+             <spacer name="horizontalSpacer_8">
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+            <item>
+             <widget class="QPushButton" name="RandomStartPosePushButton">
               <property name="text">
-               <string>UNLOADED</string>
+               <string>随机化</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="RandomStartPoseConfigPushButton">
+              <property name="maximumSize">
+               <size>
+                <width>16777215</width>
+                <height>16777215</height>
+               </size>
+              </property>
+              <property name="text">
+               <string>配置</string>
               </property>
              </widget>
             </item>
            </layout>
-          </item>
-          <item>
-           <widget class="QLabel" name="StateControlLabel">
-            <property name="text">
-             <string>状态控制命令：</string>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="groupBox_2">
+           <property name="title">
+            <string>Track 模式</string>
+           </property>
+           <layout class="QHBoxLayout" name="horizontalLayout_11">
+            <property name="topMargin">
+             <number>0</number>
             </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="ResetButton">
-            <property name="text">
-             <string>Reset</string>
+            <item>
+             <widget class="QRadioButton" name="TrackARadioButton">
+              <property name="text">
+               <string>TrackA</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QRadioButton" name="TrackBRadioButton">
+              <property name="text">
+               <string>TrackB</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="RacecarStateGroupBox">
+           <property name="title">
+            <string>车辆状态</string>
+           </property>
+           <layout class="QVBoxLayout" name="verticalLayout_9">
+            <property name="topMargin">
+             <number>0</number>
             </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QPushButton" name="GoButton">
-            <property name="text">
-             <string>GO</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <spacer name="verticalSpacer_4">
-            <property name="orientation">
-             <enum>Qt::Vertical</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>20</width>
-              <height>301</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
-         </layout>
-        </widget>
+            <item>
+             <layout class="QFormLayout" name="CurrentStateFormLayout">
+              <item row="0" column="0">
+               <widget class="QLabel" name="CurrentRacecarStateLabel">
+                <property name="text">
+                 <string>当前车辆状态：</string>
+                </property>
+               </widget>
+              </item>
+              <item row="0" column="1">
+               <widget class="QLabel" name="CurrentRacecarState">
+                <property name="text">
+                 <string>UNLOADED</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="StateControlLabel">
+              <property name="text">
+               <string>状态控制命令：</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="ResetButton">
+              <property name="text">
+               <string>Reset</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="GoButton">
+              <property name="text">
+               <string>GO</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="verticalSpacer_4">
+              <property name="orientation">
+               <enum>Qt::Vertical</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>20</width>
+                <height>301</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item>
         <widget class="QGroupBox" name="groupBox_3">

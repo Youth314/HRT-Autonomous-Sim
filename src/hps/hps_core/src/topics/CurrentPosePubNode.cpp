@@ -233,4 +233,10 @@ void CurrentPosePubNode::SimToMapTransform()
         tf2::Vector3(t.translation.x, t.translation.y, t.translation.z));
 }
 
+void CurrentPosePubNode::OnReset()
+{
+    // 全局 RESET：重读 world->map 变换（TrackA 随机化后 map 原点跟随新车位）。
+    SimToMapTransform();
+}
+
 } // namespace hps
