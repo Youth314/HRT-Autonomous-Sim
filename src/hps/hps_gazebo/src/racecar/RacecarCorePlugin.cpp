@@ -232,6 +232,7 @@ void RacecarCorePlugin::OnStateMsg(const gz::msgs::StringMsg &msg)
         this->currentRacecarState = RacecarState::UNLOADED;
     } else if (state_str == "INITIALIZING") {
         this->currentRacecarState = RacecarState::INITIALIZING;
+        this->initialDynamicsLoaded_.store(false);
     } else if (state_str == "READY") {
         this->currentRacecarState = RacecarState::READY;
     } else if (state_str == "DRIVING") {
@@ -454,7 +455,11 @@ void RacecarCorePlugin::OnInitialize(const gz::sim::UpdateInfo &info,
 
     // RESET 后重读 launch.yaml，以最新 track.start_pose 为复位基准
     // （运行中点击「随机化初始位姿」覆写 launch.yaml 后，RESET 回到新位姿）。
-    LoadInitialDynamics();
+    // 仅本次 INITIALIZING 首次读一次，避免每帧重复做文件 I/O。
+    if (!this->initialDynamicsLoaded_.exchange(true))
+    {
+        LoadInitialDynamics();
+    }
 
     // 初始化控制器
     InitializeController(ecm);

@@ -10,6 +10,7 @@
 
 #include <sdf/Element.hh>
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -68,6 +69,9 @@ private:
     std::unique_ptr<RacecarController> controller;
     mutable std::mutex controllerMutex_; // 保护 controller 的并发访问
     RacecarDynamics initialDynamics; // 车辆的初始状态
+    // 本次 INITIALIZING 是否已重读 initialDynamics（避免每帧重复读 launch.yaml）。
+    // OnStateMsg 进入 INITIALIZING 时置 false，OnInitialize 首次重读后置 true。
+    std::atomic<bool> initialDynamicsLoaded_{false};
     gz::sim::EntityComponentManager *activeEcm_{nullptr}; // 当前仿真步可用的 ECM（用于注入回调）
     void LoadInitialDynamics(); // 读取配置并加载初始状态
     bool GetDebugSnapshotEnabledFromLaunch() const; // 从 launch.yaml 读取 debug snapshot 启用开关

@@ -5,6 +5,7 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <optional>
@@ -85,13 +86,27 @@ bool WriteStartPose(const std::string& path, double x, double y, double z,
         start_pose["pitch"] = pitch;
         start_pose["yaw"] = yaw;
 
-        std::ofstream out(path);
+        // 原子写：先写临时文件再 rename，避免并发读（RESET 触发的各节点
+        // TrackProvider 重读）读到半写文件，也避免进程中断损坏 launch.yaml。
+        const std::string tmp_path = path + ".tmp";
+        std::ofstream out(tmp_path);
         if (!out.is_open())
         {
-            error = "failed to open " + path + " for writing";
+            error = "failed to open " + tmp_path + " for writing";
             return false;
         }
         out << root;
+        out.close();
+        if (out.fail())
+        {
+            error = "failed to write " + tmp_path;
+            return false;
+        }
+        if (std::rename(tmp_path.c_str(), path.c_str()) != 0)
+        {
+            error = "failed to rename " + tmp_path + " to " + path;
+            return false;
+        }
         return true;
     }
     catch (const std::exception& e)
