@@ -17,6 +17,8 @@ from python_qt_binding.QtWidgets import (
     QWidget,
 )
 
+from std_srvs.srv import Trigger
+
 from hps_rqt_launch.config_specs import WIDGET_SPECS, TOPIC_SPECS, _topic_settings_name
 
 # 赛道文件后缀：*.track.json 是唯一信源（YAML 中间层已移除，xacro 直接解析 JSON）
@@ -193,7 +195,10 @@ class ConfigControllerMixin:
                     'roll': start_pose_from_yaml.get('roll', 0.0),
                     'pitch': start_pose_from_yaml.get('pitch', 0.0),
                     'yaw': start_pose_from_yaml.get('yaw', 0.0),
-                }
+                },
+                # 随机发车位姿（开关 + seed）：保留既有 launch.yaml 中的值
+                #（如无头脚本已置 enabled），避免 StartSim 整体重写 launch.yaml 时丢失。
+                'start_pose_random': self._load_start_pose_random(),
             },
             'ros_topics': {},
         }
@@ -225,6 +230,22 @@ class ConfigControllerMixin:
                     'topic_name': loaded_topic.get('topic_name', spec.topic),
                 }
             self.current_config['ros_topics'][spec.topic] = topic_config
+
+    def _load_start_pose_random(self):
+        """读取既有 launch.yaml 的 track.start_pose_random；无则用默认关闭值。"""
+        default = {'enabled': False, 'seed': -1}
+        launch_path = getattr(self, 'hps_core_config_path', '')
+        if not launch_path or not os.path.exists(launch_path):
+            return default
+        try:
+            with open(launch_path, 'r') as f:
+                launch_config = yaml.safe_load(f) or {}
+            preserved = (launch_config.get('track', {}) or {}).get('start_pose_random', {}) or {}
+            if preserved:
+                return {**default, **preserved}
+        except Exception:
+            pass
+        return default
 
     def get_selected_track_config(self):
         """读取当前下拉框选中的赛道配置（track.json；yaml.safe_load 可直接解析 JSON）。"""
@@ -480,6 +501,11 @@ class ConfigControllerMixin:
         self._ui.TrackSelector.currentIndexChanged.connect(self.on_TrackSelector_currentIndexChanged)
         self._ui.TrackSelectorRefreshButton.clicked.connect(self.on_TrackSelectorRefreshButton_clicked)
 
+        # 随机发车位姿：按钮每点一次调用一次服务；「配置」按钮打开采样参数系统配置。
+        self._ui.RandomStartPosePushButton.clicked.connect(self._call_randomize_start_pose)
+        self._ui.RandomStartPoseConfigPushButton.clicked.connect(
+            lambda checked=False: self._open_system_config('start_pose_random.yaml'))
+
     # ======================== 配置回调 =========================
     # 注册表配置项由通用回调处理；专用回调保持 on_<组件名>_<事件名> 命名
 
@@ -520,6 +546,53 @@ class ConfigControllerMixin:
 
         # 刷新赛道缩略图
         self.update_track_thumbnail()
+
+    def _call_randomize_start_pose(self):
+        """「随机初始化位姿」按钮：每点一次调用一次 /randomize_start_pose 服务，
+        由 randomize_start_pose_node 生成并覆写 launch.yaml 的 track.start_pose。
+        """
+        client = self.node.create_client(Trigger, '/randomize_start_pose')
+        if not client.wait_for_service(timeout_sec=2.0):
+            print('[WARN] randomize_start_pose 服务不可用（仿真未运行？），本次未生成。', flush=True)
+            self.node.destroy_client(client)
+            return
+        request = Trigger.Request()
+        future = client.call_async(request)
+        future.add_done_callback(lambda f: self._on_randomize_done(client, f))
+
+    def _on_randomize_done(self, client, future):
+        """服务响应回调（ROS 线程）：把生成的位姿注册进 current_config 并打印。"""
+        try:
+            response = future.result()
+        except Exception as e:
+            print(f'[ERROR] 随机发车位姿调用失败: {e}', flush=True)
+        else:
+            if response.success:
+                print(f'[INFO] 随机发车位姿已写入 launch.yaml: {response.message}', flush=True)
+                pose = self._parse_pose_message(response.message)
+                if pose is not None:
+                    # 注册进 current_config，保证 StartSim 落盘的就是本次随机位姿。
+                    self.current_config.setdefault('track', {})['start_pose'] = pose
+            else:
+                print(f'[WARN] 随机发车位姿失败: {response.message}', flush=True)
+        finally:
+            try:
+                self.node.destroy_client(client)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _parse_pose_message(message):
+        """解析服务响应消息 "x=.. y=.. z=.. roll=.. pitch=.. yaw=.. seed=.." 为位姿 dict。"""
+        import re
+        fields = {}
+        for token in message.split():
+            match = re.match(r'^([a-z]+)=([-+0-9.eE]+)$', token)
+            if match and match.group(1) in ('x', 'y', 'z', 'roll', 'pitch', 'yaw'):
+                fields[match.group(1)] = float(match.group(2))
+        if len(fields) < 6:
+            return None
+        return fields
 
     def on_TrackSelectorRefreshButton_clicked(self):
         """处理刷新赛道文件列表按钮点击事件的回调函数"""

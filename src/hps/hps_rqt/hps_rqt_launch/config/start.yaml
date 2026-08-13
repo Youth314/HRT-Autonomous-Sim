@@ -9,6 +9,13 @@ control_snapshot: false
 command_delay: 0.0
 track:
   name: /default/figure8
+  # 随机发车位姿：由 randomize_start_pose_node 覆写 track.start_pose。
+  # GUI「随机初始化位姿」按钮每点一次调一次服务；headless 用
+  #   ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true
+  # seed >= 0 可复现，-1/缺省为时间播种。采样范围见 hps_core/config/start_pose_random.yaml。
+  start_pose_random:
+    enabled: false
+    seed: -1
 ros_topics:
   /sense_cone_bbox:
     enabled: false

@@ -26,6 +26,14 @@
 2. 否则取 track.json 的 `start_pose`（蓝图系）经摆放变换；
 3. 两者皆无 → `Load()` 失败。
 
+### 蓝图 vs 有效 start_pose
+
+- **有效位姿**（`GetStartPose`）：按上面优先级裁决的最终值，**仿真消费端统一用它**。
+  随机发车位姿（`randomize_start_pose_node`，见 [docs/design/random-start-pose.md](../../../../../../../docs/design/random-start-pose.md)）
+  覆写的正是 launch.yaml 的 `track.start_pose`，因此随机化后有效位姿 = 随机值，车真实落在那里，map 原点跟随。
+- **蓝图位姿**（`HasBlueprintStartPose` / `GetBlueprintStartPose(Frame)`）：track.json 原始值，
+  只作为**随机化的圆心**（稳定基准）。不要用它替代 `GetStartPose` 作仿真真值。
+
 ## 错误策略（fail-fast）
 
 `TrackProvider::Load()` / `LaunchConfig::Load()` 失败即返回 `{false, 错误信息}`，
@@ -39,6 +47,8 @@ common::TrackProvider track;
 auto [ok, err] = track.Load();          // launch.yaml + track.json，一次加载全部缓存
 track.GetCones(common::Frame::World);   // 指定坐标系的锥桶（返回缓存引用）
 track.GetStartPose(common::Frame::Map);
+track.HasBlueprintStartPose();          // track.json 是否带蓝图 start_pose
+track.GetBlueprintStartPose(common::Frame::World);  // 蓝图位姿（随机化圆心，非仿真真值）
 track.GetTransform(common::Frame::World, common::Frame::Map);
 track.GetConeNames();                   // 蓝图主键名单（碰撞检测启动绑定用）
 track.SampleCenterLine(2.0, common::Frame::Map);  // 中线等弧长采样：{x,y,z,yaw,s}+closed，

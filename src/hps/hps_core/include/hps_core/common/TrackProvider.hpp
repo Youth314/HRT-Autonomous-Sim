@@ -138,6 +138,20 @@ public:
         return Apply(GetTransform(Frame::World, frame), start_pose_world_);
     }
 
+    // 蓝图 start_pose（track.json 原始值，未经 launch.yaml 覆盖解析）。
+    // 供"随机发车"等需要稳定基准（而非每次解析后的有效值）的调用方使用，
+    // 避免把上一次随机结果当作下一次的基准造成漂移。
+    bool HasBlueprintStartPose() const
+    {
+        return has_json_start_pose_;
+    }
+
+    // 指定坐标系下的蓝图 start_pose；蓝图缺失时返回零位姿（先查 HasBlueprintStartPose）。
+    Pose GetBlueprintStartPose(Frame frame) const
+    {
+        return Apply(GetTransform(Frame::Track, frame), start_pose_track_);
+    }
+
     // 指定坐标系下的赛道中线点（蓝图未提供时为空列表）。
     const std::vector<Vec3>& GetMidPoints(Frame frame) const
     {

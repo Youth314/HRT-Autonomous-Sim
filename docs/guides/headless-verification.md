@@ -55,6 +55,7 @@ ros_topics:
 | `foxglove_bridge` | `hps_core.launch.py` | 是否启动 foxglove bridge + mesh 节点 |
 | `planning_simulator_node` | 同上 | 顶层开关，无人算法时驱动车辆 |
 | `track.name` / `track.start_pose` | 同上 + xacro + TrackProvider | 赛道选择与发车位姿 |
+| `track.start_pose_random.seed` | `randomize_start_pose_node` | 随机发车位姿种子（≥0 可复现，-1 时间播种），配合 §4.1 命令 |
 | `ros_topics.<topic>.enabled/pub_rate/topic_name` | 同上 | 各话题节点开关/频率/话题名 |
 | `terminal_log_output` | **仅 GUI 路径（rqt 插件）** | ⚠️ 无头下无效，见 §4 |
 | `command_delay` | gz 插件 `RacecarCorePlugin` | 执行器命令零阶保持延迟（秒） |
@@ -83,6 +84,21 @@ HPS_CONFIG_DIR="${VERIFY_DIR}" hps run --gui false 2>&1 \
 ros2 topic list | rg 'sim/odom|current_pose|INSOutput|lidar_output|sense_cone_bbox|final_waypoints'
 ros2 topic hz /sim/odom          # 车辆里程计到达即表示仿真已开跑
 ```
+
+### 4.1 随机发车位姿（可选）
+
+随机化覆写 `launch.yaml` 的 `track.start_pose`，**必须在启动仿真之前**执行（launch 内无屏障，
+机制见 [docs/design/random-start-pose.md](../design/random-start-pose.md)）：
+
+```bash
+# 一次性随机化后退出（默认 seed=-1 时间播种，每次不同）
+ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true
+
+# 固定 seed 复现：先在 launch.yaml 写 track.start_pose_random.seed: 42，再执行上面命令
+# 采样范围见 hps_core/config/start_pose_random.yaml（GUI「配置」按钮亦打开此文件）
+```
+
+随后正常启动即可；可用 `ros2 topic echo /tf_static` 的 `world→map` 平移核对实际发车位姿。
 
 ## 5. 验证
 

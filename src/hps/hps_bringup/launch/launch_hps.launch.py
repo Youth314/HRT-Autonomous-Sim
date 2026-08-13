@@ -2,6 +2,7 @@ from launch import LaunchDescription
 from launch.actions import ExecuteProcess, IncludeLaunchDescription, DeclareLaunchArgument, OpaqueFunction, LogInfo, Shutdown
 from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration, EnvironmentVariable
+from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 from launch.substitutions import PathJoinSubstitution
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -61,6 +62,19 @@ def generate_launch_description():
         condition=UnlessCondition(LaunchConfiguration('use_gui')) # 如果不 use_gui，则直接启动核心，否则交给 GUI 来启动核心
     )
     ld.add_action(launch_core)
+
+    # 随机发车位姿节点：GUI 模式会话级常驻（按钮每点一次调一次服务，覆写
+    # launch.yaml 的 track.start_pose）。launch 内无法可靠做"先写盘再放行"的屏障
+    # （Humble OpaqueFunction 不支持 async，同步阻塞会饿死事件循环），因此随机化
+    # 统一由调用方在启动核心前显式触发；headless 由 agent 自行 ros2 run 本节点。
+    randomize_node = Node(
+        package='hps_core',
+        executable='randomize_start_pose_node',
+        name='randomize_start_pose_node',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('use_gui'))
+    )
+    ld.add_action(randomize_node)
 
     # GUI
     hps_rqt_launch = ExecuteProcess(

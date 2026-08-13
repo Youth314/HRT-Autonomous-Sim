@@ -134,7 +134,7 @@
              <enum>QFrame::Plain</enum>
             </property>
             <property name="currentIndex">
-             <number>0</number>
+             <number>2</number>
             </property>
             <widget class="QWidget" name="LaunchConfigPage">
              <property name="geometry">
@@ -180,13 +180,6 @@
                  </widget>
                 </item>
                 <item>
-                 <widget class="QCheckBox" name="GroundTruthPubCheckBox">
-                  <property name="text">
-                   <string>真实桩桶地图（/core/ground_truth）</string>
-                  </property>
-                 </widget>
-                </item>
-                <item>
                  <spacer name="verticalSpacer_2">
                   <property name="orientation">
                    <enum>Qt::Vertical</enum>
@@ -208,8 +201,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>250</width>
-               <height>125</height>
+               <width>305</width>
+               <height>370</height>
               </rect>
              </property>
              <attribute name="label">
@@ -261,8 +254,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>276</width>
-               <height>155</height>
+               <width>305</width>
+               <height>370</height>
               </rect>
              </property>
              <attribute name="label">
@@ -270,69 +263,109 @@
              </attribute>
              <layout class="QVBoxLayout" name="verticalLayout">
               <item>
-               <layout class="QVBoxLayout" name="TestVerticalLayout">
+               <widget class="QCheckBox" name="UseSimTimeCheckBox">
+                <property name="text">
+                 <string>使用仿真时间（use_sim_time）</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QCheckBox" name="GroundTruthPubCheckBox">
+                <property name="text">
+                 <string>真实桩桶地图（/core/ground_truth）</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="horizontalLayout_2">
                 <item>
-                 <widget class="QCheckBox" name="UseSimTimeCheckBox">
+                 <widget class="QCheckBox" name="PlanningSimulatorNodeCheckBox">
                   <property name="text">
-                   <string>跟随仿真时间（use_sim_time）</string>
+                   <string>处理/final_waypoints</string>
                   </property>
                  </widget>
                 </item>
                 <item>
-                 <layout class="QHBoxLayout" name="horizontalLayout_2">
-                  <item>
-                   <widget class="QCheckBox" name="PlanningSimulatorNodeCheckBox">
-                    <property name="text">
-                     <string>处理/final_waypoints</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QPushButton" name="PlanningSimulatorConfigPushButton">
-                    <property name="maximumSize">
-                     <size>
-                      <width>100</width>
-                      <height>16777215</height>
-                     </size>
-                    </property>
-                    <property name="text">
-                     <string>配置</string>
-                    </property>
-                   </widget>
-                  </item>
-                 </layout>
-                </item>
-                <item>
-                 <widget class="QLabel" name="ControllerDelayLabel">
+                 <widget class="QPushButton" name="PlanningSimulatorConfigPushButton">
+                  <property name="maximumSize">
+                   <size>
+                    <width>100</width>
+                    <height>16777215</height>
+                   </size>
+                  </property>
                   <property name="text">
-                   <string>控制器延迟（单位：ms）</string>
+                   <string>配置</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="RandomStartPoseHorizentalLayout">
+                <item>
+                 <widget class="QPushButton" name="RandomStartPosePushButton">
+                  <property name="text">
+                   <string>随机化初始位姿</string>
                   </property>
                  </widget>
                 </item>
                 <item>
-                 <widget class="QSpinBox" name="ControllerDelaySpinBox">
-                  <property name="maximum">
-                   <number>2000</number>
-                  </property>
-                  <property name="singleStep">
-                   <number>100</number>
-                  </property>
-                 </widget>
-                </item>
-                <item>
-                 <spacer name="verticalSpacer">
+                 <spacer name="horizontalSpacer_8">
                   <property name="orientation">
-                   <enum>Qt::Vertical</enum>
+                   <enum>Qt::Horizontal</enum>
                   </property>
                   <property name="sizeHint" stdset="0">
                    <size>
-                    <width>20</width>
-                    <height>40</height>
+                    <width>40</width>
+                    <height>20</height>
                    </size>
                   </property>
                  </spacer>
                 </item>
+                <item>
+                 <widget class="QPushButton" name="RandomStartPoseConfigPushButton">
+                  <property name="maximumSize">
+                   <size>
+                    <width>16777215</width>
+                    <height>16777215</height>
+                   </size>
+                  </property>
+                  <property name="text">
+                   <string>配置</string>
+                  </property>
+                 </widget>
+                </item>
                </layout>
+              </item>
+              <item>
+               <widget class="QLabel" name="ControllerDelayLabel">
+                <property name="text">
+                 <string>控制器延迟（单位：ms）</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QSpinBox" name="ControllerDelaySpinBox">
+                <property name="maximum">
+                 <number>2000</number>
+                </property>
+                <property name="singleStep">
+                 <number>100</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="verticalSpacer">
+                <property name="orientation">
+                 <enum>Qt::Vertical</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>140</height>
+                 </size>
+                </property>
+               </spacer>
               </item>
              </layout>
             </widget>

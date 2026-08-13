@@ -473,6 +473,31 @@ install(TARGETS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+# randomize_start_pose_node
+add_executable(randomize_start_pose_node
+  app/RandomizeStartPoseNodeMain.cpp
+  src/topics/RandomizeStartPoseNode.cpp
+)
+
+target_include_directories(randomize_start_pose_node PUBLIC
+  include
+)
+
+target_link_libraries(randomize_start_pose_node
+  yaml-cpp
+)
+
+ament_target_dependencies(randomize_start_pose_node
+  ament_index_cpp
+  rclcpp
+  std_srvs
+)
+
+install(TARGETS
+  randomize_start_pose_node
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 # 安装头文件
 install(
   DIRECTORY include/

@@ -23,6 +23,7 @@
 - [时间戳系统设计](design/timestamp-system.md)：各话题时间戳来源盘点（sim vs 墙钟）、foxglove 点云瞬移根因、全链路 sim 时间统一方案
 - [新老仿真功能对比与迁移取舍](design/legacy-sim-comparison.md)：与老仿真（Simulation_ws / EUFS 魔改版）的逐项功能对比，列出值得吸收的功能（含源文件位置与迁移建议）、不带过来的糟粕与理由、两代共同缺口、算法接口对照表
 - [TrackProvider 设计与实施计划](design/track-provider-plan.md)：赛道信息统一门面——三坐标系模型、API 蓝图、已定决策与分期实施清单
+- [随机发车位姿设计](design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、为什么 launch 内做不了屏障（Humble 局限）、GUI 按钮与 headless `--once` 两种触发
 - [赛道中线流水线计划](design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的设计与曲线契约、editor 编辑体验与消费端分期（第 1、2 期已完成）
 - [track-editor 第 3 期工作简报](design/track-editor-phase3-brief.md)：中线编辑功能的交接材料——必读文件索引、已定决策、工作项（阶段性文档，完成后归档）
 

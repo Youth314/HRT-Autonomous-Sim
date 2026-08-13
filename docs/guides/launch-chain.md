@@ -19,14 +19,23 @@ hps run --gui false     # 跳过启动配置 GUI，直接读取 .config/launch.y
 hps run  ──►  ros2 launch hps_bringup launch_hps.launch.py use_gui:=true|false
               ├─ 环境检查(HPS_WS_PATH / HPS_CONFIG_DIR / HPS_LOG_DIR) → 缺失则整树退出
               │
-              ├─ use_gui=true   ──► rqt --standalone hps_rqt_launch（HPS Launcher 插件）
+              ├─ use_gui=true   ──► 随机发车位姿节点（randomize_start_pose_node，会话级常驻）
+              │                        │      │（GUI 按钮「随机初始化位姿」每点一次调一次 /randomize_start_pose）
+              │                        ▼
+              │                     rqt --standalone hps_rqt_launch（HPS Launcher 插件）
               │                        │ ① 配置页: start.yaml 默认值 → GUI → 保存到 HPS_CONFIG_DIR/launch.yaml
               │                        │ ② StartSim 按钮 → 启动 ros2 launch hps_core hps_core.launch.py（子进程）
               │                        │ ③ StopSim 按钮 / 关闭插件 → 向子进程组发 SIGINT 优雅关闭
               │                        └ 控制面板(内嵌): Go/Reset、速度/角速度滑条、车辆状态
               │
               └─ use_gui=false ──► IncludeLaunchDescription hps_core.launch.py（直接启动）
+                                    （不自动起随机节点；agent 需随机化时自行：
+                                     ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true）
 ```
+
+**随机发车位姿**：随机化覆写 launch.yaml 的 `track.start_pose`，因此**必须在启动核心之前显式触发**
+（GUI 按钮 / headless `--once` 命令）。launch 内没有"先写盘再放行"的屏障（Humble 局限，见
+[docs/design/random-start-pose.md](../design/random-start-pose.md) §3）。
 
 **关键点**：
 

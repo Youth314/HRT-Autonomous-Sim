@@ -122,6 +122,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 - [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
 - [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
 - [TrackProvider 设计与实施计划](docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
+- [随机发车位姿设计](docs/design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、launch 内做不了屏障的原因、GUI 按钮与 headless `--once` 两种触发
 - [赛道中线流水线计划](docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
 - [节点生命周期与受控关闭设计](docs/design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍；基类兼系统配置统一加载（原 NodeConfig 已并入）
 - [/INSOutput 数据接口设计](docs/design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 配置段与已知边界
