@@ -27,9 +27,6 @@ private:
     bool LoadTrackData();
     void PublishConeMap();
 
-    // 全局 RESET：重读 track.json / launch.yaml，刷新 map 系锥桶。
-    void OnReset() override;
-
     rclcpp::Publisher<jsk_recognition_msgs::msg::BoundingBoxArray>::SharedPtr bbox_pub_;
     rclcpp::TimerBase::SharedPtr publish_timer_;
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -115,6 +116,10 @@ public:
             // - none：不加位置噪声
             // - normal：对 map 坐标系位置叠加固定高斯噪声
             std::string mode = "none";
+
+            // 固定整数 seed 时噪声序列可复现（A/B 对比）；-1 或缺省表示随机播种。
+            // 当前供 TrackB 全局图的一次性噪声消费；增量建图路径的偏移缓存暂不随 seed 复现。
+            int64_t seed = -1;
 
             struct Normal
             {

@@ -1,10 +1,12 @@
 #include "hps_core/topics/lidar_output_pub/LidarOutputPubNode.h"
 #include "hps_core/common/TrackProvider.hpp"
 #include "hps_core/common/MapTypesRos.hpp"
+#include "hps_core/common/NoiseModel.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cinttypes>
 #include <functional>
 #include <iterator>
 #include <string>
@@ -50,14 +52,15 @@ LidarOutputPubNode::LidarOutputPubNode() : common::ManagedNode("lidar_output_pub
         this->get_clock(), rclcpp::Duration(std::chrono::milliseconds(1000 / publish_rate_hz_)),
         std::bind(&LidarOutputPubNode::OnPublishTimer, this));
 
+    // 先加载配置（TrackB 一次性噪声需要 position_noise 参数），再按模式构建初始图。
+    if (!LoadProcessorConfig())
+    {
+        RCLCPP_WARN(this->get_logger(), "Failed to load lidar_output_pub.yaml config, using defaults.");
+    }
     if (!LoadInitialMapFromJson())
     {
         RCLCPP_WARN(this->get_logger(), "Failed to load initial map json, publishing empty %s.",
             topic_name_.c_str());
-    }
-    if (!LoadProcessorConfig())
-    {
-        RCLCPP_WARN(this->get_logger(), "Failed to load lidar_output_pub.yaml config, using defaults.");
     }
     LoadDelayConfig(); // 读取输出延迟配置（lidar_output_pub.yaml 的 delay 段）
 
@@ -116,6 +119,18 @@ void LidarOutputPubNode::OnRacecarEvent(const std_msgs::msg::String::SharedPtr m
         return;
     }
 
+    if (global_map_mode_)
+    {
+        // TrackB（定位）：全局图为静态数据，RESET 不重建、不清空，
+        // 仅重置车辆位姿/里程计状态并丢弃重置前滞留的延迟消息。
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        has_world_to_vehicle_pose_ = false;
+        has_odom_stamp_ = false;
+        t_world_vehicle_.setIdentity();
+        delay_clear_requested_ = true;
+        return;
+    }
+
     map_processor_.ResetIncrementalMap();
 
     {
@@ -144,10 +159,49 @@ bool LidarOutputPubNode::LoadInitialMapFromJson()
         return false;
     }
 
+    // 建图/定位模式：TrackB（定位）输出静态全局图，TrackA（建图）走增量建图。
+    global_map_mode_ = (store.GetTrackMode() == common::TrackMode::TrackB);
+    if (global_map_mode_)
+    {
+        return BuildGlobalMapFromTrack(store);
+    }
+
     // 仅将整图传入 Processor；主存储由 Processor 每帧产生的 UpdateOp 驱动。
     map_processor_.SetMapData(store.GetCones(common::Frame::World));
 
     RCLCPP_INFO(this->get_logger(), "Loaded %zu cones into memory from json.", store.GetCones(common::Frame::World).size());
+    return true;
+}
+
+bool LidarOutputPubNode::BuildGlobalMapFromTrack(const common::TrackProvider& store)
+{
+    // TrackB（定位）：/lidar_output 直接输出全量全局图（map 系，从 TrackProvider 读取），
+    // 仅启动时施加一次性位置噪声（per-cone 固定偏移，SeedableGaussian 可复现），
+    // 之后恒定不变——定位场景的地图是已建好的静态数据，不做增量建图。
+    const auto& position_noise = config_.position_noise;
+    common::SeedableGaussian noise_rng(
+        position_noise.seed >= 0
+            ? std::optional<uint32_t>(static_cast<uint32_t>(position_noise.seed))
+            : std::nullopt);
+
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    cone_table_.clear();
+    publish_order_.clear();
+    for (const auto& cone : store.GetCones(common::Frame::Map))
+    {
+        common::ConeRecord noisy = cone;
+        noisy.pose.position.x += noise_rng.Sample(position_noise.normal.stddev_x);
+        noisy.pose.position.y += noise_rng.Sample(position_noise.normal.stddev_y);
+        noisy.pose.position.z += noise_rng.Sample(position_noise.normal.stddev_z);
+        cone_table_.emplace(noisy.id, noisy);
+        publish_order_.push_back(noisy.id);
+    }
+    pending_ops_.clear();
+    dirty_ = true;
+
+    RCLCPP_INFO(this->get_logger(),
+        "TrackB global map: %zu cones (one-shot position noise, seed=%" PRId64 ").",
+        publish_order_.size(), static_cast<int64_t>(position_noise.seed));
     return true;
 }
 
@@ -265,6 +319,10 @@ bool LidarOutputPubNode::LoadProcessorConfig()
         {
             cfg.position_noise.mode = position_noise["mode"].as<std::string>();
         }
+        if (position_noise["seed"])
+        {
+            cfg.position_noise.seed = position_noise["seed"].as<int64_t>();
+        }
         if (position_noise["normal"] && position_noise["normal"]["stddev"])
         {
             const auto stddev = position_noise["normal"]["stddev"];
@@ -283,6 +341,7 @@ bool LidarOutputPubNode::LoadProcessorConfig()
         }
     }
 
+    config_ = cfg;
     map_processor_.SetConfig(cfg);
     return true;
 }
@@ -417,32 +476,36 @@ void LidarOutputPubNode::OnPublishTimer()
     rclcpp::Time ref_stamp;
     bool has_tf_ready = false;
 
+    if (!global_map_mode_)
     {
-        std::lock_guard<std::mutex> lock(state_mutex_);
-        has_tf_ready = has_world_to_map_tf_ && has_world_to_vehicle_pose_;
-        if (has_tf_ready)
-        {
-            t_world_map = t_world_map_;
-            t_world_vehicle = t_world_vehicle_;
-        }
-    }
-
-    if (has_tf_ready)
-    {
-        // 先在锁外执行地图处理，减少锁占用时间。
-        map_processor_.ProcessFrame(t_world_map, t_world_vehicle);
-        auto frame_ops = map_processor_.TakeGeneratedOps();
-
-        // 再将本帧操作并入主节点的增量队列。
-        if (!frame_ops.empty())
         {
             std::lock_guard<std::mutex> lock(state_mutex_);
-            pending_ops_.insert(
-                pending_ops_.end(),
-                std::make_move_iterator(frame_ops.begin()),
-                std::make_move_iterator(frame_ops.end()));
+            has_tf_ready = has_world_to_map_tf_ && has_world_to_vehicle_pose_;
+            if (has_tf_ready)
+            {
+                t_world_map = t_world_map_;
+                t_world_vehicle = t_world_vehicle_;
+            }
+        }
+
+        if (has_tf_ready)
+        {
+            // 先在锁外执行地图处理，减少锁占用时间。
+            map_processor_.ProcessFrame(t_world_map, t_world_vehicle);
+            auto frame_ops = map_processor_.TakeGeneratedOps();
+
+            // 再将本帧操作并入主节点的增量队列。
+            if (!frame_ops.empty())
+            {
+                std::lock_guard<std::mutex> lock(state_mutex_);
+                pending_ops_.insert(
+                    pending_ops_.end(),
+                    std::make_move_iterator(frame_ops.begin()),
+                    std::make_move_iterator(frame_ops.end()));
+            }
         }
     }
+    // TrackB（定位）跳过增量建图：全局图已在 BuildGlobalMapFromTrack 一次性构建。
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);

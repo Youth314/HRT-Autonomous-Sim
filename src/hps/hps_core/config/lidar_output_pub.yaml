@@ -65,8 +65,11 @@ color:
 # 注意：
 # 1) 位置噪声在其他噪声处理完成后最后叠加
 # 2) 每个桩桶首次生成位置噪声后保持不变
+# 3) TrackB（定位）模式下，/lidar_output 输出静态全局图，seed 决定该一次性噪声
+#    是否可复现（固定整数可复现；-1 或缺省随机播种）
 position_noise:
   mode: "normal"
+  seed: -1
 
   # normal 模式参数：
   # map 坐标系下 xyz 三轴位置噪声标准差

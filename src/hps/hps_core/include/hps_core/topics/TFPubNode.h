@@ -46,14 +46,12 @@ private:
   bool appendWorldToMapFromLaunch(tf2_msgs::msg::TFMessage& tf_msg);
   bool appendMapToBaseLinkFromOdom(tf2_msgs::msg::TFMessage& tf_msg);
 
-  // world<->map 变换缓存（TrackProvider 提供）。map 原点 = INS(base_link/CG) 发车
-  // 时刻，方向 x 右 / y 前 / z 上；world_to_map_ 满足 p_world = world_to_map_ * p_map。
+  // world<->map 变换缓存（TrackProvider 提供）。map 原点 = track.json 蓝图
+  // start_pose（真实起点，不随 track_mode / 随机化变化），方向 x 右 / y 前 / z 上；
+  // world_to_map_ 满足 p_world = world_to_map_ * p_map。
   bool LoadWorldToMap();
   tf2::Transform world_to_map_;
   bool has_world_to_map_ = false;
-
-  // 全局 RESET：重读 world->map 并重发 /tf_static。
-  void OnReset() override;
 
   // 雷达挂载（racecar.yaml sensors.lidar，相对 base_link/CG）：
   // 用于发布静态 base_link->lidar TF，单一真源见 docs/design/coordinate-system.md

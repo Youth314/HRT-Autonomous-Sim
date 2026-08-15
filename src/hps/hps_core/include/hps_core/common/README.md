@@ -16,7 +16,7 @@
 |---|---|---|
 | `Track` | 蓝图系 | track.json 内的坐标，永远纯净、与摆放无关 |
 | `World` | Gazebo 物理世界系 | 蓝图经摆放变换 T_world←track 落位（**当前恒等**，为"赛道整体偏移/旋转"预留） |
-| `Map` | 算法系 | x 右、y 前、z 上；map 原点（T_world←map）按 `track_mode` 锚定（见下） |
+| `Map` | 算法系 | x 右、y 前、z 上；map 原点恒锚定 track.json 蓝图 start_pose（T_world←map 不随 track_mode / 随机化变化，见下） |
 
 `GetTransform(from, to)` 返回把 `from` 系坐标变换到 `to` 系的刚体变换。
 
@@ -30,21 +30,23 @@
 
 - **有效位姿**（`GetStartPose`）：按上面优先级裁决的最终值，**仿真消费端统一用它**。
   随机发车位姿（`randomize_start_pose_node`，见 [docs/design/random-start-pose.md](../../../../../../../docs/design/random-start-pose.md)）
-  覆写的正是 launch.yaml 的 `track.start_pose`，因此随机化后有效位姿 = 随机值，车真实落在那里，map 原点跟随。
+  覆写的正是 launch.yaml 的 `track.start_pose`，因此随机化后有效位姿 = 随机值，车真实落在那里（world 系）。
 - **蓝图位姿**（`HasBlueprintStartPose` / `GetBlueprintStartPose(Frame)`）：track.json 原始值，
   只作为**随机化的圆心**（稳定基准）。不要用它替代 `GetStartPose` 作仿真真值。
 
 ### track_mode（建图/定位模式）
 
-launch.yaml `track.track_mode`（`track_a`/`track_b`，缺省 `track_a`）决定 **map 原点**锚定哪个 start_pose
-（车摆位 `GetStartPose` 始终用有效值，不受影响）：
+launch.yaml `track.track_mode`（`track_a`/`track_b`，缺省 `track_a`）当前**只影响
+`/lidar_output` 的输出形态**（车摆位 `GetStartPose` 与 map 锚点均不受影响）：
 
-| 模式 | map 锚点 | 语义 |
+| 模式 | /lidar_output | 语义 |
 |---|---|---|
-| `track_a`（建图） | 有效 start_pose | map 原点跟随随机发车位姿，车在 map 原点 (0,0) |
-| `track_b`（定位） | 蓝图 start_pose（track.json） | map 原点固定在真实起点，随机化偏移量显现在 map 系 |
+| `track_a`（建图） | 增量建图 | 可见才入图，模拟 SLAM 建图过程 |
+| `track_b`（定位） | 静态全局图 | 启动时一次性输出全量锥桶（map 系）+ 一次性位置噪声，之后恒定 |
 
-`track_b` 要求 track.json 提供蓝图 `start_pose`，缺失时 `Load()` fail-fast。
+**map 锚点恒为 track.json 蓝图 `start_pose`**（真实起点）：world->map 不随模式 /
+随机化变化，随机化偏移量恒显现在 map 系，/tf_static 启动时发布一次、RESET 不重发。
+track.json 缺失蓝图 `start_pose` 时 `Load()` fail-fast（map 锚点必需）。
 详见 [docs/design/track-mode.md](../../../../../../../docs/design/track-mode.md)。
 
 ## 错误策略（fail-fast）
@@ -62,7 +64,7 @@ track.GetCones(common::Frame::World);   // 指定坐标系的锥桶（返回缓�
 track.GetStartPose(common::Frame::Map);
 track.HasBlueprintStartPose();          // track.json 是否带蓝图 start_pose
 track.GetBlueprintStartPose(common::Frame::World);  // 蓝图位姿（随机化圆心，非仿真真值）
-track.GetTrackMode();                   // 建图/定位模式（track_a/track_b）
+track.GetTrackMode();                   // 建图/定位模式（track_a/track_b；影响 /lidar_output）
 track.GetTransform(common::Frame::World, common::Frame::Map);
 track.GetConeNames();                   // 蓝图主键名单（碰撞检测启动绑定用）
 track.SampleCenterLine(2.0, common::Frame::Map);  // 中线等弧长采样：{x,y,z,yaw,s}+closed，

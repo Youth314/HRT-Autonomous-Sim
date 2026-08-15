@@ -72,9 +72,6 @@ private:
     bool LoadMotionConfig();
     bool LoadWorldToMapTransform();
 
-    // 全局 RESET：重读 world->map 变换。
-    void OnReset() override;
-
     void ConvertWorldPoseToMapPose(const geometry_msgs::msg::Pose& world_pose,
         double& x_map, double& y_map, double& yaw_map) const;
     geometry_msgs::msg::Pose ConvertMapPoseToWorldPose(double x_map, double y_map, double yaw_map) const;

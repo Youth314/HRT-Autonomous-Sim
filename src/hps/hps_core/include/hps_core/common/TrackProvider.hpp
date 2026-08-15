@@ -33,11 +33,10 @@ enum class Frame : uint8_t
     Map = 2
 };
 
-// 建图/定位双模式（launch.yaml track.track_mode）：
-//   TrackA（建图）——map 原点锚定本次实际发车位姿（有效 start_pose），
-//                   车随机化后仍在 map 原点 (0,0)；
-//   TrackB（定位）——map 原点锚定 track.json 蓝图 start_pose（真实起点），
-//                   车随机化偏移量显现在 map 系，用于测试定位（TrackB）。
+// 建图/定位模式（launch.yaml track.track_mode）：
+//   TrackA（建图）——/lidar_output 增量建图输出；
+//   TrackB（定位）——/lidar_output 输出静态全局图（启动时一次性噪声）。
+// 注意：map 锚点（world->map）已不随模式变化，恒锚定 track.json 蓝图 start_pose。
 enum class TrackMode : uint8_t
 {
     TrackA = 0,
@@ -77,7 +76,7 @@ public:
             return {false, "launch.yaml missing key: track.name"};
         }
 
-        // 建图/定位模式：缺省 track_a；track_b 要求 track.json 提供蓝图 start_pose。
+        // 建图/定位模式（map 锚点已不依赖它，仅供 /lidar_output 等下游消费）。
         // 未知值静默回退 track_a（本类无日志设施，且取值来自 GUI 二选一单选按钮）。
         track_mode_ = (launch.ValueOr<std::string>({"track", "track_mode"}, "track_a") == "track_b")
                           ? TrackMode::TrackB
@@ -128,22 +127,13 @@ public:
         // map 约定为 x 右、y 前、z 上；track/world 仍沿用 Gazebo 的 x 前、y 左、z 上。
         // 因此 map 原点仍在锚点位姿，但 map 轴相对旧的起点车体视角旋转 +90°；
         // world<-map 需要右乘 -90°，使 track 的 +x 前方向在 map 中落到 +y。
-        // 锚点（map 原点）按模式分流：
-        //   TrackA 用有效 start_pose（launch.yaml 覆盖 > 蓝图，车随机化后 map 原点跟随）；
-        //   TrackB 用蓝图 start_pose（track.json 真实起点，map 原点固定，车偏移量显现在 map 系）。
-        Pose map_anchor_pose;
-        if (track_mode_ == TrackMode::TrackB)
+        // map 锚点恒为 track.json 蓝图 start_pose（真实起点）：world->map 不再随
+        // track_mode 变化，车（含随机化）的偏移量恒显现在 map 系，/tf_static 由此固定。
+        if (!has_json_start_pose_)
         {
-            if (!has_json_start_pose_)
-            {
-                return {false, "track.track_mode=track_b requires track.json start_pose (blueprint)"};
-            }
-            map_anchor_pose = Apply(t_world_track_, start_pose_track_);
+            return {false, "map anchor requires track.json start_pose (blueprint)"};
         }
-        else
-        {
-            map_anchor_pose = start_pose_world_;
-        }
+        const Pose map_anchor_pose = Apply(t_world_track_, start_pose_track_);
 
         constexpr double kHalfPi = 1.57079632679489661923;
         t_world_map_ = Compose(
@@ -186,7 +176,8 @@ public:
         return Apply(GetTransform(Frame::Track, frame), start_pose_track_);
     }
 
-    // 建图/定位模式（launch.yaml track.track_mode）。
+    // 建图/定位模式（launch.yaml track.track_mode；map 锚点已不随模式变化，
+    // 供 /lidar_output 等下游消费）。
     TrackMode GetTrackMode() const
     {
         return track_mode_;
@@ -710,7 +701,7 @@ private:
     Pose start_pose_track_;
     bool has_json_start_pose_ = false;
 
-    // 建图/定位模式（launch.yaml track.track_mode）。
+    // 建图/定位模式（launch.yaml track.track_mode；当前只影响 /lidar_output 输出形态）。
     TrackMode track_mode_ = TrackMode::TrackA;
 
     bool loaded_ = false;

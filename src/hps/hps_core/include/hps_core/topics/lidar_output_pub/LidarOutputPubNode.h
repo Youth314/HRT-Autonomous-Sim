@@ -22,6 +22,11 @@
 namespace hps
 {
 
+namespace common
+{
+class TrackProvider;
+} // namespace common
+
 class LidarOutputPubNode : public common::ManagedNode
 {
 public:
@@ -37,6 +42,7 @@ private:
     bool LoadInitialMapFromJson(); // 从 JSON 文件加载初始地图
     bool LoadProcessorConfig(); // 主节点使用 yaml-cpp 读取配置并传给 Processor
     bool LoadDelayConfig(); // 读取输出延迟配置（lidar_output_pub.yaml 的 delay 段）
+    bool BuildGlobalMapFromTrack(const common::TrackProvider& store); // TrackB：一次性构建带噪声的全局图
     bool ApplyPendingOps(); // 应用所有待处理的增量修改，返回是否有改动
     void RebuildCachedOutput(); // 从 cone_table_ 重建发布缓存，更新 publish_order_ 和 cached_output_msg_
     void RefreshHeaderStamp(); // 仅更新 cached_output_msg_ 的 header.stamp，保持其他内容不变
@@ -75,6 +81,12 @@ private:
 
     // 地图侧处理模块：负责可见裁减/噪声占位/增量建图操作生成。
     lidar_output_pub::LidarOutputMapProcessor map_processor_;
+
+    // TrackB（定位）模式：/lidar_output 输出静态全局图（启动时一次性噪声），
+    // 不再走增量建图（map_processor_ 仅 TrackA 使用）。
+    bool global_map_mode_ = false;
+    // LoadProcessorConfig 解析出的配置副本（TrackB 一次性噪声读取 position_noise）。
+    lidar_output_pub::LidarOutputMapProcessor::Config config_;
 };
 
 } // namespace hps

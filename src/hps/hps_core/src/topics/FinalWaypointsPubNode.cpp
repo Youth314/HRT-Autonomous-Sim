@@ -226,16 +226,6 @@ bool FinalWaypointsPubNode::LoadCenterline()
     return true;
 }
 
-void FinalWaypointsPubNode::OnReset()
-{
-    // 全局 RESET：重读 TrackProvider 并重采样 map 系中线（TrackA 随机化后 map 原点跟随新车位）。
-    if (!LoadCenterline())
-    {
-        RCLCPP_ERROR(this->get_logger(),
-            "Failed to reload centerline on reset, keeping previous centerline.");
-    }
-}
-
 common::Vec3 FinalWaypointsPubNode::PointAt(std::ptrdiff_t index) const
 {
     const std::ptrdiff_t n = static_cast<std::ptrdiff_t>(centerline_.size());
