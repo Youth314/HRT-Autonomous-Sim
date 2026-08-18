@@ -5,8 +5,12 @@
   <!-- 从 YAML 加载赛道参数 -->
   <xacro:property name="cfg" value="${xacro.load_yaml('$(arg track_config)')}" />
 
-  <!-- 递归展开 cones 列表，生成 include -->
-  <xacro:macro name="emit_cones" params="cones idx:=0">
+  <!-- 锥桶生成：分桶递归展开 cones 列表（避免单链递归深度 = 锥桶数撞 Python 递归上限
+       RecursionError，见 docs/guides/launch-chain.md 相关讨论）。外层每 50 个锥桶一桶
+       递归推进（深度 N/50），内层桶内逐个递归（深度 50），总深度 N/50 + 50，
+       350 锥桶仅 ~57 层；offset 为该桶起始全局索引，保证无 name 锥桶的回退命名
+       与单链递归时一致。 -->
+  <xacro:macro name="emit_cone_block" params="cones idx:=0 offset:=0">
     <xacro:if value="${idx &lt; len(cones)}">
       <xacro:property name="cone" value="${cones[idx]}" />
       <xacro:property name="cone_color" value="${str(cone.get('color', 'yellow')).lower()}" />
@@ -15,14 +19,21 @@
         value="${'model://cones/small_red_cone' if cone_color == 'red' else 'model://cones/small_blue_cone' if cone_color == 'blue' else 'model://cones/big_yellow_cone' if cone_color == 'yellow' and cone_size == 'big' else 'model://cones/small_yellow_cone'}" />
 
       <include>
-        <name>${cone.get('name', 'cone_' + str(idx))}</name>
+        <name>${cone.get('name', 'cone_' + str(offset + idx))}</name>
         <uri>${cone_uri}</uri>
         <pose>${'%.3f %.3f %.3f %.3f %.3f %.3f' % (float(cone.get('x', 0.0)), float(cone.get('y',
           0.0)), float(cone.get('z', 0.0)), float(cone.get('roll', 0.0)), float(cone.get('pitch',
           0.0)), float(cone.get('yaw', 0.0)))}</pose>
       </include>
 
-      <xacro:emit_cones cones="${cones}" idx="${idx + 1}" />
+      <xacro:emit_cone_block cones="${cones}" idx="${idx + 1}" offset="${offset}" />
+    </xacro:if>
+  </xacro:macro>
+
+  <xacro:macro name="emit_cone_buckets" params="cones bucket:=0">
+    <xacro:if value="${bucket * 50 &lt; len(cones)}">
+      <xacro:emit_cone_block cones="${cones[bucket * 50:(bucket + 1) * 50]}" offset="${bucket * 50}" />
+      <xacro:emit_cone_buckets cones="${cones}" bucket="${bucket + 1}" />
     </xacro:if>
   </xacro:macro>
 
@@ -96,8 +107,8 @@
       <pose>0 0 0 0 0 0</pose>
     </include>
 
-    <!-- 赛道锥桶模型 -->
-    <xacro:emit_cones cones="${cfg.get('cones', [])}" />
+    <!-- 赛道锥桶模型（分桶递归展开） -->
+    <xacro:emit_cone_buckets cones="${cfg.get('cones', [])}" />
 
   </world>
 </sdf>
