@@ -30,7 +30,8 @@ CurrentPosePubNode::CurrentPosePubNode() : common::ManagedNode("current_pose_pub
     LoadNoiseConfig(); // 读取噪声配置（current_pose_pub.yaml 的 noise 段）
     LoadDelayConfig(); // 读取输出延迟配置（current_pose_pub.yaml 的 delay 段）
 
-    current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>(topic_name_, 10);
+    current_pose_publisher_ = this->create_publisher<geometry_msgs::msg::PoseStamped>(
+        topic_name_, rclcpp::QoS(rclcpp::KeepLast(10)).best_effort());
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
         "/sim/odom", 10,
         std::bind(&CurrentPosePubNode::OnOdom, this, std::placeholders::_1));
