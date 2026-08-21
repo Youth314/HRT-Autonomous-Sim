@@ -25,22 +25,70 @@ fault_injection:
     seed: -1                    # 固定整数可复现；-1 随机播种
 
 # /INSOutput 噪声配置（在地理解算前对 odom 源量注入，lat/lon/gnss 等下游字段一致带噪）
+# 参数依据实车 /INSOutput 数据分析（60 bag/71 万条，见
+# /home/youth/HRT/bags/lidar_slam_analysis/report.md）：
+#   - 固定解静止段位置白噪声 σ≈0.5mm、航向 σ≈0.002~0.013°、av_z σ≈0.058°/s；
+#   - 速度噪声随速度分档（静止 0.001 → 低速 0.009 → 行驶 0.025 m/s）；
+#   - 各噪声时间相关（AR(1)），此处用相关时间 τ 表示。
 noise:
-  # 噪声模式：none=关闭，normal=高斯白噪声
-  mode: normal
+  # 噪声模式：none=关闭；ar1=AR(1) 有色噪声（默认；旧的 normal 白噪声已并入 ar1，φ=0 即白噪声）
+  mode: ar1
   # 固定整数 seed 时噪声序列可复现；-1 或缺省表示随机播种
   seed: -1
   stddev:
-    # 位置（m，odom 系 x/y/z）
-    x: 0.0
-    y: 0.0
-    z: 0.0
-    # 线速度（m/s，odom 系 x/y/z）
-    vx: 0.0
-    vy: 0.0
-    vz: 0.0
-    # 航向（度，与 INSOutput 角单位一致）
-    heading_deg: 0.0
+    # 每帧注入 σ = AR(1) 新息 σ_w（m，odom 系 x/y/z）
+    x: 0.00052
+    y: 0.00055
+    z: 0.00039
+    # 线速度 σ（m/s，odom 系 x/y/z）：静止档基准，行驶时由 velocity_bins 覆盖
+    vx: 0.001
+    vy: 0.0014
+    vz: 0.0005
+    # 航向 σ（度，与 INSOutput 角单位一致）：固定解静止实测白 σ_w 0.002~0.013，但短时
+    # 跨台阶率仅 2.24% → 噪声功率集中在超低频（十秒级慢漂移、偶发跨一档），
+    # 故取 σ_w=0.0003 + τ=8s：稳态 σ_r≈0.007° 与实车一致，量化跳动率≈2.2%
+    # （退化日 σ 可达 1.5°，未建模）
+    heading_deg: 0.0003
+    # 航向角速度 σ（deg/s）：实测固定解静止 0.058，近白噪声
+    av_z_dps: 0.058
+  ar1:
+    # AR(1) 相关时间（s）；0 = 白噪声。递推 x_k = exp(-dt/τ)·x_{k-1} + σ_w·ε。
+    tau_s:
+      x: 0.7
+      y: 0.6
+      z: 0.9
+      vx: 0.0
+      vy: 0.0
+      vz: 0.0
+      heading_deg: 8.0
+      av_z_dps: 0.01
+  # 速度噪声分档（按 odom 水平速度选档，覆盖 stddev.vx/vy/vz；可省略）
+  velocity_bins:
+    - {max_speed: 0.5, x: 0.0010, y: 0.0014, z: 0.0005}   # 静止
+    - {max_speed: 5.0, x: 0.0080, y: 0.0100, z: 0.0045}   # 低速
+    - {max_speed: 1e9, x: 0.0245, y: 0.0256, z: 0.0070}   # 行驶
+
+# CAN 编码量化（模拟 Asensing 15-bit 二进制编码；0 = 不量化）。
+# 合成完成后对最终输出字段量化，步长为实车实测最小取值步长。
+quantization:
+  heading_deg: 0.010986            # 360/2^15（rpy 三轴共用）
+  angular_velocity_dps: 0.0076293  # 250/2^15（±125°/s 量程）
+  velocity_mps: 0.00305176         # 100/2^15（±50 m/s 量程）
+  acceleration_mps2: 0.00012207    # 4/2^15
+  latitude_deg: 1e-7
+  longitude_deg: 1e-7
+  altitude_m: 0.001
+  temperature_c: 0.00610352        # 200/2^15
+  std_deg: 0.001
+
+# 发布节奏模拟（实车 msg 戳精确 10ms，但记录侧到达间隔 σ≈2.0ms、0.33% 漏帧）
+# 注意：启用抖动时发布由 1ms 放行定时器驱动（release 时刻 = 源/当前时刻 + 高斯抖动，
+# 钳制 ±2.2σ，保证 >15ms 间隙只来自丢帧，而间隔 σ 与实车相当）
+timing:
+  enabled: true
+  jitter_std_ms: 1.8       # 间隔抖动 σ（ms，0 = 无抖动）
+  drop_frame_probability: 0.0033  # 漏帧概率（跳过本帧 → 间隔翻倍）
+  seed: -1                 # 固定整数可复现；-1 随机播种
 
 # 硬件模拟参数（对应 Asensing CAN 协议 V1.2.1，各报文模拟值）
 hardware:

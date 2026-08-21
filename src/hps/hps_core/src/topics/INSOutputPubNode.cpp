@@ -49,6 +49,8 @@ INSOutputPubNode::INSOutputPubNode() : common::ManagedNode("ins_output_pub_node"
     }
     LoadNoiseConfig();
     LoadFaultConfig();
+    LoadQuantConfig();
+    LoadTimingConfig();
     LoadHardwareConfig();
 
     // 输出延迟配置（ins_output_pub.yaml 的 delay 段，从 config_root_ 解析）
@@ -56,6 +58,36 @@ INSOutputPubNode::INSOutputPubNode() : common::ManagedNode("ins_output_pub_node"
     delay_pub_.Configure(delay_cfg_.delay_s(), publish_rate_hz_);
     RCLCPP_INFO(this->get_logger(), "Output delay: %s (%.0f ms).",
         delay_cfg_.delay_s() > 0.0 ? "enabled" : "disabled", delay_cfg_.fixed_ms);
+
+    // 时序抖动（timing 段）：释放时刻需亚周期放行 → 加大缓冲窗（固定延迟 + 2.2σ 抖动）
+    // 并挂 1ms 放行定时器（wall 时钟驱动、sim 时间为参考钟，暂停时 now() 冻结不误放）；
+    // 同帧防重复发布按 header.stamp 去重。
+    if (this->timing_enabled_ && this->timing_jitter_std_ms_ > 0.0)
+    {
+        const double hold_s = delay_cfg_.delay_s() + 0.001
+            + this->timing_jitter_std_ms_ * 2.2 / 1000.0;
+        this->delay_pub_.Configure(hold_s, publish_rate_hz_);
+        this->release_drain_timer_ = this->create_wall_timer(
+            std::chrono::milliseconds(1),
+            [this]() {
+                const auto* due = this->delay_pub_.GetDue(this->now());
+                if (due == nullptr)
+                {
+                    return;
+                }
+                const int64_t stamp_ns = due->header.stamp.sec * 1000000000LL
+                                       + due->header.stamp.nanosec;
+                if (stamp_ns == this->last_released_stamp_ns_)
+                {
+                    return; // 已放行过（同帧去重）
+                }
+                this->last_released_stamp_ns_ = stamp_ns;
+                this->ins_output_publisher_->publish(*due);
+            });
+        RCLCPP_INFO(this->get_logger(),
+                    "INS timing jitter enabled: release drain timer at 1ms, hold window %.1f ms.",
+                    hold_s * 1000.0);
+    }
 
     // 创建 Odom 订阅者
     odom_subscription_ = this->create_subscription<nav_msgs::msg::Odometry>(
@@ -103,6 +135,14 @@ void INSOutputPubNode::OnPublishTimer() {
     }
 
     if (!have_first) {
+        return;
+    }
+
+    // 发布节奏模拟（timing 段）：漏帧（跳过本帧，到达间隔翻倍）：
+    // 实车 msg 戳精确 10ms，但到达间隔有 ~2ms 抖动与 0.33% 漏帧；
+    // 间隔抖动由 release 时刻抖动 + 亚周期放行定时器实现（见 PublishDelayed）
+    if (this->timing_enabled_ && this->timing_drop_prob_ > 0.0 &&
+        this->timing_drop_rng_.SampleRange(0.0, 1.0) < this->timing_drop_prob_) {
         return;
     }
 
@@ -159,14 +199,49 @@ void INSOutputPubNode::PublishDelayed(const ins_msgs::msg::INSOutput &msg)
 {
     // 输出延迟统一入口：release 以数据源 sim 戳为基准（消息戳 = odom 戳，不改写）；
     // 放行参考钟用节点时钟（use_sim_time 下即 sim 时间，暂停时定时器/时钟同步冻结）。
+    // 间隔抖动（timing 段）：模拟实车到达间隔 σ≈2ms 的特征，消息戳保持精确 10ms 不变。
+    // - 固定延迟 > 0：release = 源戳 + 延迟 + 抖动（延迟远大于抖动，语义不变）；
+    // - 零延迟 + 抖动：release 以"当前时刻"为锚叠加抖动——若锚在源戳上，帧处理时
+    //   now() 已越过源戳+抖动，负向抖动会被传输时延吞掉（实测间隔 σ 塌缩）。
     const rclcpp::Time ref_stamp(msg.header.stamp);
-    const rclcpp::Time release_stamp =
+    rclcpp::Time release_stamp =
         ref_stamp + rclcpp::Duration::from_seconds(delay_cfg_.delay_s());
-    delay_pub_.Push(msg, release_stamp);
-    if (const auto* due = delay_pub_.GetDue(this->now()))
+    if (this->timing_enabled_ && this->timing_jitter_std_ms_ > 0.0)
     {
-        this->ins_output_publisher_->publish(*due);
+        const double jitter_s = TimingJitterOffsetS();
+        if (delay_cfg_.delay_s() > 0.0)
+        {
+            release_stamp += rclcpp::Duration::from_seconds(jitter_s);
+        }
+        else
+        {
+            release_stamp = this->now() + rclcpp::Duration::from_seconds(jitter_s);
+        }
     }
+    delay_pub_.Push(msg, release_stamp);
+    // 直通模式（未启用抖动，delay<=0）立即发布；抖动模式由 1ms 放行定时器亚周期放行
+    if (this->release_drain_timer_ == nullptr)
+    {
+        if (const auto* due = delay_pub_.GetDue(this->now()))
+        {
+            this->ins_output_publisher_->publish(*due);
+        }
+    }
+}
+
+double INSOutputPubNode::TimingJitterOffsetS()
+{
+    // 无时序抖动（关闭或 σ=0）时恒定 0
+    if (!this->timing_enabled_ || this->timing_jitter_std_ms_ <= 0.0)
+    {
+        return 0.0;
+    }
+    // 高斯抖动，钳制 ±2.2σ（≈±3.3ms，对应实车 record 侧间隔 P1 6.7ms / P99 13.3ms 的
+    // 有界尾部）：相邻帧到达间隔差 ≤ 4.4σ ≈ 6.6ms，>15ms 的"漏帧"间隙主要由
+    // drop_frame_probability（实车 0.33%）产生，整体间隔 σ 保持 ~2ms
+    const double jitter_ms = this->timing_jitter_rng_.Sample(this->timing_jitter_std_ms_);
+    const double clamp_ms = 2.2 * this->timing_jitter_std_ms_;
+    return std::clamp(jitter_ms, -clamp_ms, clamp_ms) / 1000.0;
 }
 
 ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
@@ -177,20 +252,42 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
     ins_msg.header.stamp = msg->header.stamp;
     ins_msg.header.frame_id = "base_link";
 
-    // 获取位置和姿态信息（normal 模式下对 odom 源量注入高斯噪声，stddev=0 的分量无影响）
-    const bool noise_enabled = (this->noise_mode_ == "normal");
-    const double odom_x = msg->pose.pose.position.x
-        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_x_) : 0.0);
-    const double odom_y = msg->pose.pose.position.y
-        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_y_) : 0.0);
-    const double odom_z = msg->pose.pose.position.z
-        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_z_) : 0.0);
-    const double linear_vel_x = msg->twist.twist.linear.x
-        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_vx_) : 0.0);
-    const double linear_vel_y = msg->twist.twist.linear.y
-        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_vy_) : 0.0);
-    const double linear_vel_z = msg->twist.twist.linear.z
-        + (noise_enabled ? this->noise_rng_.Sample(this->noise_stddev_vz_) : 0.0);
+    // 获取位置和姿态信息（ar1 模式对 odom 源量注入 AR(1) 有色噪声；none 模式无噪声）。
+    // 实车输出为组合导航滤波后的有色噪声（时间相关），参数依据
+    // /home/youth/HRT/bags/lidar_slam_analysis/report.md 实测（固定解静止段加权值）。
+    const bool noise_ar1 = (this->noise_mode_ == "ar1");
+    double n_x = 0.0, n_y = 0.0, n_z = 0.0, n_vx = 0.0, n_vy = 0.0, n_vz = 0.0;
+    if (noise_ar1) {
+        // 速度噪声按 odom 水平速度选档（GNSS 速度噪声随速度增大，实测三档）
+        const double speed_h =
+            std::hypot(msg->twist.twist.linear.x, msg->twist.twist.linear.y);
+        double sx = this->noise_stddev_vx_;
+        double sy = this->noise_stddev_vy_;
+        double sz = this->noise_stddev_vz_;
+        for (const auto& bin : this->velocity_bins_) {
+            if (speed_h <= bin.max_speed_mps) {
+                sx = bin.sigma_x;
+                sy = bin.sigma_y;
+                sz = bin.sigma_z;
+                break;
+            }
+        }
+        this->noise_ar1_vx_.Configure(this->NoisePhi(this->noise_tau_vx_), sx);
+        this->noise_ar1_vy_.Configure(this->NoisePhi(this->noise_tau_vy_), sy);
+        this->noise_ar1_vz_.Configure(this->NoisePhi(this->noise_tau_vz_), sz);
+        n_x = this->noise_ar1_x_.Sample();
+        n_y = this->noise_ar1_y_.Sample();
+        n_z = this->noise_ar1_z_.Sample();
+        n_vx = this->noise_ar1_vx_.Sample();
+        n_vy = this->noise_ar1_vy_.Sample();
+        n_vz = this->noise_ar1_vz_.Sample();
+    }
+    const double odom_x = msg->pose.pose.position.x + n_x;
+    const double odom_y = msg->pose.pose.position.y + n_y;
+    const double odom_z = msg->pose.pose.position.z + n_z;
+    const double linear_vel_x = msg->twist.twist.linear.x + n_vx;
+    const double linear_vel_y = msg->twist.twist.linear.y + n_vy;
+    const double linear_vel_z = msg->twist.twist.linear.z + n_vz;
 
     tf2::Quaternion q(msg->pose.pose.orientation.x,
                       msg->pose.pose.orientation.y,
@@ -231,9 +328,14 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
     // 角速度：按硬件 IMU壳体系（x前、y右、z下）映射，单位 deg/s（Asensing CAN 0x501）
     // ROS Odometry: x forward, y left, z up（rad/s）
     // IMU壳体系: x forward, y right, z down；映射 x->x, y->-y, z->-z，再 rad/s -> deg/s
+    // 航向角速度 z 叠加传感器噪声（实测固定解静止白 σ≈0.058°/s，近白噪声）；
+    // x/y（横滚/俯仰角速度）不加噪：/sim/odom 无源，平坦赛道下与硬件一致（已知边界）
     ins_msg.angular_velocity.x = msg->twist.twist.angular.x * kRadToDeg;
     ins_msg.angular_velocity.y = -msg->twist.twist.angular.y * kRadToDeg;
     ins_msg.angular_velocity.z = -msg->twist.twist.angular.z * kRadToDeg;
+    if (noise_ar1) {
+        ins_msg.angular_velocity.z += this->noise_ar1_av_z_.Sample();
+    }
 
     // 线速度：北东地（NED）导航系（Asensing CAN 0x505）
     // odom 线速度为世界系（与经纬度映射一致：世界x=北、世界y=西、世界z=上）
@@ -268,9 +370,10 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
     double yaw_out = 0.0;
     R_target.getRPY(roll_out, pitch_out, yaw_out);
 
-    // 航向噪声注入（度 -> 弧度）；roll/pitch 不加噪
-    if (noise_enabled) {
-        yaw_out += this->noise_rng_.Sample(this->noise_stddev_heading_deg_ * kDegToRad);
+    // 航向噪声注入（ar1 采样器已按弧度配置：σ_w = stddev_deg * deg2rad）；
+    // roll/pitch 不加噪（实车固定解静止航向白噪声 σ≈0.002~0.013°，默认 0.01°）
+    if (noise_ar1) {
+        yaw_out += this->noise_ar1_heading_.Sample();
     }
 
     const double heading_deg = WrapTo180(yaw_out * kRadToDeg);
@@ -332,6 +435,9 @@ ins_msgs::msg::INSOutput INSOutputPubNode::BuildINSOutput(
         ins_msg.gnss_altitude = ins_msg.altitude;
     }
 
+    // 量化：模拟 Asensing CAN 15-bit 编码分辨率（合成后对最终输出字段量化，0 步长 = 不量化）
+    ApplyQuantization(ins_msg);
+
     return ins_msg;
 }
 
@@ -390,11 +496,14 @@ void INSOutputPubNode::LoadNoiseConfig() {
     for (char& ch : mode) {
         ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
-    if (mode == "normal") {
-        this->noise_mode_ = "normal";
+    if (mode == "ar1") {
+        this->noise_mode_ = "ar1";
     } else {
+        // 兼容旧配置：normal（高斯白噪声）已并入 ar1（φ=0 即白噪声），不再单独支持
         if (mode != "none") {
-            RCLCPP_WARN(this->get_logger(), "Invalid noise.mode=%s, fallback to none.", mode.c_str());
+            RCLCPP_WARN(this->get_logger(),
+                        "Invalid noise.mode=%s (none/ar1 supported, normal merged into ar1), "
+                        "fallback to none.", mode.c_str());
         }
         this->noise_mode_ = "none";
     }
@@ -411,17 +520,190 @@ void INSOutputPubNode::LoadNoiseConfig() {
         this->noise_stddev_vy_ = load_stddev("vy");
         this->noise_stddev_vz_ = load_stddev("vz");
         this->noise_stddev_heading_deg_ = load_stddev("heading_deg");
+        this->noise_stddev_av_z_dps_ = load_stddev("av_z_dps");
     }
 
-    // seed >= 0 时固定播种（噪声序列可复现），否则随机播种
+    // AR(1) 相关时间（秒）；0/缺省 = 白噪声
+    if (noise["ar1"] && noise["ar1"]["tau_s"]) {
+        const auto tau = noise["ar1"]["tau_s"];
+        const auto load_tau = [&tau](const char* key) {
+            return tau[key] ? std::max(0.0, tau[key].as<double>()) : 0.0;
+        };
+        this->noise_tau_x_ = load_tau("x");
+        this->noise_tau_y_ = load_tau("y");
+        this->noise_tau_z_ = load_tau("z");
+        this->noise_tau_vx_ = load_tau("vx");
+        this->noise_tau_vy_ = load_tau("vy");
+        this->noise_tau_vz_ = load_tau("vz");
+        this->noise_tau_heading_deg_ = load_tau("heading_deg");
+        this->noise_tau_av_z_dps_ = load_tau("av_z_dps");
+    }
+
+    // 速度噪声分档（按 odom 水平速度选档覆盖 vx/vy/vz 的 σ；实测静止/低速/行驶三档）
+    this->velocity_bins_.clear();
+    if (noise["velocity_bins"] && noise["velocity_bins"].IsSequence()) {
+        for (const auto& bin : noise["velocity_bins"]) {
+            if (!bin["max_speed"]) {
+                continue;
+            }
+            VelocityBin b;
+            b.max_speed_mps = std::max(0.0, bin["max_speed"].as<double>());
+            b.sigma_x = bin["x"] ? std::max(0.0, bin["x"].as<double>()) : 0.0;
+            b.sigma_y = bin["y"] ? std::max(0.0, bin["y"].as<double>()) : 0.0;
+            b.sigma_z = bin["z"] ? std::max(0.0, bin["z"].as<double>()) : 0.0;
+            this->velocity_bins_.push_back(b);
+        }
+        std::sort(this->velocity_bins_.begin(), this->velocity_bins_.end(),
+                  [](const VelocityBin& a, const VelocityBin& b) {
+                      return a.max_speed_mps < b.max_speed_mps;
+                  });
+    }
+
+    // seed >= 0 时固定播种（噪声序列可复现）；AR1 各轴用 seed..seed+7 派生流
     const int64_t seed = noise["seed"] ? noise["seed"].as<int64_t>() : -1;
     if (seed >= 0) {
-        this->noise_rng_ = common::SeedableGaussian(static_cast<uint32_t>(seed));
+        const uint32_t s = static_cast<uint32_t>(seed);
+        this->noise_ar1_x_ = common::SeedableAR1(s);
+        this->noise_ar1_y_ = common::SeedableAR1(s + 1);
+        this->noise_ar1_z_ = common::SeedableAR1(s + 2);
+        this->noise_ar1_vx_ = common::SeedableAR1(s + 3);
+        this->noise_ar1_vy_ = common::SeedableAR1(s + 4);
+        this->noise_ar1_vz_ = common::SeedableAR1(s + 5);
+        this->noise_ar1_heading_ = common::SeedableAR1(s + 6);
+        this->noise_ar1_av_z_ = common::SeedableAR1(s + 7);
     }
 
+    // AR(1) 采样器初始配置（速度分量按帧切换 σ，phi 不变，见 BuildINSOutput）
+    this->noise_ar1_x_.Configure(this->NoisePhi(this->noise_tau_x_), this->noise_stddev_x_);
+    this->noise_ar1_y_.Configure(this->NoisePhi(this->noise_tau_y_), this->noise_stddev_y_);
+    this->noise_ar1_z_.Configure(this->NoisePhi(this->noise_tau_z_), this->noise_stddev_z_);
+    this->noise_ar1_vx_.Configure(this->NoisePhi(this->noise_tau_vx_), this->noise_stddev_vx_);
+    this->noise_ar1_vy_.Configure(this->NoisePhi(this->noise_tau_vy_), this->noise_stddev_vy_);
+    this->noise_ar1_vz_.Configure(this->NoisePhi(this->noise_tau_vz_), this->noise_stddev_vz_);
+    this->noise_ar1_heading_.Configure(this->NoisePhi(this->noise_tau_heading_deg_),
+                                       this->noise_stddev_heading_deg_ * kDegToRad);
+    this->noise_ar1_av_z_.Configure(this->NoisePhi(this->noise_tau_av_z_dps_),
+                                    this->noise_stddev_av_z_dps_);
+
     RCLCPP_INFO(this->get_logger(),
-                "Loaded ins_output_pub noise config: mode=%s, seed=%ld",
-                this->noise_mode_.c_str(), seed);
+                "Loaded ins_output_pub noise config: mode=%s, seed=%ld, "
+                "sigma=(%.4g,%.4g,%.4g)m (%.4g,%.4g,%.4g)m/s hdg=%.4gdeg avz=%.4gdps, "
+                "tau=(%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f)s, velocity_bins=%zu",
+                this->noise_mode_.c_str(), seed,
+                this->noise_stddev_x_, this->noise_stddev_y_, this->noise_stddev_z_,
+                this->noise_stddev_vx_, this->noise_stddev_vy_, this->noise_stddev_vz_,
+                this->noise_stddev_heading_deg_, this->noise_stddev_av_z_dps_,
+                this->noise_tau_x_, this->noise_tau_y_, this->noise_tau_z_,
+                this->noise_tau_vx_, this->noise_tau_vy_, this->noise_tau_vz_,
+                this->noise_tau_heading_deg_, this->noise_tau_av_z_dps_,
+                this->velocity_bins_.size());
+}
+
+double INSOutputPubNode::NoisePhi(double tau_s) const {
+    // AR(1) 系数：phi = exp(-dt/tau)；tau<=0 视为白噪声（phi=0）
+    if (tau_s <= 0.0) {
+        return 0.0;
+    }
+    const double dt = 1.0 / static_cast<double>(this->publish_rate_hz_);
+    return std::exp(-dt / tau_s);
+}
+
+void INSOutputPubNode::LoadQuantConfig() {
+    const YAML::Node root = config_root_;
+    if (!root["quantization"]) {
+        RCLCPP_INFO(this->get_logger(),
+                    "ins_output_pub.yaml has no quantization section, quantization disabled.");
+        return;
+    }
+    const auto q = root["quantization"];
+    const auto load_q = [&q](const char* key) {
+        return q[key] ? std::max(0.0, q[key].as<double>()) : 0.0;
+    };
+    this->quant_heading_deg_ = load_q("heading_deg");
+    this->quant_angular_velocity_dps_ = load_q("angular_velocity_dps");
+    this->quant_velocity_mps_ = load_q("velocity_mps");
+    this->quant_acceleration_mps2_ = load_q("acceleration_mps2");
+    this->quant_latitude_deg_ = load_q("latitude_deg");
+    this->quant_longitude_deg_ = load_q("longitude_deg");
+    this->quant_altitude_m_ = load_q("altitude_m");
+    this->quant_temperature_c_ = load_q("temperature_c");
+    this->quant_std_deg_ = load_q("std_deg");
+    RCLCPP_INFO(this->get_logger(),
+                "Loaded ins_output_pub quantization config: hdg=%.6gdeg av=%.6gdps "
+                "vel=%.6gmps acc=%.6gmps2 latlon=%.2gdeg alt=%.4gm temp=%.6gC std=%.4gdeg",
+                this->quant_heading_deg_, this->quant_angular_velocity_dps_,
+                this->quant_velocity_mps_, this->quant_acceleration_mps2_,
+                this->quant_latitude_deg_, this->quant_altitude_m_,
+                this->quant_temperature_c_, this->quant_std_deg_);
+}
+
+namespace {
+// 按步长最近量化；step <= 0 表示不量化（恒等）
+double QuantizeValue(double value, double step)
+{
+    if (step <= 0.0) {
+        return value;
+    }
+    return std::round(value / step) * step;
+}
+} // namespace
+
+void INSOutputPubNode::ApplyQuantization(ins_msgs::msg::INSOutput& msg) const {
+    // 模拟 Asensing CAN 编码分辨率，对合成后最终输出字段量化（键值为 0 的字段跳过）
+    msg.rpy_angle.roll = QuantizeValue(msg.rpy_angle.roll, this->quant_heading_deg_);
+    msg.rpy_angle.pitch = QuantizeValue(msg.rpy_angle.pitch, this->quant_heading_deg_);
+    msg.rpy_angle.yaw = QuantizeValue(msg.rpy_angle.yaw, this->quant_heading_deg_);
+    msg.angular_velocity.x =
+        QuantizeValue(msg.angular_velocity.x, this->quant_angular_velocity_dps_);
+    msg.angular_velocity.y =
+        QuantizeValue(msg.angular_velocity.y, this->quant_angular_velocity_dps_);
+    msg.angular_velocity.z =
+        QuantizeValue(msg.angular_velocity.z, this->quant_angular_velocity_dps_);
+    msg.liner_velocity.x = QuantizeValue(msg.liner_velocity.x, this->quant_velocity_mps_);
+    msg.liner_velocity.y = QuantizeValue(msg.liner_velocity.y, this->quant_velocity_mps_);
+    msg.liner_velocity.z = QuantizeValue(msg.liner_velocity.z, this->quant_velocity_mps_);
+    msg.liner_acceleration.x =
+        QuantizeValue(msg.liner_acceleration.x, this->quant_acceleration_mps2_);
+    msg.liner_acceleration.y =
+        QuantizeValue(msg.liner_acceleration.y, this->quant_acceleration_mps2_);
+    msg.liner_acceleration.z =
+        QuantizeValue(msg.liner_acceleration.z, this->quant_acceleration_mps2_);
+    msg.latitude = QuantizeValue(msg.latitude, this->quant_latitude_deg_);
+    msg.longitude = QuantizeValue(msg.longitude, this->quant_longitude_deg_);
+    msg.altitude = QuantizeValue(msg.altitude, this->quant_altitude_m_);
+    msg.gnss_latitude = QuantizeValue(msg.gnss_latitude, this->quant_latitude_deg_);
+    msg.gnss_longitude = QuantizeValue(msg.gnss_longitude, this->quant_longitude_deg_);
+    msg.gnss_altitude = QuantizeValue(msg.gnss_altitude, this->quant_altitude_m_);
+    msg.temperature = QuantizeValue(msg.temperature, this->quant_temperature_c_);
+    msg.roll_std = QuantizeValue(msg.roll_std, this->quant_std_deg_);
+    msg.pitch_std = QuantizeValue(msg.pitch_std, this->quant_std_deg_);
+    msg.yaw_std = QuantizeValue(msg.yaw_std, this->quant_std_deg_);
+}
+
+void INSOutputPubNode::LoadTimingConfig() {
+    const YAML::Node root = config_root_;
+    if (!root["timing"]) {
+        RCLCPP_INFO(this->get_logger(),
+                    "ins_output_pub.yaml has no timing section, publish pacing disabled.");
+        return;
+    }
+    const auto timing = root["timing"];
+    this->timing_enabled_ = timing["enabled"] ? timing["enabled"].as<bool>() : false;
+    this->timing_jitter_std_ms_ =
+        timing["jitter_std_ms"] ? std::max(0.0, timing["jitter_std_ms"].as<double>()) : 0.0;
+    this->timing_drop_prob_ = timing["drop_frame_probability"]
+        ? std::clamp(timing["drop_frame_probability"].as<double>(), 0.0, 1.0) : 0.0;
+    const int64_t seed = timing["seed"] ? timing["seed"].as<int64_t>() : -1;
+    if (seed >= 0) {
+        const uint32_t s = static_cast<uint32_t>(seed);
+        this->timing_jitter_rng_ = common::SeedableGaussian(s);
+        this->timing_drop_rng_ = common::SeedableUniform(s + 1);
+    }
+    RCLCPP_INFO(this->get_logger(),
+                "Loaded ins_output_pub timing config: enabled=%s, "
+                "jitter_std=%.3fms, drop_prob=%.4f",
+                this->timing_enabled_ ? "true" : "false",
+                this->timing_jitter_std_ms_, this->timing_drop_prob_);
 }
 
 bool INSOutputPubNode::LoadFaultConfig() {

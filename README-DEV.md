@@ -125,7 +125,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 - [随机发车位姿设计](docs/design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、launch 内做不了屏障的原因、GUI 按钮与 headless `--once` 两种触发
 - [赛道中线流水线计划](docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
 - [节点生命周期与受控关闭设计](docs/design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍；基类兼系统配置统一加载（原 NodeConfig 已并入）
-- [/INSOutput 数据接口设计](docs/design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 配置段与已知边界
+- [/INSOutput 数据接口设计](docs/design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 七段配置与已知边界（噪声/量化/时序参数来自实车 lidar_slam_bag 数据分析，工具见 `tools/bag_ins_analysis/`）
 
 新增文档请同步更新 `docs/README.md` 索引与本节链接。
 

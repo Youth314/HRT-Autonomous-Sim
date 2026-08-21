@@ -19,7 +19,7 @@
 - [节点生命周期与受控关闭设计](design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍（备选方案与后果）；基类同时承担系统配置统一加载（`LoadPackageYaml` 等，原 NodeConfig 已并入）
 - [锥桶碰撞检测设计](design/cone-collision-detection.md)：contact sensor 方案的完整约束推导与最终形态（为什么锥桶是"无重力大质量动态体"等）
 - [车辆坐标系系统设计](design/coordinate-system.md)：车辆局部坐标系约定（CG/base_link 参考系）、全部局部相对位置、TF 树、racecar.yaml 唯一真源与消费端同步机制、全局 world↔map 深审挂起项
-- [/INSOutput 数据接口设计](design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（各字段坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 配置段与已知边界
+- [/INSOutput 数据接口设计](design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（各字段坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 七段配置（含实车实测的噪声/量化/时序模型）与已知边界
 - [时间戳系统设计](design/timestamp-system.md)：各话题时间戳来源盘点（sim vs 墙钟）、foxglove 点云瞬移根因、全链路 sim 时间统一方案
 - [新老仿真功能对比与迁移取舍](design/legacy-sim-comparison.md)：与老仿真（Simulation_ws / EUFS 魔改版）的逐项功能对比，列出值得吸收的功能（含源文件位置与迁移建议）、不带过来的糟粕与理由、两代共同缺口、算法接口对照表
 - [TrackProvider 设计与实施计划](design/track-provider-plan.md)：赛道信息统一门面——三坐标系模型、API 蓝图、已定决策与分期实施清单
@@ -31,6 +31,12 @@
 
 - 神经动力学相关：`src/hps/hps_gazebo/` 下的 `NeuralDynamicsPlan.md`、`NeuralModelControllerDesign.md`、`NeuralModelControllerUsage.md`
 - 赛道编辑器：`tools/track-editor/docs/`
+
+### 独立工具（自带 README）
+
+- 实车数据与仿真验证：`tools/bag_ins_analysis/`——lidar_slam_bag `/INSOutput` 提取/分析
+  工具链（量化步长、AR(1) 噪声参数、时序特征）与两种仿真输出验证脚本
+  （单节点 mock 验证、完整 Gazebo headless 验证）
 
 ## 写作约定
 
