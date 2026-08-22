@@ -8,21 +8,28 @@ geodetic:
   # Earth radius in meters (WGS84 mean radius ~6378137.0)
   earth_radius_m: 6378101.0
 
-# INS 故障注入（两个开关互相独立，默认全关；与 noise 段解耦，从首个 odom 起即可能生效）
+# INS 异常事件模型（由实车 /INSOutput 实测得出，71 万帧；与 noise/timing 段解耦，
+# 从首个 odom 起即可能生效）：
+#   - 实车无数值突变与内容冻结（yaw≥2°、lv≥1m/s 均为 0 帧），原 stutter/anomaly
+#     假设模型已删除；
+#   - 实测异常 = 极稀疏的输出中断（约 1.5 次/小时、~170ms、消息戳停滞）+ 长时段
+#     状态退化（约每 9 分钟一次、持续 ~60s：status→16 单点定位、位置噪声米级）。
 fault_injection:
-  # --- 卡顿：窗口内输出内容冻结，仅刷新时间戳 ---
-  stutter:
+  seed: -1                    # 固定整数可复现；-1 随机播种（派生各事件间隔序列）
+  # --- 输出中断：窗口内停发新帧（等效输出戳停滞）---
+  interruption:
     enabled: true
-    duration_s: 0.2         # 卡顿持续时长
-  # --- 异常：窗口内按随机间隔产生单帧跳变尖峰 ---
-  anomaly:
-    enabled: true
-    duration_s: 1.0             # 异常窗口时长
-    jump_interval_s: 0.5        # 跳变平均间隔（均匀 [0, 2*interval] 采样）
-    position_jump_max_m: 1.0    # 水平面最大跳变幅度（m，方向随机）
-    alt_jump_max_m: 1.0         # 高度最大跳变幅度（m）
-    heading_jump_max_deg: 15.0  # 航向最大跳变幅度（度）
-    seed: -1                    # 固定整数可复现；-1 随机播种
+    duration_s: 0.17          # 实测 170ms 级
+    mean_interval_s: 2400     # 平均间隔（均匀 [0, 2*mean] 采样，约 1.5 次/小时）
+  # --- 状态退化：窗口内 status→16（单点定位）/orientation 0/ins 1，位置噪声放大至米级 ---
+  # 注意：退化期 sat_position_status≠50，破坏 lidar_slam 零点标定对恒 50 的硬要求，
+  # 默认关闭；做抗退化场景测试时按需开启。
+  degradation:
+    enabled: false
+    duration_s: 60            # 实测中位 58s（最长 205s）
+    mean_interval_s: 540      # 实测约每 9.2 分钟一次
+    position_sigma_m: 1.0     # 退化期位置噪声 σ_w（m，覆盖 stddev.x/y/z；AR1 稳态
+                              # 残差 σ_r≈6×σ_w≈6m，即单点定位米级误差）
 
 # /INSOutput 噪声配置（在地理解算前对 odom 源量注入，lat/lon/gnss 等下游字段一致带噪）
 # 参数依据实车 /INSOutput 数据分析（60 bag/71 万条，见

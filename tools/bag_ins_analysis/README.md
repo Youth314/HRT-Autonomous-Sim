@@ -19,7 +19,6 @@
 | `analyze_ins.py` | 统计特征：量化步长、静止段噪声（AR1 σ_w / τ / ac1）、速度分档噪声、时序间隔分布、状态分布、跨日期一致性；报告末尾自动推导建议参数 |
 | `mock_odom_pub.py` | 无 Gazebo 的 `/sim/odom` 模拟源（脚本化轨迹：静止→加速→匀速→转弯→停车），供单节点验证 |
 | `verify_ins_node.sh` | 单节点端到端验证：mock odom + `ins_output_pub_node` + 录制 `/INSOutput`，不依赖 Gazebo |
-| `verify_sim_ins.sh` | 完整 Gazebo headless 验证：启动仿真→就绪探测→录制→优雅停止（需正常的 Gazebo 运行环境） |
 
 ## 用法
 
@@ -33,7 +32,6 @@ python3 tools/bag_ins_analysis/analyze_ins.py /home/youth/HRT/bags/lidar_slam_an
 
 # 3) 仿真输出验证（两种方式任选）
 bash tools/bag_ins_analysis/verify_ins_node.sh 60   # 单节点（无需 Gazebo）
-HPS_CONFIG_DIR=<配置目录> bash tools/bag_ins_analysis/verify_sim_ins.sh 75  # 完整 Gazebo
 #    录制产物在 ${HPS_WS_PATH}/.sim_log/verify/records/sim_run/bag/，
 #    同样用 extract_ins.py + analyze_ins.py 分析后与实车报告对比
 ```

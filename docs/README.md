@@ -35,8 +35,8 @@
 ### 独立工具（自带 README）
 
 - 实车数据与仿真验证：`tools/bag_ins_analysis/`——lidar_slam_bag `/INSOutput` 提取/分析
-  工具链（量化步长、AR(1) 噪声参数、时序特征）与两种仿真输出验证脚本
-  （单节点 mock 验证、完整 Gazebo headless 验证）
+  工具链（量化步长、AR(1) 噪声参数、时序特征）与单节点仿真输出验证脚本
+  （mock odom + `ins_output_pub_node`，无需 Gazebo）
 
 ## 写作约定
 

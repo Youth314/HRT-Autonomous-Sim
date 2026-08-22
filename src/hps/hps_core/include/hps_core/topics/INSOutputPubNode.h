@@ -30,11 +30,10 @@ private:
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_subscription_;
     void OnOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
     void OnPublishTimer();
-    void PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg,
-                         const rclcpp::Time& first_odom_stamp);
+    void PublishFromOdom(const nav_msgs::msg::Odometry::SharedPtr msg);
     ins_msgs::msg::INSOutput BuildINSOutput(const nav_msgs::msg::Odometry::SharedPtr msg,
-                                            bool apply_jump);
-    // 输出延迟统一入口（正常路径与 stutter 冻结路径共用）
+                                            bool degradation_active);
+    // 输出延迟统一入口（正常路径与中断窗口共用）
     void PublishDelayed(const ins_msgs::msg::INSOutput& msg);
     // 时序抖动偏移（s）：timing 段启用时对 release 时刻叠加高斯抖动（±2.2σ 钳制）
     double TimingJitterOffsetS();
@@ -143,27 +142,35 @@ private:
     rclcpp::TimerBase::SharedPtr release_drain_timer_;
     int64_t last_released_stamp_ns_ = std::numeric_limits<int64_t>::min();
 
-    // 故障注入配置（fault_injection 段，两个机制互相独立，默认全关）
-    bool stutter_enabled_ = false; // 卡顿开关
-    double stutter_duration_s_ = 0.0; // 卡顿持续时长
-    std::optional<ins_msgs::msg::INSOutput> stutter_frozen_msg_; // 卡顿窗口内冻结的内容
+    // INS 输出异常事件模型（fault_injection 段，基于实车实测；两事件独立可重叠）：
+    // - interruption：输出中断（窗口内停发新帧，等效输出戳停滞；实测 ~170ms/约1.5次每小时）
+    // - degradation：状态退化（窗口内 status→16/0/1、位置噪声放大至米级；
+    //   实测每 ~9 分钟一次、持续 ~60s；默认关闭——退化期 status≠50 会破坏 lidar_slam
+    //   零点标定对恒 50 的硬要求，需要时按场景开启）
+    // 实测结论（61 bag/71 万帧）：实车无数值突变与内容冻结（旧 stutter/anomaly 假设
+    // 模型已删除），详见 docs/design/ins-output-data-interface.md。
+    bool interruption_enabled_ = false;
+    double interruption_duration_s_ = 0.0; // 中断窗口时长（实测 0.17s）
+    double interruption_interval_s_ = 0.0; // 平均间隔（均匀 [0, 2*interval] 采样）
+    common::SeedableUniform interruption_interval_rng_;
 
-    bool anomaly_enabled_ = false; // 异常跳变开关
-    double anomaly_duration_s_ = 0.0; // 异常窗口时长
-    double anomaly_jump_interval_s_ = 0.5; // 跳变平均间隔
-    double anomaly_pos_jump_max_m_ = 0.0; // 水平面最大跳变幅度（m）
-    double anomaly_alt_jump_max_m_ = 0.0; // 高度最大跳变幅度（m）
-    double anomaly_heading_jump_max_deg_ = 0.0; // 航向最大跳变幅度（度）
-    common::SeedableUniform pos_jump_rng_; // 水平跳变采样器
-    common::SeedableUniform alt_jump_rng_; // 高度跳变采样器
-    common::SeedableUniform heading_jump_rng_; // 航向跳变采样器
-    common::SeedableUniform jump_interval_rng_; // 跳变间隔采样器
+    bool degradation_enabled_ = false;
+    double degradation_duration_s_ = 0.0; // 退化窗口时长（实测中位 58s）
+    double degradation_interval_s_ = 0.0; // 平均间隔（实测约 9 分钟）
+    double degradation_pos_sigma_m_ = 1.0; // 退化期位置噪声（米级，覆盖 pos σ_w）
+    common::SeedableUniform degradation_interval_rng_;
 
-    // 故障注入时间基准与跳变调度（以首个 odom 时间为零点）
+    // 事件调度时间轴（rclcpp::Time，以 odom 戳为基准；首个 odom 后进入调度）
     rclcpp::Time first_odom_stamp_; // 首个 odom 时间基准
     bool has_first_odom_stamp_ = false;
-    rclcpp::Time next_jump_stamp_; // 下一次跳变时刻
-    bool has_scheduled_jump_ = false;
+    bool interruption_active_ = false;
+    rclcpp::Time interruption_start_; // 当前中断窗口的开始时刻
+    rclcpp::Time next_interruption_start_; // 下一次中断开始时刻
+    bool has_scheduled_interruption_ = false;
+    bool degradation_active_ = false;
+    rclcpp::Time degradation_start_; // 当前退化窗口的开始时刻
+    rclcpp::Time next_degradation_start_; // 下一次退化开始时刻
+    bool has_scheduled_degradation_ = false;
 
     std::mutex odom_mutex_;
     nav_msgs::msg::Odometry::SharedPtr latest_odom_msg_;
