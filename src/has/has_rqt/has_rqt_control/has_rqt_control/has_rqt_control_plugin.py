@@ -133,9 +133,9 @@ class HasRqtControlPlugin(Plugin):
 
         try:
             # 获取配置文件路径
-            has_config_dir = os.getenv('HPS_CONFIG_DIR')  # 从环境变量获取配置文件目录
+            has_config_dir = os.getenv('HAS_CONFIG_DIR')  # 从环境变量获取配置文件目录
             if not has_config_dir:
-                raise ValueError("HPS_CONFIG_DIR 未设置，请先运行 source scripts/setup_envs.sh 设置环境变量")
+                raise ValueError("HAS_CONFIG_DIR 未设置，请先运行 source scripts/setup_envs.sh 设置环境变量")
             self.has_core_config_path = os.path.join(has_config_dir, 'launch.yaml')
         except Exception as e:
             print(f'[ERROR] 获取配置文件路径失败: {e}', flush=True)

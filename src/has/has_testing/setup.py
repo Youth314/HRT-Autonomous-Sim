@@ -21,7 +21,7 @@ setup(
     zip_safe=True,
     maintainer='youth',
     maintainer_email='3376249171@qq.com',
-    description='Testing and replay tools for HPS simulation.',
+    description='Testing and replay tools for HAS simulation.',
     license='TODO: License declaration',
     extras_require={
         'test': [

@@ -1,1 +1,1 @@
-# HPS testing tools package.
+# HAS testing tools package.

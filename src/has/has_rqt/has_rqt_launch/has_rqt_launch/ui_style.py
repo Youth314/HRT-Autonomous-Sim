@@ -1,6 +1,6 @@
 """UI 表现层：集中管理控件状态 →（显示文本, QSS state 属性）的映射与帮助函数。
 
-颜色定义统一放在 hps_launch.ui 顶层 stylesheet 的 [state=...] 规则里；
+颜色定义统一放在 _launch.ui 顶层 stylesheet 的 [state=...] 规则里；
 本模块只负责"状态 → 文本 + state 属性"的转换，后端逻辑不出现任何样式字面量。
 """
 

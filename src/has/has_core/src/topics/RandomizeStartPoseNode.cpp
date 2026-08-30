@@ -216,10 +216,10 @@ std::pair<bool, std::string> RandomizeStartPoseNode::RandomizeStartPose()
     const double new_yaw = base_yaw + dyaw;
 
     // 4. 覆写 launch.yaml 的 track.start_pose。
-    const char* config_dir = std::getenv("HPS_CONFIG_DIR");
+    const char* config_dir = std::getenv("HAS_CONFIG_DIR");
     if (config_dir == nullptr)
     {
-        return {false, "HPS_CONFIG_DIR is not set"};
+        return {false, "HAS_CONFIG_DIR is not set"};
     }
     std::string write_error;
     if (!WriteStartPose(std::string(config_dir) + "/launch.yaml",
@@ -257,10 +257,10 @@ std::pair<bool, std::string> RandomizeStartPoseNode::ResetStartPose()
     double yaw = 0.0;
     common::RPYFromQuat(base.orientation, roll, pitch, yaw);
 
-    const char* config_dir = std::getenv("HPS_CONFIG_DIR");
+    const char* config_dir = std::getenv("HAS_CONFIG_DIR");
     if (config_dir == nullptr)
     {
-        return {false, "HPS_CONFIG_DIR is not set"};
+        return {false, "HAS_CONFIG_DIR is not set"};
     }
     std::string write_error;
     if (!WriteStartPose(std::string(config_dir) + "/launch.yaml",

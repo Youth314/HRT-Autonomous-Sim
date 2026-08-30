@@ -20,11 +20,11 @@
 // has_description/config/vehicle_models/dynamic_bicycle.yaml），不使用
 // RacecarParams（SetParams 为空实现）。
 //
-// 两处受 HPS 接口所迫的适配（对应 EUFS 插件层逻辑，非模型本身）：
+// 两处受 HAS 接口所迫的适配（对应 EUFS 插件层逻辑，非模型本身）：
 // 1. 转向速率限幅：EUFS 在 gazebo_ros_race_car_model.cpp 用
 //    _max_steering_rate = (delta.max - delta.min) / steering_lock_time 限幅，
 //    这里搬进 Step 开头，执行器持有 steerCmd_ 状态；
-// 2. 纵向命令：EUFS 默认 acceleration 模式吃 acc+delta，HPS 只给线速度，
+// 2. 纵向命令：EUFS 默认 acceleration 模式吃 acc+delta，HAS 只给线速度，
 //    按 EUFS 的 velocity 模式在 Step 内换算 acc = (v_cmd - |v|) / dt。
 //
 // 坐标系：内部状态镜像 EUFS State（v_x/v_y 为车体系速度、x/y/yaw 为世界系
@@ -278,7 +278,7 @@ inline void DynamicBicycleModel::Step(const ControlCommand &cmd, double dt)
     const double maxSteerStep = maxSteeringRate * dt;
     this->steerCmd_ += Clamp(steerDelta, -maxSteerStep, maxSteerStep);
 
-    // 2) 纵向命令：HPS 只给线速度，按 EUFS 插件的 velocity 模式换算加速度
+    // 2) 纵向命令：HAS 只给线速度，按 EUFS 插件的 velocity 模式换算加速度
     //    acc = (v_cmd - |v|) / dt，随后在 UpdateState 内由 validateInput 限幅
     const double currentSpeed = std::hypot(this->state_.v_x, this->state_.v_y);
     const double acc = (cmd.linear_velocity - currentSpeed) / dt;

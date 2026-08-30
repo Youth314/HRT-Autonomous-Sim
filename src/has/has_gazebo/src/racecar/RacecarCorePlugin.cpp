@@ -195,15 +195,15 @@ void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
     this->lastSimTime = std::chrono::steady_clock::duration{-1};
 
     // 校验配置目录环境变量（launch.yaml 的具体解析由 has_core 的 LaunchConfig / TrackProvider 完成）
-    if (std::getenv("HPS_CONFIG_DIR") == nullptr) {
-        ignwarn << "Environment variable HPS_CONFIG_DIR not set." << std::endl;
+    if (std::getenv("HAS_CONFIG_DIR") == nullptr) {
+        ignwarn << "Environment variable HAS_CONFIG_DIR not set." << std::endl;
     }
 
-    const char* log_dir_env = std::getenv("HPS_LOG_DIR");
+    const char* log_dir_env = std::getenv("HAS_LOG_DIR");
     if (log_dir_env) {
         this->log_dir = std::string(log_dir_env);
     } else {
-        ignwarn << "Environment variable HPS_LOG_DIR not set, debug logs will fall back to current working directory." << std::endl;
+        ignwarn << "Environment variable HAS_LOG_DIR not set, debug logs will fall back to current working directory." << std::endl;
     }
 
     // 初始化 transport 节点通信

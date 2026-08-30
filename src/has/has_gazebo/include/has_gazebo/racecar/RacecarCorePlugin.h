@@ -41,7 +41,7 @@ private:
     gz::sim::Model model_;
     sdf::ElementPtr sdf_;
 
-    std::string log_dir; // 日志根目录，来自环境变量 HPS_LOG_DIR
+    std::string log_dir; // 日志根目录，来自环境变量 HAS_LOG_DIR
 
     // ========== 车辆状态控制 =========
     RacecarState currentRacecarState{RacecarState::UNLOADED}; // 当前车辆状态，初始为 UNLOADED

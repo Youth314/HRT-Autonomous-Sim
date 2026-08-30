@@ -12,7 +12,7 @@ namespace has
 namespace common
 {
 
-// 启动配置（${HPS_CONFIG_DIR}/launch.yaml）的统一解析入口。
+// 启动配置（${HAS_CONFIG_DIR}/launch.yaml）的统一解析入口。
 // 职责：路径定位 + 解析 + 类型安全取值；不理解任何字段的业务语义。
 // 需要读取启动配置的 C++ 代码应经由本类，不要各自拼路径/裸解析 YAML。
 class LaunchConfig
@@ -21,10 +21,10 @@ public:
     // 定位并解析 launch.yaml。成功返回 {true, ""}，失败返回 {false, 错误信息}。
     std::pair<bool, std::string> Load()
     {
-        const char* config_dir_env = std::getenv("HPS_CONFIG_DIR");
+        const char* config_dir_env = std::getenv("HAS_CONFIG_DIR");
         if (config_dir_env == nullptr)
         {
-            return {false, "HPS_CONFIG_DIR is not set"};
+            return {false, "HAS_CONFIG_DIR is not set"};
         }
 
         const std::string launch_yaml_path = std::string(config_dir_env) + "/launch.yaml";

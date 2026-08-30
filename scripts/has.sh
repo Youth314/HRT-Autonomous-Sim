@@ -8,17 +8,17 @@ source "${SCRIPT_DIR}/common.sh"
 usage() {
   cat <<'EOF'
 Usage:
-  hps run
-  hps run --gui true
-  hps run --gui false
-  hps build                     # 全量构建（校验 track JSON + 再生 rqt UI + colcon build）
-  hps build [PACKAGE...]        # 只构建指定包（如 hps build hps_rqt_launch）
-  hps clean
+  has run
+  has run --gui true
+  has run --gui false
+  has build                     # 全量构建（校验 track JSON + 再生 rqt UI + colcon build）
+  has build [PACKAGE...]        # 只构建指定包（如 has build has_rqt_launch）
+  has clean
 EOF
 }
 
 main() {
-  hps_init_default_env
+  has_init_default_env
 
   if [ "$#" -eq 0 ]; then
     bash "${SCRIPT_DIR}/tasks/run.sh"
@@ -43,7 +43,7 @@ main() {
       usage
       ;;
     *)
-      hps_error "unknown command: $1"
+      has_error "unknown command: $1"
       usage
       return 1
       ;;

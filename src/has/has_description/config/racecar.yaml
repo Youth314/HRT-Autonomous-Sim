@@ -34,7 +34,7 @@ core_plugin:
 
   # ==================== Neural Model 参数 ====================
   # 仅在 vehicle_model=NeuralModel 时生效
-  neural_bundle_dir: "/home/youth/HRT/Simulation/HPS_ws/src/hps/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123"
+  neural_bundle_dir: "/home/youth/HRT/Simulation/HPS_ws/src/has/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123"
   neural_model_path: ""
   neural_model_config_path: ""
   neural_python_executable: /home/youth/anaconda3/envs/neural-dynamics/bin/python

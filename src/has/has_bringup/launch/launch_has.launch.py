@@ -25,7 +25,7 @@ def load_default_use_gui():
 
 def check_env(context, *args, **kwargs):
     """检查环境变量，如果未设置就触发 launch 停止"""
-    required_envs = ['HPS_WS_PATH', 'HPS_CONFIG_DIR', 'HPS_LOG_DIR']
+    required_envs = ['HAS_WS_PATH', 'HAS_CONFIG_DIR', 'HAS_LOG_DIR']
     missing = [e for e in required_envs if not os.getenv(e)]
     actions = []
     if missing:

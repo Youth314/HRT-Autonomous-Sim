@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-# Form implementation generated from reading ui file '/home/youth/HRT/Simulation/HPS_ws/src/has_rqt/has_rqt_control/resource/hps_control.ui'
+# Form implementation generated from reading ui file '/home/youth/HRT/Simulation/HPS_ws/src/has_rqt/has_rqt_control/resource/_control.ui'
 #
 # Created by: PyQt5 UI code generator 5.15.6
 #

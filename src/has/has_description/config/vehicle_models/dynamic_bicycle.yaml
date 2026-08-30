@@ -5,11 +5,11 @@
 # （tire_coefficient 折算、l_F/l_R 由 l,w_front 派生）在
 # DynamicBicycleModel.hpp 内原样保留，这里只存原始数值。
 # 注意几个与 PacejkaFourWheelModel 明显不同的量，勿混用：
-#   - kinematics.l 轴距 1.58（HPS racecar 几何为 1.53，视觉模型仍由
+#   - kinematics.l 轴距 1.58（HAS racecar 几何为 1.53，视觉模型仍由
 #     racecar.yaml core_plugin 提供，二者不绑定）
 #   - tire.C 为负号（EUFS 原值，Pacejka 参数里是正的）
 #   - aero.C_Down/C_drag 与 core_plugin 里的 aero_* 值不同
-#   - steering 范围 ±0.52（HPS max_steering_angle 为 0.436）
+#   - steering 范围 ±0.52（HAS max_steering_angle 为 0.436）
 
 inertia:
   m: 225       # 整车质量      [kg]

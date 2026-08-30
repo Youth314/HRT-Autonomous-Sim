@@ -28,10 +28,10 @@ def _parse_track_locator(track_name: str) -> tuple[str, str]:
 
 def _load_track_name_from_workspace(default_track_name: str = 'example') -> str:
     candidate_paths = []
-    legacy_config_dir = os.getenv('HPS_CONFIG_DIR')
+    legacy_config_dir = os.getenv('HAS_CONFIG_DIR')
     if legacy_config_dir:
         candidate_paths.append(os.path.join(legacy_config_dir, 'launch.yaml'))
-    ws_path = os.getenv('HPS_WS_PATH')
+    ws_path = os.getenv('HAS_WS_PATH')
     if ws_path:
         candidate_paths.append(os.path.join(ws_path, '.config', 'launch.yaml'))
         candidate_paths.append(os.path.join(ws_path, 'config', 'launch.yaml'))
@@ -69,16 +69,16 @@ def _resolve_track_config(description_share: str) -> str:
 
 
 def launch_gazebo_func(context, *args, **kwargs):
-    ws_path = os.getenv('HPS_WS_PATH')
+    ws_path = os.getenv('HAS_WS_PATH')
     if not ws_path:
-        print("[ERROR] HPS_WS_PATH 未设置，请先运行 source scripts/setup_envs.sh", flush=True)
+        print("[ERROR] HAS_WS_PATH 未设置，请先运行 source scripts/setup_envs.sh", flush=True)
         sys.exit(1)
 
     description_share = FindPackageShare('has_description').find('has_description')
 
-    # 加载日志输出程度（优先 HPS_CONFIG_DIR，其次兼容旧路径）
+    # 加载日志输出程度（优先 HAS_CONFIG_DIR，其次兼容旧路径）
     launch_yaml_candidates = []
-    config_dir = os.getenv('HPS_CONFIG_DIR')
+    config_dir = os.getenv('HAS_CONFIG_DIR')
     if config_dir:
         launch_yaml_candidates.append(os.path.join(config_dir, 'launch.yaml'))
     launch_yaml_candidates.append(os.path.join(ws_path, '.config', 'launch.yaml'))
@@ -131,7 +131,7 @@ def launch_gazebo_func(context, *args, **kwargs):
         sys.exit(1)
 
     # 写临时 world 文件
-    log_dir = os.getenv('HPS_LOG_DIR', os.path.join(ws_path, '.sim_log'))
+    log_dir = os.getenv('HAS_LOG_DIR', os.path.join(ws_path, '.sim_log'))
     os.makedirs(log_dir, exist_ok=True)
     temp_world_path = os.path.join(log_dir, 'generated_world.sdf')
     with open(temp_world_path, 'w') as f:

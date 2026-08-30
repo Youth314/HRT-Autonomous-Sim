@@ -24,8 +24,8 @@ def load_launch_config_func(context, *args, **kwargs):
     actions = []
 
     if not launch_yaml:
-        actions.append(LogInfo(msg='[ERROR] HPS_CONFIG_DIR 未设置，无法加载配置，launch 停止'))
-        actions.append(Shutdown(reason='HPS_CONFIG_DIR not set'))
+        actions.append(LogInfo(msg='[ERROR] HAS_CONFIG_DIR 未设置，无法加载配置，launch 停止'))
+        actions.append(Shutdown(reason='HAS_CONFIG_DIR not set'))
         return actions
 
     if not os.path.exists(launch_yaml):
@@ -44,10 +44,10 @@ def load_launch_config_func(context, *args, **kwargs):
     return actions
 
 def get_launch_yaml_path():
-    """返回 HPS_CONFIG_DIR 下的 launch.yaml 路径。"""
-    config_dir = os.getenv('HPS_CONFIG_DIR')
+    """返回 HAS_CONFIG_DIR 下的 launch.yaml 路径。"""
+    config_dir = os.getenv('HAS_CONFIG_DIR')
     if not config_dir:
-        print('[WARN] HPS_CONFIG_DIR 未设置，配置读取将使用默认值', flush=True)
+        print('[WARN] HAS_CONFIG_DIR 未设置，配置读取将使用默认值', flush=True)
         return None
     return os.path.join(config_dir, 'launch.yaml')
 

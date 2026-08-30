@@ -7,12 +7,12 @@ import yaml
 
 
 def load_use_sim_time(default=True):
-    """从 HPS_CONFIG_DIR/launch.yaml 读取 use_sim_time，缺省用 default。
+    """从 HAS_CONFIG_DIR/launch.yaml 读取 use_sim_time，缺省用 default。
 
     本 launch 作为子 launch 被包含，访问不到 has_core.launch.py 的配置缓存，
     故直接读 launch.yaml（与 launch_gazebo.launch.py 的既有模式一致）。
     """
-    config_dir = os.getenv('HPS_CONFIG_DIR')
+    config_dir = os.getenv('HAS_CONFIG_DIR')
     if not config_dir:
         return default
     launch_yaml = os.path.join(config_dir, 'launch.yaml')

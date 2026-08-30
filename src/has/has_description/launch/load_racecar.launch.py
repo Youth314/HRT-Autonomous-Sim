@@ -20,12 +20,12 @@ def load_start_pose():
         'yaw': 0.0,
     }
 
-    # 优先读取 HPS_CONFIG_DIR，其次兼容工作空间新旧目录
+    # 优先读取 HAS_CONFIG_DIR，其次兼容工作空间新旧目录
     candidate_paths = []
-    legacy_config_dir = os.getenv('HPS_CONFIG_DIR')
+    legacy_config_dir = os.getenv('HAS_CONFIG_DIR')
     if legacy_config_dir:
         candidate_paths.append(os.path.join(legacy_config_dir, 'launch.yaml'))
-    ws_path = os.getenv('HPS_WS_PATH')
+    ws_path = os.getenv('HAS_WS_PATH')
     if ws_path:
         candidate_paths.append(os.path.join(ws_path, '.config', 'launch.yaml'))
         candidate_paths.append(os.path.join(ws_path, 'config', 'launch.yaml'))

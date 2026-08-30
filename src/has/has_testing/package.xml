@@ -3,7 +3,7 @@
 <package format="3">
   <name>has_testing</name>
   <version>0.0.0</version>
-  <description>Testing and replay tools for HPS simulation.</description>
+  <description>Testing and replay tools for HAS simulation.</description>
   <maintainer email="3376249171@qq.com">youth</maintainer>
   <license>TODO: License declaration</license>
 

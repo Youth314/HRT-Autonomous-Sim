@@ -176,10 +176,10 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         # 将widget添加到用户界面
         self.context.add_widget(self._widget)
         # 覆盖 rqt 默认窗口标题（默认是 "<包名>__<插件名> - rqt"）
-        self._widget.window().setWindowTitle('HPS Launcher')
+        self._widget.window().setWindowTitle('HAS Launcher')
 
     # 主题变体：Breeze 提供 dark / light / dark-blue / dark-cyan / light-blue 等，
-    # 默认 dark-blue，可用 HPS_THEME 环境变量覆盖（如 HPS_THEME=light hps run）。
+    # 默认 dark-blue，可用 HAS_THEME 环境变量覆盖（如 HAS_THEME=light hps run）。
     DEFAULT_THEME = 'dark-blue'
 
     def _load_style_sheet(self):
@@ -199,7 +199,7 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             import has_rqt_launch.vendor.breeze_pyqt5  # noqa: F401
             from python_qt_binding.QtCore import QFile, QIODevice, QTextStream
 
-            theme = os.getenv('HPS_THEME', self.DEFAULT_THEME)
+            theme = os.getenv('HAS_THEME', self.DEFAULT_THEME)
             qss_file = QFile(f':/{theme}/stylesheet.qss')
             if not qss_file.open(QIODevice.ReadOnly):
                 print(f'[WARN] 主题 {theme} 不存在，回退到 {self.DEFAULT_THEME}。', flush=True)
@@ -248,7 +248,7 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         try:
             # 以新会话（进程组）方式启动 ros2 launch：PID 即 PGID，
             # 停止链路为 服务请求(重试) → killpg 信号升级 → pkill 兜底。
-            # stdout 走管道由 _drain_log 定时读取（界面滚动尾 + 文件落盘），HPS_LOG_DIR 等
+            # stdout 走管道由 _drain_log 定时读取（界面滚动尾 + 文件落盘），HAS_LOG_DIR 等
             # 环境变量随 rqt 进程继承。
             self.sim_process = subprocess.Popen(
                 ['ros2', 'launch', 'has_core', 'has_core.launch.py'],
@@ -442,7 +442,7 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         """初始化日志面板：滚动尾部上限 + 格式化器（readOnly 已在 .ui 中设置）。"""
         self._log_view = self._ui.LogViewPlainTextEdit
         self._log_view.setMaximumBlockCount(self._LOG_MAX_BLOCKS)
-        theme = os.getenv('HPS_THEME', self.DEFAULT_THEME)
+        theme = os.getenv('HAS_THEME', self.DEFAULT_THEME)
         self._log_formatter = LogFormatter(dark=theme.startswith('dark'))
 
     def _setup_log_targets(self):
@@ -450,7 +450,7 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._close_log_files()
         self._log_bytes = 0
 
-        log_dir = os.path.join(os.getenv('HPS_LOG_DIR', ''), 'terminal_logs')
+        log_dir = os.path.join(os.getenv('HAS_LOG_DIR', ''), 'terminal_logs')
         try:
             os.makedirs(log_dir, exist_ok=True)
         except OSError as e:
