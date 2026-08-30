@@ -17,7 +17,7 @@
 
 也就是说：
 
-- 不在 React 组件里直接写死读取具体项目赛道目录（当前默认适配的是 `src/hps/hps_description/tracks/default`）
+- 不在 React 组件里直接写死读取具体项目赛道目录（当前默认适配的是 `src/has/has_description/tracks/default`）
 - 不依赖浏览器直接访问用户本地目录
 - 不把"项目目录结构"写死在界面逻辑里
 
@@ -173,7 +173,7 @@ interface SegmentRenderSource {
 
 ### 5.2 Schema 与契约文件（`src/schema/`，同步副本）
 
-track.json 的 schema 与曲线数学规格的**唯一权威源在 HPS 工作区的 `src/hps/hps_core/schemas/`**
+track.json 的 schema 与曲线数学规格的**唯一权威源在 HAS 工作区的 `src/has/has_core/schemas/`**
 （运行时 TrackProvider 是最终消费者）。editor 侧 `src/schema/` 下的以下文件由
 `npm run generate:project-config` 从权威源**单向拷贝**而来，**不得手改**：
 
@@ -183,7 +183,7 @@ track.json 的 schema 与曲线数学规格的**唯一权威源在 HPS 工作区
   等弧长采样算法），C++/TS/Python 三端共同遵守的硬契约
 - `testdata/path_golden.json` — 采样黄金测试向量（4 用例，容差 1e-6）
 
-schema 统一到 hps_core 之前 editor 自行起草的草稿 `path-track.schema.json`
+schema 统一到 has_core 之前 editor 自行起草的草稿 `path-track.schema.json`
 已被同步副本取代并删除（历史可在 git 中找回）。
 
 **注意**：编辑器不在运行时进行 JSON Schema 验证，运行时校验由 `validators.ts`
@@ -228,7 +228,7 @@ tools/track-editor/
 │   │   ├── transforms.ts
 │   │   └── validators.ts
 │   ├── schema/
-│   │   ├── track.schema.json          ← 同步副本：权威 schema（源：hps_core/schemas）
+│   │   ├── track.schema.json          ← 同步副本：权威 schema（源：has_core/schemas）
 │   │   ├── track_path_spec.md         ← 同步副本：曲线数学规格（跨语言硬契约）
 │   │   └── testdata/
 │   │       └── path_golden.json       ← 同步副本：采样黄金测试向量
@@ -254,7 +254,7 @@ tools/track-editor/
 ### Phase 2 新增文件
 
 - `src/domain/segments.ts` — segment 注册表、渲染源构建、几何算法（circumcircle、De Casteljau）
-- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义（后被 hps_core 同步副本取代并删除，见 §5.2）
+- `src/schema/path-track.schema.json` — Phase 2 路径赛道 JSON Schema 定义（后被 has_core 同步副本取代并删除，见 §5.2）
 
 ### Phase 2 重大修改文件
 
@@ -312,7 +312,7 @@ tools/track-editor/
 1. 在 `SEGMENT_REGISTRY` 中添加条目
 2. 实现 `buildGeometry` 函数（返回 `{ sampledPoints, pathData, warnings }`）
 3. 在 `src/types/track.ts` 中添加对应的 `SegmentType` 值和类型定义
-4. 在权威源 `src/hps/hps_core/schemas/`（schema + `track_path_spec.md` + 黄金向量）中
+4. 在权威源 `src/has/has_core/schemas/`（schema + `track_path_spec.md` + 黄金向量）中
    定义新类型——这是跨语言契约变更，需 C++/TS/Python 三端同步实现，
    再经适配脚本同步到 editor 副本；**不得**直接改 `src/schema/` 下的副本
 5. 在 `src/domain/validators.ts` 的 `segmentTypes` 数组中添加新类型
@@ -444,10 +444,10 @@ Phase 2 新增：
 
 ### 7.15 `scripts/generate-project-config.mjs`
 
-editor 与 HPS 工作区的**唯一关联点**（独立性约束：`src/` 内禁止出现指向工作区
+editor 与 HAS 工作区的**唯一关联点**（独立性约束：`src/` 内禁止出现指向工作区
 的相对路径，一切跨项目获取都经本脚本）。当前职责：
 
-1. 从 `src/hps/hps_core/schemas/` 单向同步 schema / 曲线规格 / 黄金测试向量
+1. 从 `src/has/has_core/schemas/` 单向同步 schema / 曲线规格 / 黄金测试向量
    到 `src/schema/`（副本不得手改）
 2. 扫描赛道目录并复制 `*.track.json` 到 `public/project-data/tracks/`
 3. 生成 `public/project-config.json`

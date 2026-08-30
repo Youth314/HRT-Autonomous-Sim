@@ -1,6 +1,6 @@
 # Track Editor
 
-本工具是一个独立于 HPS 主工程的本地 Web 赛道编辑器，用于编辑 `*.track.json` 赛道文件。
+本工具是一个独立于 HAS 主工程的本地 Web 赛道编辑器，用于编辑 `*.track.json` 赛道文件。
 
 ## 文档导航
 
@@ -14,8 +14,8 @@
 - **尽量少依赖**：仅 React / ReactDOM 作为运行时依赖。
 - **增量式扩展**：基础版先打通"打开 -> 编辑 -> 导出"流程，后续功能只做增量修改。
 - **配置驱动**：工具本身不硬编码项目路径，通过项目适配配置绑定工作区。
-- **单一契约源**：`*.track.json` 的 schema 与曲线数学规格以 HPS 工作区的
-  `src/hps/hps_core/schemas/` 为唯一权威源，editor 仅持有适配脚本单向同步的
+- **单一契约源**：`*.track.json` 的 schema 与曲线数学规格以 HAS 工作区的
+  `src/has/has_core/schemas/` 为唯一权威源，editor 仅持有适配脚本单向同步的
   只读副本（`src/schema/`，不得手改）。
 - **跨浏览器可用**：打开/导出走标准文件选择与浏览器下载，全浏览器可用；
   Chrome/Edge 下额外提供基于 File System Access API 的原地保存（写回原文件）。
@@ -53,9 +53,9 @@ npm run generate:project-config
 
 该脚本会：
 
-1. 从 `src/hps/hps_core/schemas/` 单向同步 schema / 曲线规格 / 黄金测试向量
+1. 从 `src/has/has_core/schemas/` 单向同步 schema / 曲线规格 / 黄金测试向量
    到 `src/schema/`（同步副本，**不得手改**）
-2. 扫描指定目录下的 `*.track.json` 文件（默认 `src/hps/hps_description/tracks/default/`）
+2. 扫描指定目录下的 `*.track.json` 文件（默认 `src/has/has_description/tracks/default/`）
 3. 复制赛道文件到 `public/project-data/tracks/`
 4. 生成 `public/project-config.json`
 

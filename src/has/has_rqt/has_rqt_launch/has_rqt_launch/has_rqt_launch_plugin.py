@@ -179,7 +179,7 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._widget.window().setWindowTitle('HAS Launcher')
 
     # 主题变体：Breeze 提供 dark / light / dark-blue / dark-cyan / light-blue 等，
-    # 默认 dark-blue，可用 HAS_THEME 环境变量覆盖（如 HAS_THEME=light hps run）。
+    # 默认 dark-blue，可用 HAS_THEME 环境变量覆盖（如 HAS_THEME=light has run）。
     DEFAULT_THEME = 'dark-blue'
 
     def _load_style_sheet(self):

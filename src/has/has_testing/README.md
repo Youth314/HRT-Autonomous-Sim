@@ -1,6 +1,6 @@
 # has_testing
 
-`has_testing` 用于承载 HPS 仿真测试与回放工具，避免把测试基础设施散落到 `has_core` 或 `has_gazebo` 中。
+`has_testing` 用于承载 HAS 仿真测试与回放工具，避免把测试基础设施散落到 `has_core` 或 `has_gazebo` 中。
 
 当前已经落地了两个基础工具：
 
@@ -51,7 +51,7 @@
 首次使用前，先构建工作区中至少与测试相关的包：
 
 ```bash
-cd /home/youth/HRT/Simulation/HPS_ws
+cd /home/youth/HRT/Simulation/__HAS_WS_KEEP__
 colcon build --packages-select autoware_msgs has_testing
 ```
 
@@ -63,7 +63,7 @@ colcon build --packages-select autoware_msgs has_testing
 
 ```bash
 source /opt/ros/humble/setup.bash
-source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
+source /home/youth/HRT/Simulation/__HAS_WS_KEEP__/install/setup.bash
 ```
 
 如果没有 `source install/setup.bash`，通常会出现：
@@ -92,7 +92,7 @@ ros2 launch has_testing command_replay.launch.py
 
 ```bash
 source /opt/ros/humble/setup.bash
-source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
+source /home/youth/HRT/Simulation/__HAS_WS_KEEP__/install/setup.bash
 ros2 topic echo /command
 ```
 
@@ -100,7 +100,7 @@ ros2 topic echo /command
 
 ### 3. 接入整条仿真链
 
-如果希望把固定输入直接送进当前仿真系统，可以在已经启动 HPS 仿真的情况下，再启动回放节点。链路会是：
+如果希望把固定输入直接送进当前仿真系统，可以在已经启动 HAS 仿真的情况下，再启动回放节点。链路会是：
 
 ```text
 command_replay_node
@@ -391,7 +391,7 @@ ros2 run has_testing command_replay_node --ros-args \
 
 ### 3. 再验证仿真链路
 
-- 启动 HPS 仿真
+- 启动 HAS 仿真
 - 启动 `command_replay_node`
 - 确认 `RacecarCorePlugin` 确实收到了回放输入
 
@@ -418,7 +418,7 @@ source /opt/ros/humble/setup.bash
 通常是没有加载工作区安装环境：
 
 ```bash
-source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
+source /home/youth/HRT/Simulation/__HAS_WS_KEEP__/install/setup.bash
 ```
 
 如果仍然报错，先确认是否构建过 `autoware_msgs`。

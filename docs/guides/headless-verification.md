@@ -5,11 +5,11 @@
 ## 1. 环境准备
 
 ```bash
-# 一次性：注册 hps 命令 + 设置 HPS_WS_PATH / HPS_CONFIG_DIR / HPS_LOG_DIR
+# 一次性：注册 has 命令 + 设置 HAS_WS_PATH / HAS_CONFIG_DIR / HAS_LOG_DIR
 source scripts/setup.sh
 
-# 环境自检（应当看到 ros2/gz/ign 均可执行，HPS_CONFIG_DIR 已指向 workspace/.config）
-hps
+# 环境自检（应当看到 ros2/gz/ign 均可执行，HAS_CONFIG_DIR 已指向 workspace/.config）
+has
 command -v ros2 gz ign
 ```
 
@@ -17,10 +17,10 @@ command -v ros2 gz ign
 
 ## 2. 临时配置目录（不污染 `.config/launch.yaml`）
 
-验证时应使用**独立的临时 HPS_CONFIG_DIR**，避免改动或依赖用户的真实运行配置：
+验证时应使用**独立的临时 HAS_CONFIG_DIR**，避免改动或依赖用户的真实运行配置：
 
 ```bash
-VERIFY_DIR="${HPS_WS_PATH}/.sim_log/verify"          # 或用 /tmp/opencode 等任意目录
+VERIFY_DIR="${HAS_WS_PATH}/.sim_log/verify"          # 或用 /tmp/opencode 等任意目录
 mkdir -p "${VERIFY_DIR}"
 ```
 
@@ -43,7 +43,7 @@ ros_topics:
   /final_waypoints:  { enabled: true, topic_name: /final_waypoints,  pub_rate: 10 }
 ```
 
-需要哪几个话题就开哪几个；`track.name` 必须是 `hps_description/tracks/` 下存在的赛道（需带 `path` 中线，否则 `final_waypoints` 空转、planning_simulator 无法驱动车辆）。
+需要哪几个话题就开哪几个；`track.name` 必须是 `has_description/tracks/` 下存在的赛道（需带 `path` 中线，否则 `final_waypoints` 空转、planning_simulator 无法驱动车辆）。
 
 ## 3. 关键参数速查
 
@@ -52,7 +52,7 @@ ros_topics:
 | `gazebo_headless` | `launch_gazebo.launch.py` | `-s` 无 GUI；`false` 时在 `$DISPLAY` 弹窗口 |
 | `gazebo_auto_run` | 同上 | `-r` 启动即开跑；`false` 需手动点播放 |
 | `gazebo_log` | 同上 | gz 日志等级 `-v 4`（详细）vs `-v 1`（默认） |
-| `foxglove_bridge` | `hps_core.launch.py` | 是否启动 foxglove bridge + mesh 节点 |
+| `foxglove_bridge` | `has_core.launch.py` | 是否启动 foxglove bridge + mesh 节点 |
 | `planning_simulator_node` | 同上 | 顶层开关，无人算法时驱动车辆 |
 | `track.name` / `track.start_pose` | 同上 + xacro + TrackProvider | 赛道选择与发车位姿 |
 | `track.start_pose_random.seed` | `randomize_start_pose_node` | 随机发车位姿种子（≥0 可复现，-1 时间播种），配合 §4.1 命令 |
@@ -63,19 +63,19 @@ ros_topics:
 ## 4. 启动与日志捕获
 
 ```bash
-cd "${HPS_WS_PATH}"
+cd "${HAS_WS_PATH}"
 # 用临时配置目录启动（前台阻塞，Ctrl+C 或脚本接管）
-HPS_CONFIG_DIR="${VERIFY_DIR}" hps run --gui false 2>&1 \
-  | tee "${HPS_LOG_DIR}/terminal_logs/terminal_$(date +%Y%m%d_%H%M%S).log"
+HAS_CONFIG_DIR="${VERIFY_DIR}" has run --gui false 2>&1 \
+  | tee "${HAS_LOG_DIR}/terminal_logs/terminal_$(date +%Y%m%d_%H%M%S).log"
 ```
 
-**重要**：`terminal_log_output` 只在 GUI 路径（`hps_rqt_launch` 插件）实现，`hps run --gui false` 下**不会自动落盘**。无头时的终端日志要靠外部捕获（如上 `tee`，或脚本用 `setsid ... | tee` 后台化）。
+**重要**：`terminal_log_output` 只在 GUI 路径（`has_rqt_launch` 插件）实现，`has run --gui false` 下**不会自动落盘**。无头时的终端日志要靠外部捕获（如上 `tee`，或脚本用 `setsid ... | tee` 后台化）。
 
 日志/产物位置：
 
-- 终端日志：`${HPS_LOG_DIR}/terminal_logs/terminal_<ts>.log`（由上面 `tee` 产生）
-- 生成的 world：`${HPS_LOG_DIR}/generated_world.sdf`（xacro 输出，启动时覆写）
-- 调试快照：`${HPS_LOG_DIR}/debug_snapshots/`（需 `control_snapshot: true`）
+- 终端日志：`${HAS_LOG_DIR}/terminal_logs/terminal_<ts>.log`（由上面 `tee` 产生）
+- 生成的 world：`${HAS_LOG_DIR}/generated_world.sdf`（xacro 输出，启动时覆写）
+- 调试快照：`${HAS_LOG_DIR}/debug_snapshots/`（需 `control_snapshot: true`）
 - gz 详细日志：随 `gazebo_log: true` 进入上述终端日志流
 
 启动确认（另开终端，`source scripts/setup.sh` 后）：
@@ -92,10 +92,10 @@ ros2 topic hz /sim/odom          # 车辆里程计到达即表示仿真已开跑
 
 ```bash
 # 一次性随机化后退出（默认 seed=-1 时间播种，每次不同）
-ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true
+ros2 run has_core randomize_start_pose_node --ros-args -p randomize_on_start:=true
 
 # 固定 seed 复现：先在 launch.yaml 写 track.start_pose_random.seed: 42，再执行上面命令
-# 采样范围见 hps_core/config/start_pose_random.yaml（GUI「配置」按钮亦打开此文件）
+# 采样范围见 has_core/config/start_pose_random.yaml（GUI「配置」按钮亦打开此文件）
 ```
 
 随后正常启动即可；可用 `ros2 topic echo /tf_static` 的 `world→map` 平移核对实际发车位姿。
@@ -133,13 +133,13 @@ ign service -s /server_control --reqtype ignition.msgs.ServerControl \
   --reptype ignition.msgs.Boolean --timeout 1000 -r 'stop: 1'
 ```
 
-机制链：gz-server 优雅退出 → `gz_sim.launch.py` 的 `on_exit_shutdown: true` 触发 → launch 树连带关闭各节点。随后等待 `hps run` 的前台进程退出即可。
+机制链：gz-server 优雅退出 → `gz_sim.launch.py` 的 `on_exit_shutdown: true` 触发 → launch 树连带关闭各节点。随后等待 `has run` 的前台进程退出即可。
 
 兜底（上述超时后仍不退）：
 
 ```bash
 # 若用 setsid/进程组启动，直接杀整个进程组（GUI 插件即用 start_new_session + killpg）
-# PID=<hps run 根进程 PID>；kill -- -<PGID>
+# PID=<has run 根进程 PID>；kill -- -<PGID>
 ```
 
 便捷封装：`scripts/dev_sim.sh start|stop|status`（`start` 负责 §4 的后台化与日志落盘、`stop` 封装上面的优雅停止 + 超时兜底、`status` 查存活）。它属于本工作流的配套脚本，与延迟工具类一并落地。
@@ -147,18 +147,18 @@ ign service -s /server_control --reqtype ignition.msgs.ServerControl \
 ## 7. 完整清单（实现→构建→运行→验证→清理）
 
 ```bash
-# 1) 实现：改动 src/hps/ 代码与 src/hps/hps_core/config/*.yaml
+# 1) 实现：改动 src/has/ 代码与 src/has/has_core/config/*.yaml
 #    （config/*.yaml 为 symlink-install，改后无需 rebuild，重启节点即生效）
 
 # 2) 构建
 source scripts/setup.sh
-hps build hps_core            # 只编 hps_core；改动仅 yaml 时可跳过
+has build has_core            # 只编 has_core；改动仅 yaml 时可跳过
 
 # 3) 准备临时配置 + 启动（前台，便于脚本接管）
-mkdir -p "${HPS_WS_PATH}/.sim_log/verify"
+mkdir -p "${HAS_WS_PATH}/.sim_log/verify"
 #   ...写 launch.yaml（§2 模板，按需改 delay 相关话题）...
-HPS_CONFIG_DIR="${HPS_WS_PATH}/.sim_log/verify" \
-  hps run --gui false 2>&1 | tee "${HPS_LOG_DIR}/terminal_logs/verify_run.log"
+HAS_CONFIG_DIR="${HAS_WS_PATH}/.sim_log/verify" \
+  has run --gui false 2>&1 | tee "${HAS_LOG_DIR}/terminal_logs/verify_run.log"
 
 # 4) 等就绪 + 验证（另开终端）
 ros2 topic hz /sim/odom --once >/dev/null   # 就绪探测
@@ -166,8 +166,8 @@ python3 scripts/verify_topic_delay.py ...   # §5
 
 # 5) 清理
 ign service -s /server_control -r 'stop: 1' 2>/dev/null   # 优雅停止
-#   等待 hps run 进程退出；超时则按 §6 兜底杀进程组
-rm -rf "${HPS_WS_PATH}/.sim_log/verify"      # 可选：删临时配置
+#   等待 has run 进程退出；超时则按 §6 兜底杀进程组
+rm -rf "${HAS_WS_PATH}/.sim_log/verify"      # 可选：删临时配置
 ```
 
 ## 8. 常见问题

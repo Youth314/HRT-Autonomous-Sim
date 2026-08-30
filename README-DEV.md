@@ -1,6 +1,6 @@
-# HRT Perception Sim (HPS)
+# HRT Autonomous Sim (HAS)
 
-*本文档为 HRT Perception Sim (HPS) 的开发文档*
+*本文档为 HRT Autonomous Sim (HAS) 的开发文档*
 
 ## 📌 概述
 
@@ -11,18 +11,18 @@
 ### 📁 目录结构
 
 ```text
-HPS_ws/
+__HAS_WS_KEEP__/
 ├── src/
-│   ├── hps/                    # 仿真系统本体
-│   │   ├── hps_bringup/
-│   │   ├── hps_core/
-│   │   ├── hps_description/
-│   │   ├── hps_gazebo/
-│   │   ├── hps_msgs/
-│   │   ├── hps_rqt/
-│   │   │   ├── hps_rqt_launch/
-│   │   │   └── hps_rqt_control/
-│   │   └── hps_testing/
+│   ├── has/                    # 仿真系统本体
+│   │   ├── has_bringup/
+│   │   ├── has_core/
+│   │   ├── has_description/
+│   │   ├── has_gazebo/
+│   │   ├── has_msgs/
+│   │   ├── has_rqt/
+│   │   │   ├── has_rqt_launch/
+│   │   │   └── has_rqt_control/
+│   │   └── has_testing/
 │   │
 │   ├── tools/                  # 随工作空间的开发辅助脚本
 │   │   └── track/
@@ -39,7 +39,7 @@ HPS_ws/
 │
 ├── scripts/
 │   ├── common.sh
-│   ├── hps.sh
+│   ├── has.sh
 │   ├── setup.sh
 │   └── tasks/
 │       ├── build.sh
@@ -62,7 +62,7 @@ HPS_ws/
 
 **根据以上目录结构，项目主要分为以下几个部分：**
 
-* `src/hps/`：仿真系统本体的所有 ROS2 软件包，每个包负责不同的功能模块。
+* `src/has/`：仿真系统本体的所有 ROS2 软件包，每个包负责不同的功能模块。
 
 * `src/`（其余部分）：依赖包（消息定义、算法框架等），**手动拉取**后置于此，开发时视为只读参考。
 
@@ -80,26 +80,26 @@ HPS_ws/
 
 **接下来是对其中一些部分的进一步说明：**
 
-* `src/hps/`：
-  * `hps_bringup`：启动包，包含总 launch 文件（`launch_hps.launch.py`）和启动配置文件，用于启动整个仿真系统。
+* `src/has/`：
+  * `has_bringup`：启动包，包含总 launch 文件（`launch_has.launch.py`）和启动配置文件，用于启动整个仿真系统。
 
-  * `hps_core`：核心 ROS2 包，包含与 Gazebo 无关的核心逻辑，如算法与仿真间的 ROS2 通信接口，车辆状态机等。节点类位于 `src/topics/`、`src/racecar/`，每个可执行文件对应 `app/` 下的一个 `*Main.cpp`；`config/` 中包含各节点配置及 `ros_gz_bridge.yaml` 桥接配置。
+  * `has_core`：核心 ROS2 包，包含与 Gazebo 无关的核心逻辑，如算法与仿真间的 ROS2 通信接口，车辆状态机等。节点类位于 `src/topics/`、`src/racecar/`，每个可执行文件对应 `app/` 下的一个 `*Main.cpp`；`config/` 中包含各节点配置及 `ros_gz_bridge.yaml` 桥接配置。
   
-  * `hps_description`：Gazebo 的静态资源包，包含 model、mesh、xacro、world 等资源文件，以及赛道文件目录 `tracks/`（分 `default/` 与 `user/`）。
+  * `has_description`：Gazebo 的静态资源包，包含 model、mesh、xacro、world 等资源文件，以及赛道文件目录 `tracks/`（分 `default/` 与 `user/`）。
 
-  * `hps_gazebo`：Gazebo 插件包，包含所有 Gazebo 插件（如 `RacecarCorePlugin`）及车辆动力学控制相关代码。
+  * `has_gazebo`：Gazebo 插件包，包含所有 Gazebo 插件（如 `RacecarCorePlugin`）及车辆动力学控制相关代码。
 
-  * `hps_msgs`：自定义 ROS 消息包，用于仿真内部通信。
+  * `has_msgs`：自定义 ROS 消息包，用于仿真内部通信。
 
-  * `hps_rqt`：rqt 插件包，提供可视化界面。包含两个子包：`hps_rqt_launch`（启动前配置界面）与 `hps_rqt_control`（运行时控制界面），新增 GUI 的方式参见 `src/hps/hps_rqt/README.md`。
+  * `has_rqt`：rqt 插件包，提供可视化界面。包含两个子包：`has_rqt_launch`（启动前配置界面）与 `has_rqt_control`（运行时控制界面），新增 GUI 的方式参见 `src/has/has_rqt/README.md`。
 
-  * `hps_testing`：测试与回放工具包（Python），提供 `command_replay_node` / `command_recorder_node` 等节点，用于录制和回放 `/command` 控制命令 trace（CSV 格式，存放于 `command_traces/`），以及键盘控制、随机传送等调试节点。
+  * `has_testing`：测试与回放工具包（Python），提供 `command_replay_node` / `command_recorder_node` 等节点，用于录制和回放 `/command` 控制命令 trace（CSV 格式，存放于 `command_traces/`），以及键盘控制、随机传送等调试节点。
 
 * `.config/`：目前仅包含 `launch.yaml`，后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
 
 * `scripts/`：
-  * `setup.sh`：用于设置开发环境变量，并在 shell 中注册 `hps` 命令。
-  * `hps.sh`：统一命令分发入口，负责解析 `hps build / clean / run`。
+  * `setup.sh`：用于设置开发环境变量，并在 shell 中注册 `has` 命令。
+  * `has.sh`：统一命令分发入口，负责解析 `has build / clean / run`。
   * `common.sh`：公共 shell 函数与环境初始化逻辑。
   * `tasks/build.sh`：执行赛道 YAML 生成与 colcon build。
   * `tasks/clean.sh`：清理 build/install/log 等构建产物。
@@ -107,9 +107,9 @@ HPS_ws/
 
 ### 🛤️ 赛道文件流程
 
-赛道的**唯一数据源**是 `src/hps/hps_description/tracks/` 下的 `*.track.json` 文件（格式定义见 `hps_core/schemas/track.schema.json`），可以通过 `tools/track-editor` Web 编辑器进行编辑。
+赛道的**唯一数据源**是 `src/has/has_description/tracks/` 下的 `*.track.json` 文件（格式定义见 `has_core/schemas/track.schema.json`），可以通过 `tools/track-editor` Web 编辑器进行编辑。
 
-运行时各环节直接消费该 JSON：world 生成由 xacro 直接加载（JSON 是 YAML 的合法子集），C++ 侧统一经 `TrackProvider`（见 `hps_core/include/hps_core/common/README.md`）。`hps build` 会先运行 `src/tools/track/validate_tracks.py` 做 schema 与语义校验，任一错误即终止构建。
+运行时各环节直接消费该 JSON：world 生成由 xacro 直接加载（JSON 是 YAML 的合法子集），C++ 侧统一经 `TrackProvider`（见 `has_core/include/has_core/common/README.md`）。`has build` 会先运行 `src/tools/track/validate_tracks.py` 做 schema 与语义校验，任一错误即终止构建。
 
 ## 📚 深入文档
 
@@ -118,7 +118,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 - [碰撞调试指南](docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
 - [启动链路指南](docs/guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
 - [无头自动化仿真验证指南](docs/guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
-- [新增话题节点指南](docs/guides/add-topic-node.md)：在 hps_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
+- [新增话题节点指南](docs/guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
 - [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
 - [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
 - [TrackProvider 设计与实施计划](docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
@@ -139,11 +139,11 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
   命名格式：`/<层名>/<话题名>`，其中层主要以发布者的来源区分，包括以下三种：
     * `sim`：Gazebo 包（主要为 Gazebo Plugin ）
     * `algo`：算法模块
-    * `core`：仿真核心的 ROS 包（hps_core）
+    * `core`：仿真核心的 ROS 包（has_core）
 
   例如：`/sim/racecar_state`
 
-  如果话题是需要与 Gazebo 进行桥接的，建议统一 Gazebo 和 ROS2 中的话题名，并通过层名进行区分，然后在 `hps_core/config/ros_gz_bridge.yaml` 中进行桥接配置。
+  如果话题是需要与 Gazebo 进行桥接的，建议统一 Gazebo 和 ROS2 中的话题名，并通过层名进行区分，然后在 `has_core/config/ros_gz_bridge.yaml` 中进行桥接配置。
 
   例如：Gazebo 中的话题名为 `/sim/racecar_state`，ROS2 中的话题名为 `/core/racecar_state`。
 
@@ -159,7 +159,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 * **用户配置**：默认在 `.config/` 目录下的 YAML 文件。
 
-  配置文件的目录可以通过修改环境变量 `HPS_CONFIG_DIR` 来指定。仿真启动时会读取这些配置来控制仿真行为。用户可以通过 **手动** 或 **rqt GUI** 来在启动前修改这些配置。
+  配置文件的目录可以通过修改环境变量 `HAS_CONFIG_DIR` 来指定。仿真启动时会读取这些配置来控制仿真行为。用户可以通过 **手动** 或 **rqt GUI** 来在启动前修改这些配置。
 
 * **系统配置**：位于 `src/` 中的各种配置文件。
   
@@ -210,7 +210,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 * **感知仿真**: 实现感知仿真功能，支持激光雷达、摄像头的仿真数据输出。
 
-* **项目改名为HAS**：将项目名称从 HPS 改为 HAS（HRT Autonomous Sim）。
+* **项目改名为HAS**：将项目名称从 HAS 改为 HAS（HRT Autonomous Sim）。
 
 * **配置服务器**：开发一个配置服务器，用于管理和分发仿真配置。
 

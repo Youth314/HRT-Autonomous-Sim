@@ -89,7 +89,7 @@ def main():
 
     print(f"\n✓ Successfully generated {success_count}/{len(ui_files)} files")
 
-    # 任一文件生成失败即返回非零，保证 hps build 能据此中止（避免带陈旧产物继续构建）。
+    # 任一文件生成失败即返回非零，保证 has build 能据此中止（避免带陈旧产物继续构建）。
     if success_count != len(ui_files):
         sys.exit(1)
 

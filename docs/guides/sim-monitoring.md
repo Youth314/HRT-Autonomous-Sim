@@ -67,9 +67,9 @@ top -b -n 1 | grep -i ign                                           # ign gazebo
 ```bash
 # 1. 环境（同 collision-debug 指南）
 source /opt/ros/humble/setup.bash && source install/setup.bash
-export HPS_WS_PATH="$PWD" HPS_CONFIG_DIR="$PWD/.config"
-xacro install/hps_description/share/hps_description/worlds/base.sdf.xacro \
-  track_config:=$PWD/install/hps_description/share/hps_description/tracks/default/fsd_racetrack_1.track.json \
+export HAS_WS_PATH="$PWD" HAS_CONFIG_DIR="$PWD/.config"
+xacro install/has_description/share/has_description/worlds/base.sdf.xacro \
+  track_config:=$PWD/install/has_description/share/has_description/tracks/default/fsd_racetrack_1.track.json \
   > .sim_log/generated_world.sdf
 
 # 2. 起 server（-s 无 GUI，-r 自动开始）

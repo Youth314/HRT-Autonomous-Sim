@@ -9,10 +9,10 @@
 （完整计划见 [centerline-pipeline-plan.md](centerline-pipeline-plan.md) §4）。
 
 **硬性边界（计划 §7 独立性约束）**：
-- editor 是"实现 track.json 格式规格的独立工具"，与 HPS 项目的全部关联收敛在
+- editor 是"实现 track.json 格式规格的独立工具"，与 HAS 项目的全部关联收敛在
   适配脚本 `scripts/generate-project-config.mjs`；
-- editor 源码（`src/`）**禁止**引用工作区路径（如 `../../../src/hps/...`）；
-- schema / 曲线规格 / 黄金测试向量的唯一源在 `src/hps/hps_core/schemas/`，
+- editor 源码（`src/`）**禁止**引用工作区路径（如 `../../../src/has/...`）；
+- schema / 曲线规格 / 黄金测试向量的唯一源在 `src/has/has_core/schemas/`，
   editor 侧副本（`tools/track-editor/src/schema/`）由适配脚本单向拷贝，**不得手改**；
 - editor 不引入任何仿真/ROS 语义，保存仍走浏览器下载。
 
@@ -21,8 +21,8 @@
 | 文件 | 看什么 |
 |---|---|
 | `docs/design/centerline-pipeline-plan.md` | 总计划：§2 双层设计、§3 数据契约、§5 决策记录、§6 平滑性契约、第 3 期任务清单 |
-| `src/hps/hps_core/schemas/track_path_spec.md` | **曲线数学规格（跨语言硬契约）**：line/arc/bezier 定义、闭环结构性推导、等弧长采样算法（权威打平密度 N=64） |
-| `src/hps/hps_core/schemas/testdata/path_golden.json` | 黄金测试向量（4 用例，容差 1e-6）；editor 侧同步副本在 `tools/track-editor/src/schema/testdata/` |
+| `src/has/has_core/schemas/track_path_spec.md` | **曲线数学规格（跨语言硬契约）**：line/arc/bezier 定义、闭环结构性推导、等弧长采样算法（权威打平密度 N=64） |
+| `src/has/has_core/schemas/testdata/path_golden.json` | 黄金测试向量（4 用例，容差 1e-6）；editor 侧同步副本在 `tools/track-editor/src/schema/testdata/` |
 | `tools/track-editor/README.md` + `docs/{USAGE,DEVELOPMENT,API}.md` | editor 自身的使用/开发/接口文档 |
 | `tools/track-editor/src/domain/segments.ts` | 现有几何实现（外接圆 arc、De Casteljau、SEGMENT_REGISTRY）——规格即源自于此 |
 | `tools/track-editor/src/domain/validators.ts` | 现有校验规则（closed 禁存、order 连通性等） |
@@ -32,7 +32,7 @@
 ## 3. 前情提要（已完成并 commit）
 
 - 赛道 YAML 中间层已移除：xacro 直接消费 `.track.json`；
-- `path` 已并入 hps_core schema 并设为**必需**；`mid_points` 标记 deprecated
+- `path` 已并入 has_core schema 并设为**必需**；`mid_points` 标记 deprecated
   （fsd 1–9 的 700 个废点已删；figure8/example 暂留）；
 - fsd 系列赛道的 path 目前是**两点一线的占位 stub**（第 4 期由人工在 editor 重制）；
 - 运行时采样已落地：`TrackProvider::SampleCenterLine(spacing, Frame)`（C++ 权威实现，

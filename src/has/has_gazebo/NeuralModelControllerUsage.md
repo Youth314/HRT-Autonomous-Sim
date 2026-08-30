@@ -4,8 +4,8 @@
 
 相关配置入口位于：
 
-- [racecar.yaml](/home/youth/HRT/Simulation/HPS_ws/src/hps/has_description/config/racecar.yaml)
-- [racecar.sdf.xacro](/home/youth/HRT/Simulation/HPS_ws/src/hps/has_description/xacro/racecar/racecar.sdf.xacro)
+- [racecar.yaml](/home/youth/HRT/Simulation/__HAS_WS_KEEP__/src/has/has_description/config/racecar.yaml)
+- [racecar.sdf.xacro](/home/youth/HRT/Simulation/__HAS_WS_KEEP__/src/has/has_description/xacro/racecar/racecar.sdf.xacro)
 
 ## 总体模式
 
@@ -79,7 +79,7 @@ core_plugin:
 示例：
 
 ```yaml
-neural_bundle_dir: /home/youth/HRT/Simulation/HPS_ws/src/hps/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123
+neural_bundle_dir: /home/youth/HRT/Simulation/__HAS_WS_KEEP__/src/has/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123
 ```
 
 ### `neural_model_path`
@@ -156,7 +156,7 @@ core_plugin:
 - 如果你有单独虚拟环境，填解释器绝对路径，例如：
 
 ```yaml
-neural_python_executable: /home/youth/HRT/Simulation/HPS_ws/src/hps/has_gazebo/neural_dynamics/.venv/bin/python
+neural_python_executable: /home/youth/HRT/Simulation/__HAS_WS_KEEP__/src/has/has_gazebo/neural_dynamics/.venv/bin/python
 ```
 
 ### `neural_history_length`
@@ -224,7 +224,7 @@ core_plugin:
   tire_model: DefaultTireModel
   dynamics_model: DefaultDynamicsModel
 
-  neural_bundle_dir: /home/youth/HRT/Simulation/HPS_ws/src/hps/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123
+  neural_bundle_dir: /home/youth/HRT/Simulation/__HAS_WS_KEEP__/src/has/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123
   neural_model_path: ""
   neural_model_config_path: ""
   neural_python_executable: python3

@@ -1,6 +1,6 @@
 # has_gazebo
 
-`has_gazebo` 负责承载 HPS 仿真侧的 Gazebo / Ignition 插件实现。当前包中与 `racecar` 直接相关、且影响控制仿真的核心内容主要有两类：
+`has_gazebo` 负责承载 HAS 仿真侧的 Gazebo / Ignition 插件实现。当前包中与 `racecar` 直接相关、且影响控制仿真的核心内容主要有两类：
 
 - `RacecarCorePlugin`
   负责接收控制命令、维护车辆状态机、组织控制器计算，并把结果写回 Gazebo 实体位姿。
@@ -132,7 +132,7 @@ ROS /current_pose
 
 - `Configure(...)`
   - 保存模型句柄和 SDF 配置。
-  - 从环境变量 `HPS_CONFIG_DIR` 读取 `launch.yaml`。
+  - 从环境变量 `HAS_CONFIG_DIR` 读取 `launch.yaml`。
   - 初始化 Gazebo transport 通信。
   - 读取车辆起始位姿。
   - 初始化内部状态机为 `UNLOADED`，并立即发布 `LOADED` 事件。
@@ -615,7 +615,7 @@ ControlCommand
 - `debug_snapshot_enabled`
   是否启用 CSV 调试快照，默认 `false`
 - `debug_snapshot_output_dir`
-  输出目录；相对路径时相对于环境变量 `HPS_LOG_DIR` 解析，默认 `./debug_snapshots`
+  输出目录；相对路径时相对于环境变量 `HAS_LOG_DIR` 解析，默认 `./debug_snapshots`
 - `debug_snapshot_output_name`
   输出文件名；为空时自动生成 `racecar_debug_<timestamp>.csv`
 - `debug_snapshot_decimation`
@@ -638,12 +638,12 @@ ControlCommand
 实际解析规则为：
 
 - 如果 `debug_snapshot_output_dir` 是绝对路径，则直接使用该路径；
-- 如果是相对路径，则挂到 `HPS_LOG_DIR` 根目录下。
+- 如果是相对路径，则挂到 `HAS_LOG_DIR` 根目录下。
 
 例如默认配置下，常见位置会是：
 
 ```text
-${HPS_LOG_DIR}/debug_snapshots/
+${HAS_LOG_DIR}/debug_snapshots/
 ```
 
 为了避免长时间运行把存储空间写满，当前实现还带有两层自动保护：
@@ -790,7 +790,7 @@ x,y,z,yaw,x_vel,y_vel,yaw_rate
 
 ### 9.1 初始位姿来源
 
-车辆初始位姿并不来自 SDF，而是来自环境变量 `HPS_CONFIG_DIR` 指向目录下的 `launch.yaml`：
+车辆初始位姿并不来自 SDF，而是来自环境变量 `HAS_CONFIG_DIR` 指向目录下的 `launch.yaml`：
 
 - `track.start_pose.x`
 - `track.start_pose.y`

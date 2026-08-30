@@ -128,7 +128,7 @@ void ConeContactPlugin::BindConeEntities(gz::sim::EntityComponentManager &ecm)
             return true;
         });
 
-    // 绑定数不足 = 蓝图与 world 不一致（如忘记 hps build），启动即暴露
+    // 绑定数不足 = 蓝图与 world 不一致（如忘记 has build），启动即暴露
     if (this->coneInitialPoses_.size() != this->coneNames_.size()) {
         ignwarn << "ConeContactPlugin: bound " << this->coneInitialPoses_.size()
                 << " of " << this->coneNames_.size()

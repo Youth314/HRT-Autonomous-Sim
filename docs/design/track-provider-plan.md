@@ -35,8 +35,8 @@ TrackProvider
 | 锥桶识别 | 数据驱动：启动时按 `GetConeNames()` 在 ECM 解析实体 ID 并缓存，运行时按 **ID 集合成员判定**；名字仅用于启动绑定 | 类型权威来自蓝图；免疫命名约定破坏；绑定失败即暴露 JSON/world 错位。`cone_` 前缀匹配与 SDF `<type>` 标签退役（后者 ECM 不可读，属死路） |
 | start_pose 优先级 | 默认 = JSON start_pose 经摆放变换；launch.yaml 中存在该字段视为**用户显式覆盖** | 消除"缓存还是覆盖"歧义 |
 | 错误策略 | 赛道加载失败 = 节点启动失败（fail-fast） | 感知真值节点带空地图静默运行是最危险状态 |
-| 类型层去 ROS 化 | `ConeRecord` 等核心类型用纯 POD，ROS 消息转换放独立头文件 | 避免 hps_gazebo 依赖 hps_core 时拖入 rclcpp 全家桶 |
-| 跨包方案 | hps_gazebo 直接依赖 hps_core（不另抽公共包） | 依赖方向"Gazebo 层→核心层"架构上顺；仅一个跨包需求，抽包过度设计 |
+| 类型层去 ROS 化 | `ConeRecord` 等核心类型用纯 POD，ROS 消息转换放独立头文件 | 避免 has_gazebo 依赖 has_core 时拖入 rclcpp 全家桶 |
+| 跨包方案 | has_gazebo 直接依赖 has_core（不另抽公共包） | 依赖方向"Gazebo 层→核心层"架构上顺；仅一个跨包需求，抽包过度设计 |
 | Python 侧 | 不纳入（xacro/rqt/launch 继续自行读 YAML） | Python 解析本身简洁；placement"单一参数源"靠共读 launch.yaml 保证 |
 | launch.yaml 解析 | 独立 `LaunchConfig` 工具类（路径定位 + 类型安全取值），TrackProvider 是其调用方之一 | 客户不只 track（如 RacecarCorePlugin 的 control_snapshot） |
 | mask 噪声层 | 远期；作用于**蓝图系、变换之前**，消费端显式申请，seed 可复现 | 各坐标系拿到自洽的同一份扰动；真值消费者不受污染 |
@@ -59,13 +59,13 @@ TrackProvider
     JSON start_pose 与 mid_points 解析落地；三个既有消费者已切到 `Load()` + `GetCones(Frame::World)`
 - [x] **第 3 期：消费者迁移** ✅ 2026-07-26
   - 4 处 start_pose 手写解析收编（GlobalMapMarkerNode、PlanningSimulatorNode、TFPubNode、RacecarCorePlugin）
-  - hps_gazebo → hps_core 依赖落地；ConeContactPlugin 改"启动绑定 + ID 成员判定"；删除两处死 `<type>` 标签
+  - has_gazebo → has_core 依赖落地；ConeContactPlugin 改"启动绑定 + ID 成员判定"；删除两处死 `<type>` 标签
   - 实现记录：实际收编 5 处（审计时发现 CurrentPosePubNode 也在直读 start_pose）；
     GlobalMapMarkerNode 直接改用 `GetCones(Frame::Map)`，整个手写变换层删除；
     RacecarCorePlugin 的 control_snapshot 一并迁移到 LaunchConfig（yamlConfig 成员移除）；
     ConeContactPlugin 绑定数不足时启动告警（暴露 JSON/world 错位）；headless 冒烟通过
 - [x] **第 4 期：schema 硬性落地** ✅ 2026-07-26
-  - 构建期：`hps build` 跑 jsonschema 校验 + 语义校验（锥桶 name 全局唯一、track_name == 文件名、坐标合理性）
+  - 构建期：`has build` 跑 jsonschema 校验 + 语义校验（锥桶 name 全局唯一、track_name == 文件名、坐标合理性）
   - 运行期：TrackProvider 结构校验（手写字段检查）；JSON/YAML mtime 过期告警兜底
   - 实现记录：`src/tools/track/validate_tracks.py`（jsonschema 未安装时退化为内置结构检查并提示，
     语义校验始终执行；现有 14 条赛道全部通过）；TrackProvider 增加 name 非空/唯一 fail-fast

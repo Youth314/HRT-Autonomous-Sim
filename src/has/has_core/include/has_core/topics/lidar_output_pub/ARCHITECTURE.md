@@ -36,7 +36,7 @@
 - 文件：`has_core/common/MapLoader.hpp`
 - 类：`has::common::MapLoader`
 - 功能：
-  1. 从 `HPS_CONFIG_DIR/launch.yaml` 读取 `track.name`
+  1. 从 `HAS_CONFIG_DIR/launch.yaml` 读取 `track.name`
   2. 自动加载 `has_description/tracks/<scope>/<track>.track.json`
   3. 将现有赛道 JSON 字段转换为 `std::vector<ConeRecord>`
 
@@ -129,7 +129,7 @@
 
 ### 6.1 运行配置（轨迹选择）
 
-- 来源：`HPS_CONFIG_DIR/launch.yaml`
+- 来源：`HAS_CONFIG_DIR/launch.yaml`
 - 关键字段：`track.name`
 
 ### 6.2 地图处理配置
