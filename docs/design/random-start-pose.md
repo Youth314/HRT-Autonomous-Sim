@@ -8,19 +8,19 @@
 
 ## 1. 核心架构：写 launch.yaml 一个点，下游全统一
 
-发车位姿的消费方有两类，但都只认 `${HPS_CONFIG_DIR}/launch.yaml` 的 `track.start_pose`：
+发车位姿的消费方有两类，但都只认 `${HAS_CONFIG_DIR}/launch.yaml` 的 `track.start_pose`：
 
 | 消费方 | 读取方式 |
 |---|---|
 | `load_racecar.launch.py`（spawn） | 直接读 launch.yaml |
 | `RacecarCorePlugin`（控制器初态）+ TF/真值各节点（map 原点等） | 经 `TrackProvider`（内部读 launch.yaml 覆盖） |
 
-因此随机化的正确做法是**覆写 launch.yaml 的 `track.start_pose`**：spawn 与 TrackProvider 读同一文件，值必然一致，下游零改动。承担者是 hps_core 新增的 `randomize_start_pose_node`。
+因此随机化的正确做法是**覆写 launch.yaml 的 `track.start_pose`**：spawn 与 TrackProvider 读同一文件，值必然一致，下游零改动。承担者是 has_core 新增的 `randomize_start_pose_node`。
 
 ```
 randomize_start_pose_node（/randomize_start_pose 服务）
   │  base = TrackProvider.GetBlueprintStartPose()（track.json 蓝图，稳定基准）
-  │  ranges = hps_core/config/start_pose_random.yaml
+  │  ranges = has_core/config/start_pose_random.yaml
   │  车体系采样(lateral/longitudinal/yaw) → world 位姿
   ▼
 覆写 launch.yaml 的 track.start_pose
@@ -41,7 +41,7 @@ load_racecar（spawn）/ TrackProvider（控制器、map 原点）→ 读同一�
 
 ## 3. 为什么不做"启动时自动随机化"（launch 屏障的教训）
 
-最初设想"路径一"：hps_core.launch.py 先起节点，再用 OpaqueFunction 阻塞调服务，保证 spawn 前写盘。**实测在 Humble 行不通**：
+最初设想"路径一"：has_core.launch.py 先起节点，再用 OpaqueFunction 阻塞调服务，保证 spawn 前写盘。**实测在 Humble 行不通**：
 
 1. **OpaqueFunction 不支持 async**（`execute` 直接把返回值当动作列表迭代，返回协程即报 `'coroutine' object is not iterable`）；
 2. **同步阻塞会饿死事件循环**：`subprocess.run` 卡住 launch 的 asyncio 事件循环，此前入队的 Node 动作（randomize 节点）进程永远起不来，服务不可达 → 实测重试 10 次全部超时后 fail-fast 关停；
@@ -53,10 +53,10 @@ load_racecar（spawn）/ TrackProvider（控制器、map 原点）→ 读同一�
 
 | 模式 | 节点来源 | 触发 |
 |---|---|---|
-| GUI（`hps run`） | `launch_hps.launch.py` 以 `IfCondition(use_gui)` 会话级常驻 | rqt 按钮每点一次调一次 `/randomize_start_pose` |
-| Headless（`hps run --gui false`） | **不自动起**，agent 按需 | `ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true`（一次性随机化后退出） |
+| GUI（`has run`） | `launch_has.launch.py` 以 `IfCondition(use_gui)` 会话级常驻 | rqt 按钮每点一次调一次 `/randomize_start_pose` |
+| Headless（`has run --gui false`） | **不自动起**，agent 按需 | `ros2 run has_core randomize_start_pose_node --ros-args -p randomize_on_start:=true`（一次性随机化后退出） |
 
-headless 不常驻的原因：若 launch_hps 两模式都起节点，而 agent 又自己起 `--once` 节点，同一服务名会出现两个 server，RMW 层冲突。"谁需要谁起"。
+headless 不常驻的原因：若 launch_has 两模式都起节点，而 agent 又自己起 `--once` 节点，同一服务名会出现两个 server，RMW 层冲突。"谁需要谁起"。
 
 GUI 按钮响应后会把服务返回的位姿注册进 `current_config`，保证 StartSim 落盘与本次随机一致。
 
@@ -71,7 +71,7 @@ GUI 按钮响应后会把服务返回的位姿注册进 `current_config`，保�
       seed: -1         # >=0 可复现（同一基准下序列固定）；-1/缺省 时间播种
   ```
 
-- **系统配置**（`hps_core/config/start_pose_random.yaml`，只读采样参数，GUI「配置」按钮打开）：
+- **系统配置**（`has_core/config/start_pose_random.yaml`，只读采样参数，GUI「配置」按钮打开）：
 
   ```yaml
   lateral_range: [-1.5, 1.5]        # 车体系横向（垂直车头，+左），米
@@ -82,12 +82,12 @@ GUI 按钮响应后会把服务返回的位姿注册进 `current_config`，保�
 ## 6. 使用示例
 
 ```bash
-# GUI：hps run → 勾选...（点击「随机初始化位姿」按钮）→ StartSim
+# GUI：has run → 勾选...（点击「随机初始化位姿」按钮）→ StartSim
 
 # Headless 自动化
 source scripts/setup.sh
-ros2 run hps_core randomize_start_pose_node --ros-args -p randomize_on_start:=true
-hps run --gui false
+ros2 run has_core randomize_start_pose_node --ros-args -p randomize_on_start:=true
+has run --gui false
 
 # 或固定 seed 复现
 # 在 launch.yaml 写 track.start_pose_random.seed: 42 后执行上面两条命令

@@ -1,7 +1,7 @@
 # 时间戳系统现状盘点
 
 - 状态：现状盘点（2026-08）；全数据链已启用 `use_sim_time`（`/clock` 桥 + yaml 开关 + create_timer），动态 TF 固定 sim 戳，`timestamp_source` 配置已移除
-- 相关代码：hps_gazebo 的 `OdomPubPlugin`；hps_core 的 `CurrentPosePubNode` / `INSOutputPubNode` / `LidarOutputPubNode` / `SenseConeBBoxPubNode` / `FinalWaypointsPubNode` / `RacecarMeshPubNode` / `ConeMeshPubNode` / `GroundTruthPubNode` / `TFPubNode` / `EcuMsgPubNode`；ros_gz_bridge；`base.sdf.xacro` SceneBroadcaster
+- 相关代码：has_gazebo 的 `OdomPubPlugin`；has_core 的 `CurrentPosePubNode` / `INSOutputPubNode` / `LidarOutputPubNode` / `SenseConeBBoxPubNode` / `FinalWaypointsPubNode` / `RacecarMeshPubNode` / `ConeMeshPubNode` / `GroundTruthPubNode` / `TFPubNode` / `EcuMsgPubNode`；ros_gz_bridge；`base.sdf.xacro` SceneBroadcaster
 
 ## 1. 时间基准定义
 
@@ -9,8 +9,8 @@
 - **墙钟**：未启用 use_sim_time 的节点 `now()`（`RCL_SYSTEM_TIME`，即系统时间）。
 - **stamp=0**：静态 TF / 未设置时间戳的消息。
 - 全链路时钟统一：已桥接 `/world/default_world/clock`（gz.msgs.Clock）→ ROS `/clock`，数据链节点启用 `use_sim_time`
-  （`HPS_CONFIG_DIR/launch.yaml` 顶层键 `use_sim_time`，rqt GUI「跟随仿真时间」可配置），其 `now()` / `create_timer`
-  即 sim 时间，暂停时同步冻结。未启用 use_sim_time 的节点（rqt 控制面板、hps_testing、foxglove_bridge、
+  （`HAS_CONFIG_DIR/launch.yaml` 顶层键 `use_sim_time`，rqt GUI「跟随仿真时间」可配置），其 `now()` / `create_timer`
+  即 sim 时间，暂停时同步冻结。未启用 use_sim_time 的节点（rqt 控制面板、has_testing、foxglove_bridge、
   parameter_bridge）仍为墙钟。
 
 ## 2. 全量话题时间戳来源
@@ -53,7 +53,7 @@ info.simTime (gz)                              /core/set_pose
    ├─ /core/ground_truth
    └─ 动态 TF map→base_link（odom 戳）
 
-墙钟链（rqt 控制面板、hps_testing、foxglove_bridge、parameter_bridge）
+墙钟链（rqt 控制面板、has_testing、foxglove_bridge、parameter_bridge）
 ── 不参与 sim 时钟，交互/工具节点
 ```
 
@@ -93,8 +93,8 @@ info.simTime (gz)                              /core/set_pose
 
 ### 8.2 实现
 
-- `hps_core/common/DelayedPublisher.hpp`：纯缓冲工具（按 `release_stamp` 放行、零阶保持、不阻塞，规避单线程 executor 饿死订阅回调）。节点算好一帧后 `Push(msg, source_stamp+δ)`，每 tick `GetDue(this->now())` 取应发帧；`δ=0` 时透明直通。暂停时 `now()` 冻结 + 定时器不触发 → 缓冲自然停发。
-- `hps_core/common/DelayConfig.hpp`：`delay:{mode, fixed_ms}` 纯解析（不涉及文件 IO，文件加载走各节点 `LoadPackageYaml`）。
+- `has_core/common/DelayedPublisher.hpp`：纯缓冲工具（按 `release_stamp` 放行、零阶保持、不阻塞，规避单线程 executor 饿死订阅回调）。节点算好一帧后 `Push(msg, source_stamp+δ)`，每 tick `GetDue(this->now())` 取应发帧；`δ=0` 时透明直通。暂停时 `now()` 冻结 + 定时器不触发 → 缓冲自然停发。
+- `has_core/common/DelayConfig.hpp`：`delay:{mode, fixed_ms}` 纯解析（不涉及文件 IO，文件加载走各节点 `LoadPackageYaml`）。
 
 ### 8.3 覆盖话题与参考戳
 

@@ -3,8 +3,8 @@
 !scripts/
 !scripts/**
 !src/
-!src/hps/
-!src/hps/**
+!src/has/
+!src/has/**
 !src/tools/
 !src/tools/**
 

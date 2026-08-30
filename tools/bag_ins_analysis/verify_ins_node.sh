@@ -11,10 +11,10 @@
 #   bash tools/bag_ins_analysis/verify_ins_node.sh [录制秒数]
 #
 # 产物：
-#   ${HPS_WS_PATH}/.sim_log/verify/records/sim_run/bag/   （rosbag2，供 extract_ins.py）
+#   ${HAS_WS_PATH}/.sim_log/verify/records/sim_run/bag/   （rosbag2，供 extract_ins.py）
 set -u
 
-WS="${HPS_WS_PATH:?需要 HPS_WS_PATH（source scripts/setup.sh）}"
+WS="${HAS_WS_PATH:?需要 HAS_WS_PATH（source scripts/setup.sh）}"
 DURATION_S="${1:-60}"
 REC_BAG="${WS}/.sim_log/verify/records/sim_run/bag"
 export ROS_LOG_DIR="${WS}/.sim_log/ros_log"
@@ -25,7 +25,7 @@ rm -rf "${REC_BAG}"
 echo "[verify] 启动 mock odom（100Hz）+ ins_output_pub_node…"
 python3 "${WS}/tools/bag_ins_analysis/mock_odom_pub.py" > "${WS}/.sim_log/verify/mock.log" 2>&1 &
 MOCK_PID=$!
-ros2 run hps_core ins_output_pub_node --ros-args -p publish_rate:=100 \
+ros2 run has_core ins_output_pub_node --ros-args -p publish_rate:=100 \
     > "${WS}/.sim_log/verify/ins_node.log" 2>&1 &
 INS_PID=$!
 

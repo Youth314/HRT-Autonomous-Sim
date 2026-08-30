@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const toolRoot = path.resolve(workspaceRoot, 'tools/track-editor');
-const inputDir = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(workspaceRoot, 'src/hps/hps_description/tracks/default');
+const inputDir = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(workspaceRoot, 'src/has/has_description/tracks/default');
 const outputDir = process.argv[3] ? path.resolve(process.argv[3]) : inputDir;
 const publicTrackDir = path.resolve(toolRoot, 'public/project-data/tracks');
 const projectConfigPath = path.resolve(toolRoot, 'public/project-config.json');
@@ -19,10 +19,10 @@ function toTrackOptionId(dirPath, fileName) {
   return trackId;
 }
 
-// schema / 规格 / 黄金测试向量的唯一源在 hps_core，此处单向拷贝进 editor
+// schema / 规格 / 黄金测试向量的唯一源在 has_core，此处单向拷贝进 editor
 // （editor 源码不得直接引用工作区路径，同步只经本适配脚本）。
 async function syncSchemaFromHpsCore() {
-  const schemaSourceDir = path.resolve(workspaceRoot, 'src/hps/hps_core/schemas');
+  const schemaSourceDir = path.resolve(workspaceRoot, 'src/has/has_core/schemas');
   const schemaTargetDir = path.resolve(toolRoot, 'src/schema');
   const syncFiles = ['track.schema.json', 'track_path_spec.md', 'testdata/path_golden.json'];
 
@@ -63,16 +63,16 @@ async function main() {
   }
 
   const config = {
-    appTitle: 'HPS Track Editor',
+    appTitle: 'HAS Track Editor',
     inputDir: path.relative(workspaceRoot, inputDir).replaceAll('\\', '/'),
     outputDir: path.relative(workspaceRoot, outputDir).replaceAll('\\', '/'),
-    schemaPath: 'src/hps/hps_core/schemas/track.schema.json',
+    schemaPath: 'src/has/has_core/schemas/track.schema.json',
     defaultTrackId: trackOptions[0]?.id,
     trackOptions,
     notes: [
       '此文件由 scripts/generate-project-config.mjs 自动生成。',
       '如果项目 track 目录变化，请重新运行生成脚本。',
-      '默认扫描 hps_description/tracks/default 中的 *.track.json 文件。',
+      '默认扫描 has_description/tracks/default 中的 *.track.json 文件。',
     ],
   };
 

@@ -1,7 +1,7 @@
 # 新老仿真功能对比与迁移取舍
 
 > 老仿真：`/home/youth/HRT/Simulation/Simulation_ws`（自称 `ignition_sim`，EUFS Sim 2.0 的 Gazebo Fortress 移植 + HRT 深度魔改版）
-> 新仿真：本工作空间 `HPS_ws`（HRT Perception Sim，全自研）
+> 新仿真：本工作空间 `HPS_ws`（HRT Autonomous Sim，全自研）
 >
 > 本文档记录两代仿真的功能对比结论，作为"以新仿真为基础开发、对老仿真取其精华去其糟粕"的迁移依据。
 > 调研日期：2026-07-26。老仿真路径以 `Simulation_ws/src/` 为根简写。
@@ -13,14 +13,14 @@
 | 维度 | 老仿真 Simulation_ws | 新仿真 HPS_ws |
 |---|---|---|
 | 血统 | EUFS Sim 2.0 → Fortress 移植 + 补丁式魔改 | HRT 全自研，原生 Fortress + ros_gz |
-| 车辆运动 | "幽灵车"：link 全部 `kinematic` + `collide_bitmask 0`，解析自行车模型积分后直接写 Pose（`eufs_racecar/sdf/eufs_base.sdf.xacro`、`eufs_plugins/gazebo_race_car_model/src/gazebo_ros_race_car_model.cpp`） | 车辆 `static`，自研四段可插拔动力学链 Executor→Tire→Force→Integrator（`src/hps/hps_gazebo/include/hps_gazebo/racecar/control/`），另留 `GazeboPhysicsIntegrator` 走 DART 的备选后端 |
+| 车辆运动 | "幽灵车"：link 全部 `kinematic` + `collide_bitmask 0`，解析自行车模型积分后直接写 Pose（`eufs_racecar/sdf/eufs_base.sdf.xacro`、`eufs_plugins/gazebo_race_car_model/src/gazebo_ros_race_car_model.cpp`） | 车辆 `static`，自研四段可插拔动力学链 Executor→Tire→Force→Integrator（`src/has/has_gazebo/include/has_gazebo/racecar/control/`），另留 `GazeboPhysicsIntegrator` 走 DART 的备选后端 |
 | 动力学模型 | DynamicBicycle（Pacejka + 低速运动学混合，`eufs_models/src/dynamic_bicycle.cpp`）/ PointMass | Pacejka 四轮独立 + 载荷转移 + 摩擦圆（`tires/models/DefaultTireModel.hpp`），策略注册表工厂（`src/racecar/control/RacecarModelFactory.cpp`），另有神经动力学实验线 |
-| 车辆描述 | URDF/SDF 双轨方案（同一配置跑两次 xacro，`eufs_racecar/launch/load_car.launch.py`） | 纯 SDF + xacro，参数收敛到唯一 `src/hps/hps_description/config/racecar.yaml` |
-| 赛道信源 | png/csv/launch/world 四格式互转（`eufs_tracks/src/eufs_tracks/ConversionTools.py`，2011 行） | `*.track.json` 唯一信源（schema：`src/hps/hps_core/schemas/track.schema.json`），运行期 xacro 直接加载（JSON 是 YAML 合法子集）生成 world，C++ 侧经 `TrackProvider` 读取 |
-| 感知模拟 | `gazebo_cone_ground_truth`（FOV 裁剪 + 颜色缺失 + 距离指数噪声）+ `simulate_perception`（全局累积建图 → `/lidar_output`） | `/lidar_output`（增量建图 + 三类 TTL 噪声，`src/hps/hps_core/src/topics/lidar_output_pub/`）+ `/sense_cone_bbox`（单帧检测） |
+| 车辆描述 | URDF/SDF 双轨方案（同一配置跑两次 xacro，`eufs_racecar/launch/load_car.launch.py`） | 纯 SDF + xacro，参数收敛到唯一 `src/has/has_description/config/racecar.yaml` |
+| 赛道信源 | png/csv/launch/world 四格式互转（`eufs_tracks/src/eufs_tracks/ConversionTools.py`，2011 行） | `*.track.json` 唯一信源（schema：`src/has/has_core/schemas/track.schema.json`），运行期 xacro 直接加载（JSON 是 YAML 合法子集）生成 world，C++ 侧经 `TrackProvider` 读取 |
+| 感知模拟 | `gazebo_cone_ground_truth`（FOV 裁剪 + 颜色缺失 + 距离指数噪声）+ `simulate_perception`（全局累积建图 → `/lidar_output`） | `/lidar_output`（增量建图 + 三类 TTL 噪声，`src/has/has_core/src/topics/lidar_output_pub/`）+ `/sense_cone_bbox`（单帧检测） |
 | 碰撞检测 | 实质不存在（ghost 车 `collide_bitmask 0`，撞锥桶无反馈） | contact sensor + static 锥桶方案（DART 计算接触；早期"bullet 可算 static-static 接触"系 DART 时代误标，2026-08 实证 bullet contact 特征缺失，见 [cone-collision-detection.md](cone-collision-detection.md)） |
-| 状态机 | FSAC 语义 AS/AMI 状态机（`eufs_plugins/gazebo_race_car_model/src/state_machine.cpp`） | 通用车辆生命周期状态机（`src/hps/hps_core/include/hps_core/racecar/RacecarStateMachine.hpp`），无 mission 概念 |
-| 配置管理 | GUI 滑条 → 重写 csv/launch 的脆弱流程 | 用户配置（`${HPS_CONFIG_DIR}/launch.yaml`）与系统配置（包内 YAML）硬性分层 |
+| 状态机 | FSAC 语义 AS/AMI 状态机（`eufs_plugins/gazebo_race_car_model/src/state_machine.cpp`） | 通用车辆生命周期状态机（`src/has/has_core/include/has_core/racecar/RacecarStateMachine.hpp`），无 mission 概念 |
+| 配置管理 | GUI 滑条 → 重写 csv/launch 的脆弱流程 | 用户配置（`${HAS_CONFIG_DIR}/launch.yaml`）与系统配置（包内 YAML）硬性分层 |
 | 文档 | 中文 README 详尽但多处与代码脱节 | guides/design ADR 分类，感知节点带 ARCHITECTURE.md |
 
 **核心判断**：新仿真在架构上全面胜出（动力学链、配置管理、噪声框架、文档、碰撞检测都更好），不存在"老仿真整体更强的子系统"。但老仿真在**功能完整度**上有一批新仿真尚未覆盖的东西，即下文的"精华"。
@@ -54,8 +54,8 @@
 - **老仿真实现**：`eufs_sensors/`——单一 `config/fortress_sensors.yaml` 驱动 `sdf/` 与 `urdf/` 两套 xacro
   - **海康双目相机**（hik_left/right，`eufs_sensors/sdf/camera.sdf.xacro`）：真实标定内参，高斯噪声 stddev 0.007，输出 `/cam_left`、`/cam_right` + `/camera_info`
   - 禾赛 AT128 激光雷达（`sdf/lidar.sdf.xacro`）：真实参数（注意其 xacro 里噪声 stddev 硬编码 0.01 覆盖了 yaml 的 0.001——迁移时别继承这个 bug）
-- **新仿真现状**：**无相机**（README-DEV 开发计划中的 TODO）；激光雷达为通用参数（640×64 线，`src/hps/hps_description/config/racecar.yaml` 的 sensors 段）
-- **迁移建议**：双目相机的 SDF 定义与标定内参可直接搬进 `racecar.sdf.xacro` + `racecar.yaml`，桥接规则补进 `src/hps/hps_core/config/ros_gz_bridge.yaml`
+- **新仿真现状**：**无相机**（README-DEV 开发计划中的 TODO）；激光雷达为通用参数（640×64 线，`src/has/has_description/config/racecar.yaml` 的 sensors 段）
+- **迁移建议**：双目相机的 SDF 定义与标定内参可直接搬进 `racecar.sdf.xacro` + `racecar.yaml`，桥接规则补进 `src/has/has_core/config/ros_gz_bridge.yaml`
 
 ### 2.4 感知噪声的"距离指数模型"
 
@@ -64,7 +64,7 @@
   - 与激光雷达常数噪声按 `camera_noise_percentage` 加权融合，写入消息 `covariance`
   - FOV 裁剪思路也值得参考：lidar 可见 ∩ 相机不可见 → 归入无色锥桶（`unknown_color_cones`），模拟真实感知的颜色缺失（`fovCones()`）
   - ⚠️ 注意老仿真当前 `eufs_plugins/sdf/eufs_plugins.sdf.xacro` 里这些噪声参数全配 0，即实际被关掉了——参数值要用代码里的默认/注释值
-- **新仿真现状**：`/lidar_output` 的位置噪声是固定高斯 σ=0.1（`src/hps/hps_core/config/lidar_output_pub.yaml`）；`/sense_cone_bbox` 的噪声接口**预留未实现**（`src/hps/hps_core/src/topics/sense_cone_bbox_pub/`）
+- **新仿真现状**：`/lidar_output` 的位置噪声是固定高斯 σ=0.1（`src/has/has_core/config/lidar_output_pub.yaml`）；`/sense_cone_bbox` 的噪声接口**预留未实现**（`src/has/has_core/src/topics/sense_cone_bbox_pub/`）
 - **迁移建议**：在新仿真已有的 TTL 噪声框架里增加"距离相关"噪声模式，参数从老仿真抄；正好可以用它填 `sense_cone_bbox` 的噪声空缺
 
 ### 2.5 转向零偏（Steer Offset）——HRT 实战经验产物
@@ -72,7 +72,7 @@
 - **老仿真实现**：launcher GUI 滑条 -30~30 → **-3.0°~+3.0°** 转向机械零点偏移（`eufs_launcher/src/eufs_launcher/LauncherModule.py` 的 `get_steer_offset_deg()`），一路作为 ROS 参数注入 `eufs_control/src/command_publisher.cpp`
 - **用途**：赛场跑完直线后回放数据包，在仿真里标定转向零偏，省实车试错
 - **新仿真现状**：无
-- **迁移建议**：实现成本极低——`racecar.yaml` 执行器段加一个偏置参数（`executors/models/BicycleExecutorModel` 应用），`hps_rqt_launch` 加一个滑条/SpinBox
+- **迁移建议**：实现成本极低——`racecar.yaml` 执行器段加一个偏置参数（`executors/models/BicycleExecutorModel` 应用），`has_rqt_launch` 加一个滑条/SpinBox
 
 ### 2.6 初始位姿噪声 + 锥桶位置噪声
 
@@ -86,14 +86,14 @@
 
 - **老仿真赛道**（`eufs_tracks/`，14 条）：`acceleration`、`skidpad`、`small_track`、`big_track`、`comp_2021`、**`RACEMAP_24D`**（HRT 24 赛季实车赛道）等
 - **导出工具**：`eufs_tracks/src/eufs_tracks/track_gen.py`（849 行）——SDF 反解 CSV、**`generate_midpoints()` 生成赛道中线**、`plot_track()` 绘图、样条平滑
-- **新仿真现状**：13 条赛道（`src/hps/hps_description/tracks/default/`），主要是 fsd_racetrack 系列 + acceleration + figure8；**缺标准 skidpad**（需确认 figure8 是否等价）、缺 RACEMAP_24D
+- **新仿真现状**：13 条赛道（`src/has/has_description/tracks/default/`），主要是 fsd_racetrack 系列 + acceleration + figure8；**缺标准 skidpad**（需确认 figure8 是否等价）、缺 RACEMAP_24D
 - **迁移建议**：用 `track_gen.py` 把 RACEMAP_24D、skidpad、comp_2021 导出坐标，转成 `*.track.json`。`generate_midpoints()` 的中线逻辑对新仿真 track schema 的可选 `mid_points[]` 字段正好有用
 
 ### 2.8 一键拉起算法栈联调（取思路，去实现）
 
 - **老仿真实现**：MissionControlGUI（`eufs_rqt/src/eufs_rqt/MissionControlGUI.py`）选任务后 `spawn_in_terminal()` 起 gnome-terminal → tmux 四分屏拉起 `hrt_sense` / `lidar_slam` / `pathplanninga` / `control` 全栈（脚本：`eufs_launcher/scripts/{acceleration,skidpad,tracka,trackb}`）
 - **糟粕部分**：gnome-terminal 硬依赖、tmux 会话名硬编码、**`/home/hrt/hrt_25/install/...` 绝对路径硬编码**（rviz 配置，换机器即失效）
-- **迁移建议**：能力值得要，实现全部重做——用 ROS 2 launch 文件 + 环境变量定位算法栈工作空间，接进 `hps_rqt_control` 或 launch.yaml 开关
+- **迁移建议**：能力值得要，实现全部重做——用 ROS 2 launch 文件 + 环境变量定位算法栈工作空间，接进 `has_rqt_control` 或 launch.yaml 开关
 
 ### 2.9 干湿地参数预设
 
@@ -102,9 +102,9 @@
 
 ### 2.10 其他小项
 
-- **ECU_Msgs 周期发送**：老仿真 MissionControlGUI 的 ECU_Msgs 复选框以 50 Hz 持续发 `can_msgs/EcuMsg` 模拟 RES；新仿真 `EcuMsgPubNode`（`src/hps/hps_core/src/racecar/EcuMsgPubNode.cpp`）只在 START 时发一次。如算法侧依赖持续心跳，需对齐行为
-- **INS 字段对照文档**：老仿真 `eufs_plugins/ins_plugin/INSOutput_field_mapping.md` 明确记录了 `INSOutput` 哪些字段是真值/硬编码/留空。新仿真 `INSOutputPubNode`（`src/hps/hps_core/src/topics/INSOutputPubNode.cpp`）走同类合成路线（同样的 35°N/122°E 基准），各字段的坐标系/单位/符号按硬件 Asensing CAN 协议约定，见 [ins-output-data-interface.md](ins-output-data-interface.md)——迁移算法时应对照该文档核对字段语义一致性，避免算法在两代仿真间行为不一致
-- **实时车速显示**：老仿真 MissionControlGUI 有 SpeedDisplay（订阅 `/ground_truth/state`）；新仿真 `hps_rqt_control` 可加一个订阅 `/sim/odom` 的等价显示
+- **ECU_Msgs 周期发送**：老仿真 MissionControlGUI 的 ECU_Msgs 复选框以 50 Hz 持续发 `can_msgs/EcuMsg` 模拟 RES；新仿真 `EcuMsgPubNode`（`src/has/has_core/src/racecar/EcuMsgPubNode.cpp`）只在 START 时发一次。如算法侧依赖持续心跳，需对齐行为
+- **INS 字段对照文档**：老仿真 `eufs_plugins/ins_plugin/INSOutput_field_mapping.md` 明确记录了 `INSOutput` 哪些字段是真值/硬编码/留空。新仿真 `INSOutputPubNode`（`src/has/has_core/src/topics/INSOutputPubNode.cpp`）走同类合成路线（同样的 35°N/122°E 基准），各字段的坐标系/单位/符号按硬件 Asensing CAN 协议约定，见 [ins-output-data-interface.md](ins-output-data-interface.md)——迁移算法时应对照该文档核对字段语义一致性，避免算法在两代仿真间行为不一致
+- **实时车速显示**：老仿真 MissionControlGUI 有 SpeedDisplay（订阅 `/ground_truth/state`）；新仿真 `has_rqt_control` 可加一个订阅 `/sim/odom` 的等价显示
 
 ---
 
@@ -128,7 +128,7 @@
 - **圈速计时 / 性能统计**：两边都只有消息定义（老仿真 `eufs_msgs/LapStats.msg`），无运行时实现
 - **完赛自动判定**：新仿真 COMPLETE 事件无触发源；老仿真靠算法侧发 `/ros_can/mission_completed`
 - **批量实验编排**：新仿真有原料（`--gui false` 无人值守 + `command_replay_node` 回放 + debug snapshot CSV），但无编排脚本
-- **IMU 桥接**：新仿真物理 IMU 已删除（2026-08，幽灵车下无意义且零消费者，见 [coordinate-system.md](coordinate-system.md)）；将来算法若需 IMU，走 hps_core 合成路线（仿 INSOutput 从 odom 派生）
+- **IMU 桥接**：新仿真物理 IMU 已删除（2026-08，幽灵车下无意义且零消费者，见 [coordinate-system.md](coordinate-system.md)）；将来算法若需 IMU，走 has_core 合成路线（仿 INSOutput 从 odom 派生）
 
 ---
 

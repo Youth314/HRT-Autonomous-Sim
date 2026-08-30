@@ -1,7 +1,7 @@
 # 设计决策：车-锥桶碰撞检测
 
 - 状态：已实施（2026-07）
-- 相关代码：`hps_gazebo/ConeContactPlugin`、`hps_description/models/cones/*`、`racecar.sdf.xacro` 的 `chassis_collision`（包络盒）与 `cone_contact_sensor`、`base.sdf.xacro` 的 contact-system、`ros_gz_bridge.yaml` 的 `/sim/cone_collision`
+- 相关代码：`has_gazebo/ConeContactPlugin`、`has_description/models/cones/*`、`racecar.sdf.xacro` 的 `chassis_collision`（包络盒）与 `cone_contact_sensor`、`base.sdf.xacro` 的 contact-system、`ros_gz_bridge.yaml` 的 `/sim/cone_collision`
 
 ## 背景与需求
 

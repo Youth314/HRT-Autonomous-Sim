@@ -30,7 +30,7 @@
     track_mode: track_a   # track_a=建图（缺省）；track_b=定位
   ```
 
-- **系统配置**：`hps_core/config/lidar_output_pub.yaml` 的 `position_noise` 段——TrackB 全局图的一次性位置噪声参数（`mode`/`seed`/`stddev`），seed ≥ 0 时噪声可复现（A/B 对比）。
+- **系统配置**：`has_core/config/lidar_output_pub.yaml` 的 `position_noise` 段——TrackB 全局图的一次性位置噪声参数（`mode`/`seed`/`stddev`），seed ≥ 0 时噪声可复现（A/B 对比）。
 - **fail-fast**：map 锚点必需蓝图 `start_pose`，track.json 缺失时 `TrackProvider::Load()` 直接返回错误。
 - 未知取值静默回退 `track_a`（TrackProvider 无日志设施，且取值来自 GUI 二选一单选按钮）。
 

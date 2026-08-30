@@ -1,0 +1,39 @@
+# sense_cone_bbox_pub 仿真感知配置
+lidar:
+  # 雷达安装位姿不再在此定义：唯一真源为 has_description/config/racecar.yaml 的
+  # sensors.lidar（相对 base_link/CG），本节点运行时直读，见 docs/design/coordinate-system.md。
+
+  # 雷达可见范围
+  range_min: 0.0
+  range_max: 20.0
+  fov_deg: 120.0
+
+bbox:
+  # /sense_cone_bbox 的检测框尺寸固定由配置文件给出，不直接复用 track.json 中的 size。
+  size:
+    x: 0.2
+    y: 0.2
+    z: 0.5
+
+# 位置噪声（lidar 系，每帧白噪声，检测器抖动语义）
+# 1) none: 无位置噪声
+# 2) normal: 高斯白噪声，每帧重新采样
+noise:
+  mode: normal
+  # 固定整数 seed 时噪声序列可复现；-1 或缺省表示随机播种
+  seed: -1
+  stddev:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+
+publish:
+  # 时间戳策略（use_sim_time 下节点时钟即 sim 时间，无需在此配置）：
+  # 无延迟时 header.stamp = 节点 now()（sim 时间）；delay>0 时强制用 /sim/odom 的 sim 源戳。
+
+# /sense_cone_bbox 输出延迟（模拟感知链路时延；v1 仅固定延迟，sim 时间基准）。
+# 注意：delay 启用时输出时间戳强制使用 /sim/odom 的 sim 时间戳，否则
+#       "送达时刻 − 消息戳"混用两个时钟，数据年龄不可测。
+delay:
+  mode: none        # none=关闭；fixed=固定延迟
+  fixed_ms: 0       # 毫秒；0 即直通

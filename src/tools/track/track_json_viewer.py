@@ -60,9 +60,9 @@ class TrackJsonViewer:
         plt.show()
 
 def main():
-    workspace_root = os.getenv('HPS_WS_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
+    workspace_root = os.getenv('HAS_WS_PATH') or os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
     # 从环境变量获取赛道的 json 文件目录
-    json_file_dir = os.path.join(workspace_root, 'src', 'hps', 'hps_description', 'tracks', 'default')
+    json_file_dir = os.path.join(workspace_root, 'src', 'has', 'has_description', 'tracks', 'default')
 
     track_name = 'fsd_racetrack_6' # 赛道名称
     json_file_path = os.path.join(json_file_dir, f'{track_name}.track.json')

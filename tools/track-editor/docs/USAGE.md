@@ -2,7 +2,7 @@
 
 ## 1. 工具定位
 
-Track Editor 是一个本地 Web 工具，用于可视化编辑 HPS 风格的 `*.track.json` 文件。
+Track Editor 是一个本地 Web 工具，用于可视化编辑 HAS 风格的 `*.track.json` 文件。
 
 当前重点是：
 
@@ -39,7 +39,7 @@ npm run generate:project-config
 ```
 
 它会读取项目中的赛道目录，并生成供编辑器使用的静态清单；同时从
-`src/hps/hps_core/schemas/` 同步 schema 与曲线规格的只读副本到 `src/schema/`
+`src/has/has_core/schemas/` 同步 schema 与曲线规格的只读副本到 `src/schema/`
 （供开发参考，不影响使用流程，勿手改）。
 
 如果你的赛道目录或导出提示目录不同，可以直接运行：

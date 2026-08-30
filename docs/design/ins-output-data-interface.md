@@ -1,13 +1,13 @@
 # 设计决策：/INSOutput 数据接口（模拟 Asensing INS570D）
 
 - 状态：已实施（2026-08）
-- 相关代码：`src/hps/hps_core/src/topics/INSOutputPubNode.cpp`、`src/hps/hps_core/config/ins_output_pub.yaml`、`src/ins_msgs/msg/INSOutput.msg`、`src/ins_msgs/msg/RPYAngle.msg`
+- 相关代码：`src/has/has_core/src/topics/INSOutputPubNode.cpp`、`src/has/has_core/config/ins_output_pub.yaml`、`src/ins_msgs/msg/INSOutput.msg`、`src/ins_msgs/msg/RPYAngle.msg`
 - 硬件依据：仓库根目录 `Asensing_CANMsg_标准DBC协议V1.2.1_500-50C_50F-515_520.pdf`（Asensing INS570D 组合导航 CAN 协议）
 
 ## 背景
 
 `ins_msgs/INSOutput` 来自车队算法仓库（`hrt26d/autonomous/ins_msgs`），即**真车上 INS 驱动解析
-Asensing CAN 帧后填充的消息**。HPS 无物理 INS 传感器（物理 IMU 已删，见
+Asensing CAN 帧后填充的消息**。HAS 无物理 INS 传感器（物理 IMU 已删，见
 [coordinate-system.md](coordinate-system.md)），`INSOutputPubNode` 从 `/sim/odom` 合成该消息。
 
 关键原则：**仿真模拟的是"真车驱动输出"（= 硬件），而非某个消费者的中间量**。因此各字段的坐标系、
@@ -19,8 +19,8 @@ Asensing CAN 帧后填充的消息**。HPS 无物理 INS 传感器（物理 IMU 
 
 | 字段 | PDF 报文 | 坐标系 / 单位 | 填充逻辑 |
 |---|---|---|---|
-| `latitude/longitude/altitude` | 0x504/0x503 | WGS84，m | 球体模型反算（`geodetic` 参考点），**后轮轴中心**（HPS 中 INS==base_link==CG） |
-| `gnss_latitude/longitude/altitude` | 0x509/0x50A | WGS84，m | 镜像主字段（HPS 无天线模型，主天线相位中心≈CG） |
+| `latitude/longitude/altitude` | 0x504/0x503 | WGS84，m | 球体模型反算（`geodetic` 参考点），**后轮轴中心**（HAS 中 INS==base_link==CG） |
+| `gnss_latitude/longitude/altitude` | 0x509/0x50A | WGS84，m | 镜像主字段（HAS 无天线模型，主天线相位中心≈CG） |
 | `rpy_angle.yaw` | 0x502 HeadingAngle | **度**，罗盘航向：正北 0°、顺时针为正 | odom 四元数解出，`yaw = −heading_deg` |
 | `rpy_angle.roll/pitch` | 0x502 | 度 | **恒 0**（消费者均忽略，平坦赛道≈0） |
 | `angular_velocity` | 0x501 INS_GYRO | **IMU壳体系 x前 y右 z下**，**deg/s** | `(ωx, −ωy, −ωz)×kRadToDeg`，数值 `(0,0,−yawRate×57.3)`；z 下系右转为正 |
@@ -34,7 +34,7 @@ Asensing CAN 帧后填充的消息**。HPS 无物理 INS 传感器（物理 IMU 
 | `satellite_position_status` | 0x506 GnssFlag_Pos | 枚举 | **50（NARROW_INT 窄巷固定解）**，lidar_slam 零点标定硬要求 |
 | `satellite_orientation_status` | 0x506 GnssFlag_Heading | 枚举 | **50（双天线固定解）**，lidar_slam 零点标定硬要求 |
 | `ins_gnss_age` | 0x506 INS_Gnss_Age | s | `hardware` 配置段 |
-| `ins_car_status` | 0x506 INS_Car_Status | 0=无车辆信息 | 保持 0（HPS 无轮速/车辆 CAN 模拟） |
+| `ins_car_status` | 0x506 INS_Car_Status | 0=无车辆信息 | 保持 0（HAS 无轮速/车辆 CAN 模拟） |
 | `ins_status` | 0x506 INS_Status | 0/1/2 | **2（组合导航）**，lidar_slam 零点标定硬要求 |
 | `header` | — | — | `frame_id="base_link"`、`stamp` 沿用 odom sim 戳（见 [timestamp-system.md](timestamp-system.md)） |
 
@@ -107,9 +107,9 @@ av_z σ_w≈0.058°/s（近白）；速度噪声随速度分档（静止 0.001 �
 - `angular_velocity.x/y` 恒 0：`/sim/odom` 无横滚/俯仰角速度源，平坦赛道下与硬件一致；赛道有坡度时失真。
   `angular_velocity.z` 已叠加实测噪声（σ≈0.058°/s）。
 - `liner_acceleration` 为静止比力 9.81，不含加减速/向心分量。**实测发现**：真车 `la_z` 静止为 0
-  且 la_x/la_y 含真实加速度分量（HPS 假设与之不符），属字段契约域（三方消费者未用），未改动。
-- `gnss_*` 镜像主字段：HPS 无主天线模型，主天线相位中心≈CG。
-- `ins_car_status` 恒 0（无车辆信息）：HPS 无轮速/车辆 CAN。
+  且 la_x/la_y 含真实加速度分量（HAS 假设与之不符），属字段契约域（三方消费者未用），未改动。
+- `gnss_*` 镜像主字段：HAS 无主天线模型，主天线相位中心≈CG。
+- `ins_car_status` 恒 0（无车辆信息）：HAS 无轮速/车辆 CAN。
 - 状态位恒固定解（pos/heading status=50）：实车 87% 帧为固定解、12% 单点定位、0.6% 未定位
   （退化时段位置/航向噪声显著增大，如 08_09 采集日航向 σ 达 1.5°）；lidar_slam 零点标定
   要求恒 50，仿真保持固定解不变，退化行为未建模。

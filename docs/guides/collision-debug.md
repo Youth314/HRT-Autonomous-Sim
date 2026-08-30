@@ -49,22 +49,22 @@ ign topic -e -t /world/default_world/model/racecar/link/chassis/sensor/cone_cont
 
 ## 3. headless 复现测试套路
 
-排查物理/传感器问题时，headless（无 GUI）复现比整套 `hps run` 快得多且结论确定。完整流程：
+排查物理/传感器问题时，headless（无 GUI）复现比整套 `has run` 快得多且结论确定。完整流程：
 
 ```bash
-# 1. 环境（模型解析路径由 hps_description/package.xml 的 <gazebo_ros gazebo_model_path>
+# 1. 环境（模型解析路径由 has_description/package.xml 的 <gazebo_ros gazebo_model_path>
 #    导出，ros_gz_sim 的 launch 会注入；headless 手动跑时需要自己设置）
 source /opt/ros/humble/setup.bash && source install/setup.bash
-export IGN_GAZEBO_RESOURCE_PATH="$PWD/install/hps_description/share/hps_description/models"
-export IGN_GAZEBO_SYSTEM_PLUGIN_PATH="$PWD/install/hps_gazebo/lib:$LD_LIBRARY_PATH"
-export HPS_WS_PATH="$PWD" HPS_CONFIG_DIR="$PWD/.config"   # RacecarCorePlugin 读 launch.yaml 需要
+export IGN_GAZEBO_RESOURCE_PATH="$PWD/install/has_description/share/has_description/models"
+export IGN_GAZEBO_SYSTEM_PLUGIN_PATH="$PWD/install/has_gazebo/lib:$LD_LIBRARY_PATH"
+export HAS_WS_PATH="$PWD" HAS_CONFIG_DIR="$PWD/.config"   # RacecarCorePlugin 读 launch.yaml 需要
 
-# 2. 起 server（-s 无 GUI，-r 自动开始仿真；world 用上次 hps run 生成的产物）
+# 2. 起 server（-s 无 GUI，-r 自动开始仿真；world 用上次 has run 生成的产物）
 ign gazebo -s -r .sim_log/generated_world.sdf &
 
 # 3. 生成并 spawn 车辆（与 load_racecar.launch.py 等价）
-xacro install/hps_description/share/hps_description/xacro/racecar/racecar.sdf.xacro \
-  config_file:=$PWD/install/hps_description/share/hps_description/config/racecar.yaml > /tmp/racecar.sdf
+xacro install/has_description/share/has_description/xacro/racecar/racecar.sdf.xacro \
+  config_file:=$PWD/install/has_description/share/has_description/config/racecar.yaml > /tmp/racecar.sdf
 ros2 run ros_gz_sim create -world default_world -file /tmp/racecar.sdf -name racecar -z 0.24
 
 # 4. 制造受控碰撞：直接把锥桶挪到车底（比驱动车辆简单得多）

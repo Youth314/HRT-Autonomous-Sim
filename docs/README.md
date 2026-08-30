@@ -1,4 +1,4 @@
-# HPS 深入文档
+# HAS 深入文档
 
 本目录承载 README-DEV 之外的深度内容，分两类：
 
@@ -12,7 +12,7 @@
 - [碰撞调试指南](guides/collision-debug.md)：碰撞体/接触点的可视化方法、Gazebo 命令行调试工具、headless 复现测试套路
 - [启动链路指南](guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
 - [无头自动化仿真验证指南](guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
-- [新增话题节点指南](guides/add-topic-node.md)：在 hps_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
+- [新增话题节点指南](guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
 
 ### 设计决策
 
@@ -29,7 +29,7 @@
 
 ### 包内专题文档（暂存原处）
 
-- 神经动力学相关：`src/hps/hps_gazebo/` 下的 `NeuralDynamicsPlan.md`、`NeuralModelControllerDesign.md`、`NeuralModelControllerUsage.md`
+- 神经动力学相关：`src/has/has_gazebo/` 下的 `NeuralDynamicsPlan.md`、`NeuralModelControllerDesign.md`、`NeuralModelControllerUsage.md`
 - 赛道编辑器：`tools/track-editor/docs/`
 
 ### 独立工具（自带 README）

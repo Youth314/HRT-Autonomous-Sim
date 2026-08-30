@@ -10,7 +10,7 @@
   带顺序语义与 De Casteljau 采样渲染——"连续线"表示已存在；
 - 现存 `mid_points`：fsd 系列为左右锥桶配对自动取中点的产物，**经可视化确认不可用**；
   fsd 赛道的 `path` 均为两点一线的占位 stub——两层目前互不关联，且都不可作为权威数据；
-- 隐患：`hps_core/schemas/track.schema.json` 为 `additionalProperties: false` 且无 `path`
+- 隐患：`has_core/schemas/track.schema.json` 为 `additionalProperties: false` 且无 `path`
   定义——当前 14 条赛道在安装 jsonschema 后会**全部校验失败**（现在能过只因走了内置降级检查）；
 - 中线的目标消费者：进度/完赛判定（COMPLETE 事件源）、圈速统计、`final_waypoints_pub`
   的发布原料、可视化。
@@ -52,11 +52,11 @@
 - [x] **第 1 期：曲线规格定死 + schema 统一 + 数据大扫除** ✅ 2026-07-26
   - **调研并定死曲线规格**：editor 的 arc = 三点外接圆（共线退化直线）、bezier 任意阶
     De Casteljau、arc 的 z 为起终点线性插值（中点 z 忽略）——规格落档
-    `hps_core/schemas/track_path_spec.md`；黄金测试向量 `schemas/testdata/path_golden.json`
+    `has_core/schemas/track_path_spec.md`；黄金测试向量 `schemas/testdata/path_golden.json`
     （4 用例，经解析解核验；打平密度 N=64 为权威参数）
   - **重要修订**：闭环为**结构性推导**（末段终点 id == 首段起点 id），禁止存储 `closed`
     字段——这本就是 editor 校验器的既定规则，计划初稿的"显式 closed 标志"作废
-  - `path` 定义并入 `hps_core/schemas/track.schema.json`（path 设为必需、mid_points 标记
+  - `path` 定义并入 `has_core/schemas/track.schema.json`（path 设为必需、mid_points 标记
     deprecated、补 end_point）；适配脚本 `generate:project-config` 增加 schema/规格/
     黄金向量的单向拷贝同步，editor 副本已对齐
   - `validate_tracks.py`：path 结构校验（段类型/点数/id 解析/order 连通性/closed 禁存）、
@@ -83,7 +83,7 @@
   - 完成的赛道可在校验器中升级为"中线契约硬性检查"
 - [ ] **第 5 期：消费端落地**
   - `ProgressTrackerNode`（新）：进度/圈数/冲线 → COMPLETE 事件（补状态机缺口）
-    + `/core/lap_stats`（hps_msgs 首条真实消息，纯 ROS 域）；采样 spacing 取自其系统配置
+    + `/core/lap_stats`（has_msgs 首条真实消息，纯 ROS 域）；采样 spacing 取自其系统配置
   - `final_waypoints_pub` 改造：以 `SampleCenterLine` 为发布原料，按顺序逐步发布，
     waypoint 间隔放 `planning_simulator/final_waypoints_pub` 侧系统配置
     （**前置调研**：其现有数据源与消息装配逻辑，动工前补充）
@@ -94,7 +94,7 @@
 | # | 决策 | 结论 |
 |---|---|---|
 | 1 | 现存自动生成 mid_points | **删除**（fsd 系列；不可用数据留着只会被误消费，git 历史可找回） |
-| 2 | 单一 schema 来源 | **`hps_core/schemas/`**（运行时是最终消费者），editor 引用/同步 |
+| 2 | 单一 schema 来源 | **`has_core/schemas/`**（运行时是最终消费者），editor 引用/同步 |
 | 3 | 采样位置与 spacing | **采样在 TrackProvider 运行时进行**（评审修订，推翻初版"editor 烘焙"方案）：文件只存线，`SampleCenterLine(spacing, Frame)` 按需采样，spacing 上移为各消费者的系统配置项——无派生数据、任意密度、参数归消费者 |
 | 4 | figure8 的 30 个 mid_points | **暂不动**，后续单独确认 |
 | 5 | 逐点速度字段 | 指 `autoware_msgs/Lane` 中 waypoint 的目标速度（`twist.twist.linear.x`），弯道限速的原料；**暂不进 schema**，`mid_points` 元素保持对象形态为将来可选 `speed` 字段留位 |
@@ -119,19 +119,19 @@
 
 ## 7. track-editor 独立性约束（2026-07-26 评审补充）
 
-editor 的定位是**实现 track.json 格式规格的独立可视化工具**，不是 HPS 项目的组件
+editor 的定位是**实现 track.json 格式规格的独立可视化工具**，不是 HAS 项目的组件
 （类比：SVG 编辑器实现 SVG 规格）。与本项目的全部关联收敛在可再生成的适配层：
 
 - editor 无 ROS 依赖、不进 colcon 构建、保存靠浏览器下载（从不直接写工作区）——维持现状；
-- **schema 与黄金测试向量的唯一源在 `hps_core/schemas/`**，editor 经
+- **schema 与黄金测试向量的唯一源在 `has_core/schemas/`**，editor 经
   `generate:project-config` 单向拷贝获取；editor 源码**禁止**直接引用工作区路径
-  （如 `import '../../../src/hps/...'`）；
+  （如 `import '../../../src/has/...'`）；
 - editor 的一切功能（编辑、草稿生成、采样预览）只操作 track.json 自身内容，
   不引入任何仿真/项目语义。
 
 ## 8. 验收标准
 
-- 安装 jsonschema 后 `hps build` 全绿（schema 隐患修复）
+- 安装 jsonschema 后 `has build` 全绿（schema 隐患修复）
 - 三端采样实现（C++ 权威 / TS 预览 / Python 校验）对黄金测试向量输出一致（容差内）
 - TrackProvider 曲线采样有 gtest 覆盖（项目首批单元测试）
 - 至少一条重制完成的赛道跑通：进度→冲线→COMPLETE→圈速统计→final_waypoints 发布全链路

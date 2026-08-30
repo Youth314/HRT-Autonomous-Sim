@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Validate track JSON files before build.
 
-构建期赛道校验（hps build 在生成 YAML 之前调用，任一错误即终止构建）：
+构建期赛道校验（has build 在生成 YAML 之前调用，任一错误即终止构建）：
 
-1. 结构校验：优先使用 jsonschema + hps_core/schemas/track.schema.json；
+1. 结构校验：优先使用 jsonschema + has_core/schemas/track.schema.json；
    未安装 jsonschema 时退化为内置的关键结构检查（并提示安装以获得完整校验）。
 2. 语义校验（schema 表达不了的规则）：
    - track_name 必须与文件名一致（去掉 .track.json 后缀）
@@ -21,8 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from path_sampler import flatten_path  # noqa: E402  Python 参考采样实现（规格见 track_path_spec.md）
 
 WS_ROOT = Path(__file__).resolve().parents[3]
-TRACKS_DIR = WS_ROOT / "src" / "hps" / "hps_description" / "tracks"
-SCHEMA_PATH = WS_ROOT / "src" / "hps" / "hps_core" / "schemas" / "track.schema.json"
+TRACKS_DIR = WS_ROOT / "src" / "has" / "has_description" / "tracks"
+SCHEMA_PATH = WS_ROOT / "src" / "has" / "has_core" / "schemas" / "track.schema.json"
 
 VALID_COLORS = {"blue", "red", "yellow"}
 VALID_SIZES = {"big", "small"}

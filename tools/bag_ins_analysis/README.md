@@ -1,7 +1,7 @@
 # bag_ins_analysis：实车 /INSOutput 数据分析与验证工具
 
 针对 **lidar_slam_bag**（`/home/youth/HRT/bags/lidar_slam_bag`，60 个 bag / 714104 条
-`/INSOutput` 消息 / 5 个采集日）的数据特征分析与 HPS 仿真输出验证工具。
+`/INSOutput` 消息 / 5 个采集日）的数据特征分析与 HAS 仿真输出验证工具。
 
 ## 背景
 
@@ -32,7 +32,7 @@ python3 tools/bag_ins_analysis/analyze_ins.py /home/youth/HRT/bags/lidar_slam_an
 
 # 3) 仿真输出验证（两种方式任选）
 bash tools/bag_ins_analysis/verify_ins_node.sh 60   # 单节点（无需 Gazebo）
-#    录制产物在 ${HPS_WS_PATH}/.sim_log/verify/records/sim_run/bag/，
+#    录制产物在 ${HAS_WS_PATH}/.sim_log/verify/records/sim_run/bag/，
 #    同样用 extract_ins.py + analyze_ins.py 分析后与实车报告对比
 ```
 
