@@ -1,7 +1,7 @@
 # 新老仿真功能对比与迁移取舍
 
 > 老仿真：`/home/youth/HRT/Simulation/Simulation_ws`（自称 `ignition_sim`，EUFS Sim 2.0 的 Gazebo Fortress 移植 + HRT 深度魔改版）
-> 新仿真：本工作空间 `__HAS_WS_KEEP__`（HRT Autonomous Sim，全自研）
+> 新仿真：本工作空间 `HPS_ws`（HRT Autonomous Sim，全自研）
 >
 > 本文档记录两代仿真的功能对比结论，作为"以新仿真为基础开发、对老仿真取其精华去其糟粕"的迁移依据。
 > 调研日期：2026-07-26。老仿真路径以 `Simulation_ws/src/` 为根简写。
@@ -10,7 +10,7 @@
 
 ## 1. 总体定位对比
 
-| 维度 | 老仿真 Simulation_ws | 新仿真 __HAS_WS_KEEP__ |
+| 维度 | 老仿真 Simulation_ws | 新仿真 HPS_ws |
 |---|---|---|
 | 血统 | EUFS Sim 2.0 → Fortress 移植 + 补丁式魔改 | HRT 全自研，原生 Fortress + ros_gz |
 | 车辆运动 | "幽灵车"：link 全部 `kinematic` + `collide_bitmask 0`，解析自行车模型积分后直接写 Pose（`eufs_racecar/sdf/eufs_base.sdf.xacro`、`eufs_plugins/gazebo_race_car_model/src/gazebo_ros_race_car_model.cpp`） | 车辆 `static`，自研四段可插拔动力学链 Executor→Tire→Force→Integrator（`src/has/has_gazebo/include/has_gazebo/racecar/control/`），另留 `GazeboPhysicsIntegrator` 走 DART 的备选后端 |

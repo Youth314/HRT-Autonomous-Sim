@@ -11,7 +11,7 @@
 ### 📁 目录结构
 
 ```text
-__HAS_WS_KEEP__/
+HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，计划更名 HAS_ws，见「开发计划」）
 ├── src/
 │   ├── has/                    # 仿真系统本体
 │   │   ├── has_bringup/
@@ -210,7 +210,13 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 * **感知仿真**: 实现感知仿真功能，支持激光雷达、摄像头的仿真数据输出。
 
-* **项目改名为HAS**：将项目名称从 HAS 改为 HAS（HRT Autonomous Sim）。
+* **项目改名为 HAS**：✅ 已完成（2026-08，分支 `feat/rename-to-has`，已验证构建与无头运行）：8 个 ROS 包 `hps_*` → `has_*`、命令 `hps` → `has`、环境变量 `HPS_*` → `HAS_*`、目录 `src/hps` → `src/has`、文档/GUI/工具链品牌同步（历史文档 ADR 等保留原文并加注）。
+
+* **工作区目录名更名**（待办）：本地目录 `HPS_ws` → `HAS_ws`。涉及：
+  * `~/.bashrc` 中 `source ~/HRT/Simulation/HPS_ws/scripts/setup.sh` 路径
+  * 仓库内所有 `HPS_ws` 绝对路径引用（如 `has_description/config/racecar.yaml` 的 `neural_bundle_dir`、`has_testing/README.md` 示例、`NeuralModelControllerUsage.md` 等）
+
+* **远端仓库更名**（待办）：`origin`（`http://47.104.22.120/hrt26d/autonomous/hps_ws.git`）→ `has_ws.git`，需在服务器端操作后执行 `git remote set-url origin <新地址>`（github 远端 `HRT-Autonomous-Sim` 已符合）。
 
 * **配置服务器**：开发一个配置服务器，用于管理和分发仿真配置。
 

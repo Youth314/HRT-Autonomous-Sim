@@ -51,7 +51,7 @@
 首次使用前，先构建工作区中至少与测试相关的包：
 
 ```bash
-cd /home/youth/HRT/Simulation/__HAS_WS_KEEP__
+cd /home/youth/HRT/Simulation/HPS_ws
 colcon build --packages-select autoware_msgs has_testing
 ```
 
@@ -63,7 +63,7 @@ colcon build --packages-select autoware_msgs has_testing
 
 ```bash
 source /opt/ros/humble/setup.bash
-source /home/youth/HRT/Simulation/__HAS_WS_KEEP__/install/setup.bash
+source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
 ```
 
 如果没有 `source install/setup.bash`，通常会出现：
@@ -92,7 +92,7 @@ ros2 launch has_testing command_replay.launch.py
 
 ```bash
 source /opt/ros/humble/setup.bash
-source /home/youth/HRT/Simulation/__HAS_WS_KEEP__/install/setup.bash
+source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
 ros2 topic echo /command
 ```
 
@@ -418,7 +418,7 @@ source /opt/ros/humble/setup.bash
 通常是没有加载工作区安装环境：
 
 ```bash
-source /home/youth/HRT/Simulation/__HAS_WS_KEEP__/install/setup.bash
+source /home/youth/HRT/Simulation/HPS_ws/install/setup.bash
 ```
 
 如果仍然报错，先确认是否构建过 `autoware_msgs`。
