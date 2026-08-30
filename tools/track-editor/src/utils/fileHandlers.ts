@@ -94,7 +94,7 @@ export async function openTrackFile(): Promise<{
   }
   try {
     const [handle] = await window.showOpenFilePicker({
-      id: 'hps-track-editor',
+      id: 'has-track-editor',
       types: [
         {
           accept: { 'application/json': ['.track.json', '.json'] },

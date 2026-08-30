@@ -32,7 +32,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-R_EARTH = 6378137.0  # 与 HPS geodetic 配置一致的球体半径
+R_EARTH = 6378137.0  # 与 HAS geodetic 配置一致的球体半径
 
 STATUS_FIXED_POS = 50   # NARROW_INT 窄巷固定解
 STATUS_FIXED_HDG = 50   # 双天线固定解（枚举值与位置相同）
@@ -584,7 +584,7 @@ def main():
         A(f'| {r["date"]} | {r["n_static_samples"]} | {r["yaw_sigma_w_deg"]:.5g} | {r["yaw_ac1"]:.3f} |')
     A('')
 
-    A('## 9. 对 HPS 噪声模型修改的建议参数（由实测自动推导）\n')
+    A('## 9. 对 HAS 噪声模型修改的建议参数（由实测自动推导）\n')
 
     # 9.1 量化（对应 CAN 15-bit 编码；合成后对最终输出字段量化）
     q_map = [('quant_heading/attitude_deg', 'rpy_yaw', '360/2^15'),

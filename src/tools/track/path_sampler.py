@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """track.json path 的等弧长采样——Python 参考实现。
 
-权威数学规格见 src/hps/hps_core/schemas/track_path_spec.md（三端契约）。
+权威数学规格见 src/has/has_core/schemas/track_path_spec.md（三端契约）。
 本实现用途：
 1. 生成/校验黄金测试向量（testdata/path_golden.json）
 2. validate_tracks.py 的平滑性检查（yaw 连续性）

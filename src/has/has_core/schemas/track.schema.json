@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hps.local/schemas/has_core/track.schema.json",
+  "$id": "https://has.local/schemas/has_core/track.schema.json",
   "title": "HAS Core Track",
   "description": "Schema for has_core track JSON files.",
   "type": "object",

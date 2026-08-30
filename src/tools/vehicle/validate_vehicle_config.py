@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Validate the vehicle coordinate config before build.
 
-构建期车辆配置校验（hps build 全量构建时调用，任一错误即终止构建）：
+构建期车辆配置校验（has build 全量构建时调用，任一错误即终止构建）：
 
 1. 结构校验：racecar.yaml 的 geometry / sensors 段字段齐全、取值合理，
-   防止新字段拼错或缺失导致 xacro / hps_core 消费端静默回退到兜底值。
-2. 唯一真源约束：感知层（hps_core/config/*_pub.yaml）不得再保留 lidar.mount
+   防止新字段拼错或缺失导致 xacro / has_core 消费端静默回退到兜底值。
+2. 唯一真源约束：感知层（has_core/config/*_pub.yaml）不得再保留 lidar.mount
    副本——雷达挂载唯一真源是 racecar.yaml 的 sensors.lidar
    （见 docs/design/coordinate-system.md）。
 """
@@ -22,11 +22,11 @@ except ImportError:
     sys.exit(1)
 
 WS_ROOT = Path(__file__).resolve().parents[3]
-RACECAR_CONFIG = WS_ROOT / "src" / "hps" / "hps_description" / "config" / "racecar.yaml"
+RACECAR_CONFIG = WS_ROOT / "src" / "has" / "has_description" / "config" / "racecar.yaml"
 # 感知层 yaml：雷达挂载唯一真源为 racecar.yaml，此处禁止出现 mount 副本
 PERCEPTION_CONFIGS = [
-    WS_ROOT / "src" / "hps" / "hps_core" / "config" / "lidar_output_pub.yaml",
-    WS_ROOT / "src" / "hps" / "hps_core" / "config" / "sense_cone_bbox_pub.yaml",
+    WS_ROOT / "src" / "has" / "has_core" / "config" / "lidar_output_pub.yaml",
+    WS_ROOT / "src" / "has" / "has_core" / "config" / "sense_cone_bbox_pub.yaml",
 ]
 
 GEOMETRY_KEYS = (
