@@ -146,6 +146,10 @@ def launch_gazebo_func(context, *args, **kwargs):
     if gazebo_headless:
         # -s：无头模式（server only），不启动 Gazebo GUI 窗口
         gz_args_list.append('-s')
+        # 无 DISPLAY 环境（如 CI/SSH 会话）下 server 初始化渲染引擎会因 GLX 失败退出，
+        # 附加 EGL 无头渲染（--headless-rendering）；有 DISPLAY 时保持原行为
+        if not os.environ.get('DISPLAY'):
+            gz_args_list.append('--headless-rendering')
 
     # 找到 ros_gz_sim 的 launch 文件
     ros_gz_launch = os.path.join(
