@@ -49,7 +49,7 @@ ros_topics:
 
 | 参数 | 生效路径 | 作用 |
 |---|---|---|
-| `gazebo_headless` | `launch_gazebo.launch.py` | `-s` 无 GUI；`false` 时在 `$DISPLAY` 弹窗口 |
+| `gazebo_headless` | `launch_gazebo.launch.py` | `-s` 无 GUI；`false` 时在 `$DISPLAY` 弹窗口。无 `$DISPLAY` 时自动附加 `--headless-rendering`（EGL 无头渲染，见 §8 常见问题） |
 | `gazebo_auto_run` | 同上 | `-r` 启动即开跑；`false` 需手动点播放 |
 | `gazebo_log` | 同上 | gz 日志等级 `-v 4`（详细）vs `-v 1`（默认） |
 | `foxglove_bridge` | `has_core.launch.py` | 是否启动 foxglove bridge + mesh 节点 |
@@ -177,3 +177,5 @@ rm -rf "${HAS_WS_PATH}/.sim_log/verify"      # 可选：删临时配置
 - **`final_waypoints` 无输出 / 车辆不走**：赛道缺少 `path` 中线（用 track-editor 编写），属合法空转状态。
 - **暂停时**：sim 时间不推进，odom/点云时间戳重复是预期行为；延迟类验证应在开跑状态下进行。
 - **关闭后仍有进程残留**：确认启动时用了 `setsid`/独立进程组，再用 `kill -- -PGID` 兜底；检查 `pgrep -af 'gz sim|ign gazebo'`。
+- **`$DISPLAY` 存在但指向不可用的 X server（如失效的 X 转发）时 gz server 崩溃**：表现是启动日志末尾 `X Error of failed request: BadValue` 后 `process has died`。此时 `-s` 无头也要初始化渲染引擎，而 `launch_gazebo.launch.py` 只在**没有** `$DISPLAY` 时才附加 `--headless-rendering`（EGL）；`$DISPLAY` 非空但连不上 X（CI/容器/SSH 会话常见）会误走 X 路径。无头验证统一 `unset DISPLAY`（或 `DISPLAY=` 置空）再启动即可。
+- **`$HOME` 不可写时 gz 日志缺失**：`~/.ignition/gazebo/log` 创建失败只会告警（`Failed to create log directories`），仿真照常运行，不影响验证结论；需要 gz 自己的日志时把 `HOME` 指向可写目录（如 `.sim_log/ign_home`）。
