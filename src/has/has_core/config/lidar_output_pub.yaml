@@ -1,0 +1,85 @@
+# /lidar_output_pub 地图处理配置
+lidar:
+  # 雷达安装位姿不再在此定义：唯一真源为 has_description/config/racecar.yaml 的
+  # sensors.lidar（相对 base_link/CG），本节点运行时直读，见 docs/design/coordinate-system.md。
+
+  # 可见范围裁剪参数
+  range_min: 0.0
+  range_max: 20.0
+  fov_deg: 120.0
+
+# 杂桶噪声
+# 1) none: 无杂桶
+# 2) visible_offset: 围绕当前可见真桶随机偏移生成
+# 注意：
+# 1) 杂桶生成、TTL 到期后的删除判断，都只在对应真桶可见时进行
+# 2) 杂桶一旦生成，会先进入后续颜色与位置噪声处理流程
+clutter_noise:
+  mode: "visible_offset"
+
+  # visible_offset 模式参数：
+  # 1) 每个当前可见真桶按概率生成一个杂桶
+  # 2) 杂桶围绕该真桶随机偏移生成，位置生成后保持不变
+  # 3) 杂桶达到 TTL 后，仅在真桶再次可见时按删除概率决定是否删除
+  visible_offset:
+    # 每个当前可见真桶在当前周期生成一个杂桶的概率
+    spawn_prob_per_visible_cone: 0.005
+    # 杂桶基础存活时间（单位：发布周期）
+    ttl_frames_base: 5
+    # 在基础存活时间上额外叠加的随机周期数，范围为 [0, ttl_frames_random]
+    ttl_frames_random: 20
+    # 杂桶 TTL 到期后，在真桶再次可见时触发删除判断的概率
+    delete_prob_after_ttl: 0.6
+    # 杂桶相对真桶的最小偏移距离
+    offset_distance_min: 0.2
+    # 杂桶相对真桶的最大偏移距离
+    offset_distance_max: 1.2
+
+# 颜色模式
+# 1) no_color: 无颜色错误
+# 2) partial_noise: 部分噪声
+# 3) accurate: 完全准确
+color:
+  mode: "partial_noise"
+
+  # partial_noise 模式参数：
+  # 1) 每个桶都有距离相关的颜色错误概率
+  # 2) 错误结果中，50% 变为 unknown(100)，50% 变为其他颜色之一
+  # 3) 当桶距离车辆足够近时，颜色恢复正确并锁定，不再改变
+  # 4) 一次错误颜色生成后会持续 ttl_frames_base + 随机附加周期，过期后仅在再次可见时重判
+  partial_noise:
+    # 小于等于该距离时，颜色强制恢复正确并锁定
+    lock_correct_distance: 8.0
+    # 超过 lock_correct_distance 后的最小错误概率
+    min_wrong_prob: 0.02
+    # 接近 lidar.range_max 时的最大错误概率
+    max_wrong_prob: 0.2
+    # 颜色噪声基础存活时间（单位：发布周期）
+    ttl_frames_base: 20
+    # 在基础存活时间上额外叠加的随机周期数，范围为 [0, ttl_frames_random]
+    ttl_frames_random: 10
+
+# 位置噪声
+# 1) none: 无位置噪声
+# 2) normal: 正态分布位置噪声
+# 注意：
+# 1) 位置噪声在其他噪声处理完成后最后叠加
+# 2) 每个桩桶首次生成位置噪声后保持不变
+# 3) TrackB（定位）模式下，/lidar_output 输出静态全局图，seed 决定该一次性噪声
+#    是否可复现（固定整数可复现；-1 或缺省随机播种）
+position_noise:
+  mode: "normal"
+  seed: -1
+
+  # normal 模式参数：
+  # map 坐标系下 xyz 三轴位置噪声标准差
+  normal:
+    stddev:
+      x: 0.1
+      y: 0.1
+      z: 0.0
+
+# /lidar_output 输出延迟（模拟感知链路时延；v1 仅固定延迟，sim 时间基准）
+delay:
+  mode: none        # none=关闭；fixed=固定延迟
+  fixed_ms: 0       # 毫秒；0 即直通
