@@ -46,6 +46,14 @@
   lazy: false
   direction: GZ_TO_ROS
 
+# 已完成圈数（插件在回绕变化/复位清零时发布）
+- gz_topic_name: "/sim/racecar_lap"
+  gz_type_name: "gz.msgs.Int32"
+  ros_topic_name: "/sim/racecar_lap"
+  ros_type_name: "std_msgs/msg/Int32"
+  lazy: false
+  direction: GZ_TO_ROS
+
 # 激光雷达点云数据
 - gz_topic_name: "/sim/lidar/points"
   gz_type_name: "gz.msgs.PointCloudPacked"

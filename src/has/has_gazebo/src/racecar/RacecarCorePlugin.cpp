@@ -11,6 +11,7 @@
 #include <gz/math/Pose3.hh>
 #include <gz/sim/components/PoseCmd.hh>
 #include <ignition/msgs/empty.pb.h>
+#include <ignition/msgs/int32.pb.h>
 #include <ignition/msgs/pose.pb.h>
 #include <ignition/msgs/twist.pb.h>
 
@@ -107,6 +108,9 @@ void RacecarCorePlugin::InitializeNode()
 
     // 发布事件信息的发布者
     this->racecar_event_pub_ = this->node_->Advertise<gz::msgs::StringMsg>("/sim/racecar_event");
+
+    // 圈数数据话题（已完成圈数；仅在变化/复位时发布，桥接为 std_msgs/Int32）
+    this->lap_pub_ = this->node_->Advertise<gz::msgs::Int32>("/sim/racecar_lap");
     
     // 订阅控制命令
     this->node_->Subscribe("/algo/cmd", &RacecarCorePlugin::OnCmdMsg, this);
@@ -266,6 +270,14 @@ void RacecarCorePlugin::PublishEvent(const RacecarEvent &event)
         return;
     }
     this->racecar_event_pub_.Publish(event_msg);
+}
+
+void RacecarCorePlugin::PublishLap()
+{
+    // 发布当前已完成圈数（仅在回绕成功与复位清零时调用，见 UpdateTrackDetection / ResetDetectionState）
+    gz::msgs::Int32 lap_msg;
+    lap_msg.set_data(this->lapWraps_);
+    this->lap_pub_.Publish(lap_msg);
 }
 
 void RacecarCorePlugin::HandleRacecarState(const gz::sim::UpdateInfo &info,
@@ -624,6 +636,8 @@ void RacecarCorePlugin::ResetDetectionState()
     this->finishTriggered_ = false;
     this->offTrackSince_ = std::chrono::steady_clock::duration{-1};
     this->offTrackTriggered_ = false;
+    // 圈数清零即时外发（RESET/首启后 GUI 显示回到 0）
+    PublishLap();
 }
 
 void RacecarCorePlugin::UpdateTrackDetection(const gz::sim::UpdateInfo &info,
@@ -700,6 +714,7 @@ void RacecarCorePlugin::UpdateTrackDetection(const gz::sim::UpdateInfo &info,
                    distToStartLine < this->vehicleStateConfig_.finish_start_line_radius_m)
                 {
                     ++this->lapWraps_;
+                    PublishLap(); // 圈数变化即时外发（逐圈进度，供 GUI / 统计消费）
                     ignmsg << "Lap wrap detected: " << this->lapWraps_ << " / "
                            << this->vehicleStateConfig_.finish_lap_count << std::endl;
                     if(this->lapWraps_ >= this->vehicleStateConfig_.finish_lap_count)

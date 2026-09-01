@@ -99,10 +99,15 @@ private:
     void UpdateTrackDetection(const gz::sim::UpdateInfo &info,
                               const RacecarDynamics &dynamics);
     double lastCenterlineS_ = -1.0; // 上一帧最近点弧长（-1 = 未初始化）
-    int lapWraps_ = 0; // 已回绕（跨线）次数
+    int lapWraps_ = 0; // 已完成圈数（回绕计数；复位清零）
     bool finishTriggered_ = false; // 已发布 COMPLETE（状态传播期间防重复触发）
     std::chrono::steady_clock::duration offTrackSince_{-1}; // 偏离开始时刻（-1 = 未超阈值）
     bool offTrackTriggered_ = false; // 已发布 EBS_TRIGGERED（防重复触发）
+
+    // 圈数数据话题发布者：/sim/racecar_lap（gz.msgs.Int32 ↔ std_msgs/Int32 桥接），
+    // 仅在回绕成功（圈数变化）与复位清零时发布
+    gz::transport::Node::Publisher lap_pub_;
+    void PublishLap(); // 发布当前已完成圈数（lapWraps_）
 
     // ========== transport 节点通信 =========
     std::shared_ptr<gz::transport::Node> node_;

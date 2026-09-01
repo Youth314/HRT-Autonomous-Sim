@@ -1,4 +1,4 @@
-from std_msgs.msg import String
+from std_msgs.msg import Int32, String
 from autoware_msgs.msg import Command
 from has_msgs.msg import RacecarStateInfo
 
@@ -11,6 +11,7 @@ from has_rqt_launch.config_specs import nested_get
 class _UiSignalBridge(QObject):
     """用于将 ROS 回调线程中的事件安全转发到 Qt 主线程。"""
     racecar_state_signal = Signal(str)
+    lap_signal = Signal(int)
 
 
 class ControlPanelMixin:
@@ -39,6 +40,10 @@ class ControlPanelMixin:
             self._on_racecar_state_ui,
             Qt.QueuedConnection,
         )
+        self._ui_signal_bridge.lap_signal.connect(
+            self._on_lap_ui,
+            Qt.QueuedConnection,
+        )
         self._init_state_from_ui_defaults()
         # 仿真未启动（尚未收到 /core/racecar_state 消息）时禁用状态控制按钮；
         # 收到状态消息后由 _on_racecar_state_ui 按状态联动（GO: READY / RESET: DRIVING|EBS|COMPLETED / EBS: DRIVING）
@@ -46,8 +51,8 @@ class ControlPanelMixin:
         self._ui.ResetButton.setEnabled(False)
         self._ui.EBSButton.setEnabled(False)
 
-        # 圈数统计（状态消息驱动）：COMPLETED 次数，INITIALIZING（RESET/首启）清零
-        self._lap_completed_count = 0
+        # 圈数显示：初始 0，随后由 /sim/racecar_lap 话题驱动（插件侧唯一计数源）
+        self._current_lap = 0
         self._update_lap_display()
         # 初始化 ROS2 发布器、订阅器等
         self.init_ros()
@@ -65,6 +70,9 @@ class ControlPanelMixin:
         state_info_qos = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.racecar_state_subscription = self.node.create_subscription(
             RacecarStateInfo, '/core/racecar_state/info', self.on_racecar_state_msg, state_info_qos)
+        # 已完成圈数（插件在回绕变化/复位清零时发布，逐圈实时）
+        self.lap_subscription = self.node.create_subscription(
+            Int32, '/sim/racecar_lap', self.on_lap_msg, 10)
 
     def init_ros(self):
         """ROS2 初始化（发布器、订阅器等）"""
@@ -191,31 +199,29 @@ class ControlPanelMixin:
             self.max_angular,
         )
 
-    # ======================== 圈数统计（统计组框 CurrentLapLabel） ========================
+    # ======================== 圈数显示（统计组框 CurrentLapLabel） ========================
 
-def _lap_total(self):
-    """总共圈数：读 launch.yaml 的 vehicle_state.finish.lap_count（缺键/读取失败回退 1）。"""
-    try:
-        launch_config = self.read_yaml(getattr(self, 'has_core_config_path', '')) or {}
-        return nested_get(launch_config, 'vehicle_state.finish.lap_count', 1)
-    except Exception:
-        return 1
+    def _lap_total(self):
+        """总共圈数：读 launch.yaml 的 vehicle_state.finish.lap_count（缺键/读取失败回退 1）。"""
+        try:
+            launch_config = self.read_yaml(getattr(self, 'has_core_config_path', '')) or {}
+            return nested_get(launch_config, 'vehicle_state.finish.lap_count', 1)
+        except Exception:
+            return 1
 
-def _update_lap_display(self):
-    """刷新「当前圈数：已跑/总共」显示。
+    def _update_lap_display(self):
+        """刷新「当前圈数：已跑/总共」显示。
 
-    lap_count > 0 时：一次 COMPLETE 即完成 lap_count 圈（回绕计数在插件侧），
-    故已跑圈数 = COMPLETED 次数 × lap_count；lap_count <= 0（-1，不限圈/不完赛）
-    时插件永不发布 COMPLETE，保持 0/∞。
-    """
-    total = self._lap_total()
-    if total > 0:
-        self._ui.CurrentLapLabel.setText(
-            f"当前圈数：{self._lap_completed_count * total}/{total}")
-    else:
-        self._ui.CurrentLapLabel.setText("当前圈数：0/∞（不完赛）")
+        已跑圈数来自插件发布的 /sim/racecar_lap（逐圈实时，复位清零也由插件发 0）；
+        lap_count <= 0（-1，不限圈/不完赛）时插件永不递增，保持 0/∞。
+        """
+        total = self._lap_total()
+        if total > 0:
+            self._ui.CurrentLapLabel.setText(f"当前圈数：{self._current_lap}/{total}")
+        else:
+            self._ui.CurrentLapLabel.setText("当前圈数：0/∞（不完赛）")
 
-# ======================== 信号接线 =========================
+    # ======================== 信号接线 =========================
 
     def connect_control_signals(self):
         """连接控制面板的信号和槽"""
@@ -315,16 +321,17 @@ def _update_lap_display(self):
         """处理 /core/racecar_state/info 话题消息的回调函数"""
         self._ui_signal_bridge.racecar_state_signal.emit(msg.state)
 
-    def _on_racecar_state_ui(self, racecar_state):
-        """在 Qt 主线程更新与小车状态相关的界面。"""
-        # 圈数统计：进入 COMPLETED 完成一圈（一次 COMPLETE = lap_count 圈，见 _update_lap_display）
-        if racecar_state == "COMPLETED":
-            self._lap_completed_count += 1
-        elif racecar_state == "INITIALIZING":
-            # RESET 或首次启动：圈数清零（与插件侧回绕计数复位语义一致）
-            self._lap_completed_count = 0
+    def on_lap_msg(self, msg):
+        """处理 /sim/racecar_lap 话题消息的回调函数（已完成圈数，插件侧唯一计数源）"""
+        self._ui_signal_bridge.lap_signal.emit(int(msg.data))
+
+    def _on_lap_ui(self, lap):
+        """在 Qt 主线程刷新圈数显示（已跑来自话题，总共来自 launch.yaml 配置）"""
+        self._current_lap = lap
         self._update_lap_display()
 
+    def _on_racecar_state_ui(self, racecar_state):
+        """在 Qt 主线程更新与小车状态相关的界面（圈数显示由 /sim/racecar_lap 独立驱动）。"""
         # 根据小车状态消息更新 Go 和 Reset 按钮的可用性
         if racecar_state == "READY":
             self._ui.GoButton.setEnabled(True)

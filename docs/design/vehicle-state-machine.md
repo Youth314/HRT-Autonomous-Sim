@@ -48,7 +48,10 @@ RacecarCorePlugin（has_gazebo，执行）
   即跨过起点/终点线回绕），附加条件：车辆正在前进（排除倒车跨线）、回绕位置距
   起点线（s=0 采样点）在 `finish.start_line_radius_m` 内；回绕计数达到
   `finish.lap_count` 发布 `COMPLETE`（触发标志防状态传播期间重复发布）。
-- 性能：采样间距 1m，闭环赛道约数百点，每帧线性扫描开销可忽略。
+- 性能：采样间距 1m，闭环赛道约数百点，每帧线性扫描开销可忽略；
+- **逐圈进度外发**：每次回绕成功即发布 `/sim/racecar_lap`（`gz.msgs.Int32` ↔
+  `std_msgs/Int32` 标准类型桥接，值为已完成圈数）；`ResetDetectionState`（RESET/首启）
+  时发布 0。GUI 与未来的统计节点直接订阅该数据话题，无需自行计数。
 
 > **TODO（占位算法）**：回绕判定仅满足「完成闭环」的最简语义，后续替换为正式完赛
 > 判定算法（如终点线跨越 + 累计进度约束），届时同步更新本文档与本节的配置键。
@@ -154,6 +157,7 @@ WidgetSpec('vehicle_state.finish.lap_count', 'FinishLapCountSpinBox', 'value', 1
 ```text
 /core/racecar_state     状态流：统计节点据此跟踪 START/COMPLETE 切换时刻
 /core/racecar_event     事件流：rqt 发 START/RESET，插件发 COMPLETE
+/sim/racecar_lap        圈数数据（插件在回绕变化/复位时发布，Int32）
 /sim/cone_collision     撞桶事件流：ConeContactPlugin（每桶首次接触报一次）
         ▼ 订阅（未来实现 RacecarStatsNode，has_core 新节点，零侵入）
 /core/racecar_stats     has_msgs 自定义消息，周期发布（如 1Hz 或状态变化时）
