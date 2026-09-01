@@ -279,9 +279,15 @@ inline void DynamicBicycleModel::Step(const ControlCommand &cmd, double dt)
     this->steerCmd_ += Clamp(steerDelta, -maxSteerStep, maxSteerStep);
 
     // 2) 纵向命令：HAS 只给线速度，按 EUFS 插件的 velocity 模式换算加速度
-    //    acc = (v_cmd - |v|) / dt，随后在 UpdateState 内由 validateInput 限幅
+    //    acc = (v_cmd - |v|) / dt，随后在 UpdateState 内由 validateInput 限幅；
+    //    制动模式（kBrake）：目标速度 0，加速度请求 = -制动减速度
+    //    （EUFS 输入限幅仍生效，作为模型能力上限保护）。
     const double currentSpeed = std::hypot(this->state_.v_x, this->state_.v_y);
-    const double acc = (cmd.linear_velocity - currentSpeed) / dt;
+    double acc = (cmd.linear_velocity - currentSpeed) / dt;
+    if(cmd.mode == CommandMode::kBrake)
+    {
+        acc = -cmd.brake_deceleration;
+    }
 
     // 3) 原版 updateState（内部会做输入/状态限幅）
     UpdateState(this->state_, acc, cmd.linear_velocity, this->steerCmd_, dt);

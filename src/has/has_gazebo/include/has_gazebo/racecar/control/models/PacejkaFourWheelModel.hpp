@@ -173,6 +173,8 @@ private:
         this->wheelState_.rear_right.steering_angle = 0.0;
 
         // 2) 纵向执行器：线速度指令转轮速 + 加减速度限幅（分正反向）
+        //    制动模式（kBrake）：目标轮速恒为 0，减速度上限取命令中的制动减速度，
+        //    与加速/减速平级（均为纵向执行器的限幅跟踪，只是限幅来源不同）。
         const double targetWheelSpeed = std::clamp(
             cmd.linear_velocity / wheelRadius,
             -maxWheelSpeed,
@@ -181,7 +183,16 @@ private:
         const double speedDelta = targetWheelSpeed - this->wheelSpeedCmd_;
         const double maxWheelAccelStep = this->params_.max_wheel_acceleration * dt;
         const double maxWheelDecelStep = this->params_.max_wheel_deceleration * dt;
-        const double maxWheelStep = speedDelta >= 0.0 ? maxWheelAccelStep : maxWheelDecelStep;
+        double maxWheelStep = maxWheelDecelStep;
+        if(cmd.mode == CommandMode::kBrake)
+        {
+            // 制动：向 0 收敛，速率上限 = 制动减速度请求（紧急通道，不受 max_wheel_deceleration 限制）
+            maxWheelStep = std::max(cmd.brake_deceleration, 0.0) / wheelRadius * dt;
+        }
+        else
+        {
+            maxWheelStep = speedDelta >= 0.0 ? maxWheelAccelStep : maxWheelDecelStep;
+        }
         this->wheelSpeedCmd_ += std::clamp(speedDelta, -maxWheelStep, maxWheelStep);
 
         // 写入下一个轮速（四轮同速）

@@ -18,6 +18,14 @@ void RacecarController::Reset(const RacecarDynamics &initialDynamics,
 	this->initialDynamics = initialDynamics;
 	this->initialWheelState = initialWheelState;
 
+	{
+		// 复位语义：清除制动模式，回到正常驾驶（与"复位清空命令"一致）
+		std::lock_guard<std::mutex> lock(this->brakeMutex);
+		this->controlMode = ControlMode::kDrive;
+		this->brakeDecel = 0.0;
+		this->lastDriveSteer = 0.0;
+	}
+
 	ControlCommand resetCmd;
 	{
 		std::lock_guard<std::mutex> lock(this->controlCmdMutex);
@@ -39,6 +47,25 @@ void RacecarController::SetControlCmd(const ControlCommand &cmd)
 {
 	std::lock_guard<std::mutex> lock(this->controlCmdMutex);
 	this->controlCmd = cmd;
+}
+
+void RacecarController::Brake(double decel)
+{
+	std::lock_guard<std::mutex> lock(this->brakeMutex);
+	this->controlMode = ControlMode::kBrake;
+	this->brakeDecel = std::max(0.0, decel);
+	// 转向保持：制动期间沿用当前驾驶命令的转角（零阶保持）。
+	// 为避免跨互斥（brakeMutex -> controlCmdMutex）引入锁序问题，这里只在此刻
+	// 记录一次；Update 仲裁在 kDrive 分支持续刷新 lastDriveSteer。
+	std::lock_guard<std::mutex> cmdLock(this->controlCmdMutex);
+	this->lastDriveSteer = this->controlCmd.steering_angle;
+}
+
+void RacecarController::ReleaseBrake()
+{
+	std::lock_guard<std::mutex> lock(this->brakeMutex);
+	this->controlMode = ControlMode::kDrive;
+	this->brakeDecel = 0.0;
 }
 
 const RacecarDebugSnapshot &RacecarController::GetLastStepSnapshot() const
@@ -83,13 +110,33 @@ void RacecarController::Update(double dt)
 		cmdSnapshot = this->controlCmd;
 	}
 
-	// 2. 命令延迟线：得到当前生效命令（零阶保持）
-	const ControlCommand effectiveCmd = this->ResolveDelayedCommand(cmdSnapshot, dt);
+	// 2. 控制模式仲裁：根据当前模式决定下发哪种动力学请求。
+	//    - kDrive：驾驶命令经命令延迟线生效（现有路径）；
+	//    - kBrake：生成制动命令（目标速度 0 + 制动减速度 + 转向保持），
+	//      独立于驾驶命令链，不过延迟线（紧急制动通道语义）。
+	ControlCommand effectiveCmd;
+	{
+		std::lock_guard<std::mutex> lock(this->brakeMutex);
+		if(this->controlMode == ControlMode::kBrake)
+		{
+			effectiveCmd = ControlCommand{};
+			effectiveCmd.mode = CommandMode::kBrake;
+			effectiveCmd.brake_deceleration = this->brakeDecel;
+			effectiveCmd.steering_angle = this->lastDriveSteer;
+		}
+		else
+		{
+			effectiveCmd = this->ResolveDelayedCommand(cmdSnapshot, dt);
+			this->lastDriveSteer = effectiveCmd.steering_angle;
+		}
+	}
 
 	// 3. 整车模型推进（子步进与否由模型自行决定）
 	this->vehicleModel->Step(effectiveCmd, dt);
 
 	// 4. 统一缓存最近一步完整快照，供外部调试模块按需读取。
+	//    注意：command 记的是原始驾驶命令快照（制动模式下模型实际收到的是
+	//    仲裁生成的制动命令，未在此体现）。
 	this->lastStepSnapshot.dt = dt;
 	this->lastStepSnapshot.command = cmdSnapshot;
 	this->vehicleModel->FillDebugSnapshot(this->lastStepSnapshot);
