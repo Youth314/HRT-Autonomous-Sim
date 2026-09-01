@@ -36,7 +36,10 @@ class ControlPanelMixin:
             Qt.QueuedConnection,
         )
         self._init_state_from_ui_defaults()
-        # EBS 按钮在收到第一条车辆状态消息前保持禁用（仅在 DRIVING 状态可用）
+        # 仿真未启动（尚未收到 /core/racecar_state 消息）时禁用状态控制按钮；
+        # 收到状态消息后由 _on_racecar_state_ui 按状态联动（GO: READY / RESET: DRIVING|EBS|COMPLETED / EBS: DRIVING）
+        self._ui.GoButton.setEnabled(False)
+        self._ui.ResetButton.setEnabled(False)
         self._ui.EBSButton.setEnabled(False)
         # 初始化 ROS2 发布器、订阅器等
         self.init_ros()
