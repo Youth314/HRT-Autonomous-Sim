@@ -15,7 +15,9 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
+#include "has_core/common/PathSampler.hpp"
 #include "has_gazebo/racecar/RacecarData.hpp"
 #include "has_gazebo/racecar/control/RacecarController.h"
 #include "has_gazebo/racecar/control/DebugSnapshotWriter.h"
@@ -60,6 +62,44 @@ private:
                    gz::sim::EntityComponentManager &ecm);
     void OnCompleted();
     void OnEBS();
+
+    // ========== 赛道检测（完赛 / 偏离赛道 EBS） =========
+    // launch.yaml vehicle_state 节配置（用户配置，见 docs/design/vehicle-state-machine.md）。
+    struct VehicleStateConfig
+    {
+        // 完赛：回绕计数达到 lap_count 判定完赛
+        int finish_lap_count = 1;
+        // 完赛：回绕瞬间距起点/终点线（s=0 采样点）的距离限（防误判）
+        double finish_start_line_radius_m = 10.0;
+        // EBS：偏离赛道检测开关
+        bool ebs_off_track_enabled = true;
+        // EBS：偏离赛道阈值（距中线最近距离，m）
+        double ebs_off_track_threshold_m = 5.0;
+        // EBS：持续超阈值时长才触发（防抖，s）
+        double ebs_off_track_hysteresis_s = 0.1;
+        // EBS：紧急制动减速度（m/s²）
+        double ebs_deceleration_mps2 = 12.0;
+        // 完赛：平稳停车减速度（m/s²，小于 EBS）
+        double completed_deceleration_mps2 = 4.0;
+    };
+    VehicleStateConfig vehicleStateConfig_; // vehicle_state 配置（Configure 时读取）
+    void LoadVehicleStateConfig(); // 经 LaunchConfig 读取 launch.yaml 的 vehicle_state 节
+
+    // 赛道中线等弧长采样缓存（采样间距见 kCenterlineSpacingM）
+    std::vector<has::common::CenterLinePoint> centerlinePoints_;
+    bool centerlineClosed_ = false; // 闭环（回绕检测的前提）
+    double centerlineLength_ = 0.0; // 总长 = 最后采样点弧长
+    void ReloadCenterline(); // 经 TrackProvider 采样中线并缓存（无路径时清空并降级禁用检测）
+    void ResetDetectionState(); // RESET 语义：清空完赛计数 / 偏离计时 / 触发标志
+
+    // 每帧赛道检测（仅 DRIVING）：完赛回绕判定 + 偏离赛道 EBS，数据来自本帧推进后的动力学
+    void UpdateTrackDetection(const gz::sim::UpdateInfo &info,
+                              const RacecarDynamics &dynamics);
+    double lastCenterlineS_ = -1.0; // 上一帧最近点弧长（-1 = 未初始化）
+    int lapWraps_ = 0; // 已回绕（跨线）次数
+    bool finishTriggered_ = false; // 已发布 COMPLETE（状态传播期间防重复触发）
+    std::chrono::steady_clock::duration offTrackSince_{-1}; // 偏离开始时刻（-1 = 未超阈值）
+    bool offTrackTriggered_ = false; // 已发布 EBS_TRIGGERED（防重复触发）
 
     // ========== transport 节点通信 =========
     std::shared_ptr<gz::transport::Node> node_;

@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <functional>
+#include <limits>
 
 namespace
 {
@@ -217,6 +218,15 @@ void RacecarCorePlugin::Configure(const gz::sim::Entity &entity,
 
     // 读取初始位姿
     LoadInitialDynamics();
+
+    // 读取车辆状态相关配置（完赛 / EBS 触发与制动参数，launch.yaml vehicle_state 节）
+    LoadVehicleStateConfig();
+
+    // 缓存赛道中线（完赛回绕 / 偏离赛道检测的数据基础）
+    ReloadCenterline();
+
+    // 初始化检测状态
+    ResetDetectionState();
 
     // 设置初始状态
     this->currentRacecarState = RacecarState::UNLOADED;
@@ -477,6 +487,9 @@ void RacecarCorePlugin::OnInitialize(const gz::sim::UpdateInfo &info,
     }
     this->lastSimTime = std::chrono::steady_clock::duration{-1};
 
+    // 复位检测状态（完赛计数 / 偏离计时 / 触发标志），与"回到起点"语义一致
+    ResetDetectionState();
+
     // 发布初始化完成事件
     PublishEvent(RacecarEvent::INITIALIZED);
 }
@@ -530,6 +543,184 @@ void RacecarCorePlugin::OnDriving(const gz::sim::UpdateInfo &info,
 
     // 3. 读 snapshot 并写入调试快照 CSV
     this->debugSnapshotWriter_.Write(info, snapshot, stateSnapshot);
+
+    // 4. 赛道检测（完赛回绕 / 偏离赛道 EBS）：基于本帧推进后的动力学
+    UpdateTrackDetection(info, snapshot.dynamics);
+}
+
+void RacecarCorePlugin::LoadVehicleStateConfig()
+{
+    // 经 LaunchConfig 读取 launch.yaml 的 vehicle_state 节（用户配置）。
+    // 参考 command_delay 等既有配置的读取方式；缺键/读失败回退默认值。
+    has::common::LaunchConfig launch;
+    const auto [ok, error] = launch.Load();
+    if(!ok)
+    {
+        ignwarn << "Failed to load launch.yaml (" << error
+                << "), using vehicle_state defaults." << std::endl;
+        return;
+    }
+
+    this->vehicleStateConfig_.finish_lap_count =
+        launch.ValueOr<int>({"vehicle_state", "finish", "lap_count"},
+                            this->vehicleStateConfig_.finish_lap_count);
+    this->vehicleStateConfig_.finish_start_line_radius_m =
+        launch.ValueOr<double>({"vehicle_state", "finish", "start_line_radius_m"},
+                               this->vehicleStateConfig_.finish_start_line_radius_m);
+    this->vehicleStateConfig_.ebs_off_track_enabled =
+        launch.ValueOr<bool>({"vehicle_state", "ebs", "off_track_enabled"},
+                             this->vehicleStateConfig_.ebs_off_track_enabled);
+    this->vehicleStateConfig_.ebs_off_track_threshold_m =
+        launch.ValueOr<double>({"vehicle_state", "ebs", "off_track_threshold_m"},
+                               this->vehicleStateConfig_.ebs_off_track_threshold_m);
+    this->vehicleStateConfig_.ebs_off_track_hysteresis_s =
+        launch.ValueOr<double>({"vehicle_state", "ebs", "off_track_hysteresis_s"},
+                               this->vehicleStateConfig_.ebs_off_track_hysteresis_s);
+    this->vehicleStateConfig_.ebs_deceleration_mps2 =
+        launch.ValueOr<double>({"vehicle_state", "ebs", "deceleration_mps2"},
+                               this->vehicleStateConfig_.ebs_deceleration_mps2);
+    this->vehicleStateConfig_.completed_deceleration_mps2 =
+        launch.ValueOr<double>({"vehicle_state", "completed", "deceleration_mps2"},
+                               this->vehicleStateConfig_.completed_deceleration_mps2);
+
+    ignmsg << "vehicle_state config: finish.lap_count=" << this->vehicleStateConfig_.finish_lap_count
+           << ", finish.start_line_radius_m=" << this->vehicleStateConfig_.finish_start_line_radius_m
+           << ", ebs.off_track_enabled=" << (this->vehicleStateConfig_.ebs_off_track_enabled ? "true" : "false")
+           << ", ebs.off_track_threshold_m=" << this->vehicleStateConfig_.ebs_off_track_threshold_m
+           << ", ebs.off_track_hysteresis_s=" << this->vehicleStateConfig_.ebs_off_track_hysteresis_s
+           << ", ebs.deceleration_mps2=" << this->vehicleStateConfig_.ebs_deceleration_mps2
+           << ", completed.deceleration_mps2=" << this->vehicleStateConfig_.completed_deceleration_mps2
+           << std::endl;
+}
+
+void RacecarCorePlugin::ReloadCenterline()
+{
+    // 赛道中线统一经 TrackProvider（track.json 唯一信源），采样间距 1m：
+    // 闭环赛道约数百采样点，DRIVING 每帧线性扫描开销可忽略。
+    constexpr double kCenterlineSpacingM = 1.0;
+
+    has::common::TrackProvider track_provider;
+    const auto [ok, error] = track_provider.Load();
+    if(!ok)
+    {
+        ignwarn << "Failed to load track data for centerline: " << error << std::endl;
+        this->centerlinePoints_.clear();
+        return;
+    }
+
+    const has::common::CenterLine centerline =
+        track_provider.SampleCenterLine(kCenterlineSpacingM, has::common::Frame::World);
+    this->centerlinePoints_ = centerline.points;
+    this->centerlineClosed_ = centerline.closed;
+    this->centerlineLength_ =
+        this->centerlinePoints_.empty() ? 0.0 : this->centerlinePoints_.back().s;
+
+    if(this->centerlinePoints_.size() < 2)
+    {
+        ignwarn << "Centerline has too few points, finish / off-track detection disabled." << std::endl;
+        this->centerlinePoints_.clear();
+        return;
+    }
+    ignmsg << "Centerline sampled: " << this->centerlinePoints_.size() << " pts, length "
+           << this->centerlineLength_ << " m, closed=" << (this->centerlineClosed_ ? "true" : "false")
+           << std::endl;
+}
+
+void RacecarCorePlugin::ResetDetectionState()
+{
+    this->lastCenterlineS_ = -1.0;
+    this->lapWraps_ = 0;
+    this->finishTriggered_ = false;
+    this->offTrackSince_ = std::chrono::steady_clock::duration{-1};
+    this->offTrackTriggered_ = false;
+}
+
+void RacecarCorePlugin::UpdateTrackDetection(const gz::sim::UpdateInfo &info,
+                                             const RacecarDynamics &dynamics)
+{
+    // 中心线不可用（无路径/采样失败）时静默降级：完赛与偏离检测均不生效
+    if(this->centerlinePoints_.size() < 2)
+        return;
+
+    // 1. 最近采样点：线性扫描（点列等弧长，间距 1m，点数 ~ 赛道周长）
+    size_t nearestIdx = 0;
+    double bestDist2 = std::numeric_limits<double>::max();
+    for(size_t i = 0; i < this->centerlinePoints_.size(); ++i)
+    {
+        const double dx = dynamics.x - this->centerlinePoints_[i].x;
+        const double dy = dynamics.y - this->centerlinePoints_[i].y;
+        const double dist2 = dx * dx + dy * dy;
+        if(dist2 < bestDist2)
+        {
+            bestDist2 = dist2;
+            nearestIdx = i;
+        }
+    }
+    const double distToCenter = std::sqrt(bestDist2);
+    const double s = this->centerlinePoints_[nearestIdx].s; // 当前最近点弧长
+
+    // 2. 偏离赛道检测 -> EBS_TRIGGERED
+    //    （开关由 launch.yaml vehicle_state.ebs.off_track_enabled 控制）
+    if(this->vehicleStateConfig_.ebs_off_track_enabled && !this->offTrackTriggered_)
+    {
+        if(distToCenter > this->vehicleStateConfig_.ebs_off_track_threshold_m)
+        {
+            if(this->offTrackSince_.count() < 0)
+                this->offTrackSince_ = info.simTime;
+            const double duration =
+                std::chrono::duration<double>(info.simTime - this->offTrackSince_).count();
+            if(duration >= this->vehicleStateConfig_.ebs_off_track_hysteresis_s)
+            {
+                ignmsg << "Off-track detected: " << distToCenter
+                       << " m from centerline (> " << this->vehicleStateConfig_.ebs_off_track_threshold_m
+                       << " m for " << duration << " s), triggering EBS." << std::endl;
+                PublishEvent(RacecarEvent::EBS_TRIGGERED);
+                this->offTrackTriggered_ = true; // 状态传播期间防重复触发（Reset 时恢复）
+            }
+        }
+        else
+        {
+            this->offTrackSince_ = std::chrono::steady_clock::duration{-1};
+        }
+    }
+
+    // 3. 完赛检测：闭环回绕判定（当前为占位算法）
+    // TODO(vehicle-state): 回绕判定为占位实现，后续替换为正式完赛判定算法（如
+    //   终点线跨越 + 累计进度约束），替换时同步更新 docs/design/vehicle-state-machine.md。
+    if(this->centerlineClosed_ && !this->finishTriggered_)
+    {
+        if(this->lastCenterlineS_ >= 0.0)
+        {
+            const double delta = s - this->lastCenterlineS_;
+            if(delta < -this->centerlineLength_ * 0.5)
+            {
+                // 回绕（跨过起点/终点线）。附加条件防误判：
+                // 1) 车辆正在前进（排除倒车跨线）；
+                // 2) 回绕位置距起点线（s=0 采样点）在配置半径内。
+                const double forwardSpeed =
+                    dynamics.x_vel * std::cos(dynamics.yaw) + dynamics.y_vel * std::sin(dynamics.yaw);
+                const double dx0 = dynamics.x - this->centerlinePoints_.front().x;
+                const double dy0 = dynamics.y - this->centerlinePoints_.front().y;
+                const double distToStartLine = std::hypot(dx0, dy0);
+                constexpr double kMinForwardSpeed = 0.5; // m/s
+                if(forwardSpeed > kMinForwardSpeed &&
+                   distToStartLine < this->vehicleStateConfig_.finish_start_line_radius_m)
+                {
+                    ++this->lapWraps_;
+                    ignmsg << "Lap wrap detected: " << this->lapWraps_ << " / "
+                           << this->vehicleStateConfig_.finish_lap_count << std::endl;
+                    if(this->lapWraps_ >= this->vehicleStateConfig_.finish_lap_count)
+                    {
+                        ignmsg << "Race finished (" << this->lapWraps_ << " laps), publishing COMPLETE."
+                               << std::endl;
+                        PublishEvent(RacecarEvent::COMPLETE);
+                        this->finishTriggered_ = true; // 状态传播期间防重复触发（Reset 时恢复）
+                    }
+                }
+            }
+        }
+        this->lastCenterlineS_ = s;
+    }
 }
 
 void RacecarCorePlugin::SetPoseFromController(const RacecarDynamics &dynamics)
@@ -541,12 +732,19 @@ void RacecarCorePlugin::SetPoseFromController(const RacecarDynamics &dynamics)
 
 void RacecarCorePlugin::OnCompleted()
 {
-    // ignmsg << "Racecar has completed the course!" << std::endl;
+    // 完赛：进入制动模式，按配置的平稳减速度停车（减速度小于 EBS，可配）。
+    // Brake 幂等：本函数每帧被调用，重复请求只更新减速度，无副作用。
+    std::lock_guard<std::mutex> lock(this->controllerMutex_);
+    if(this->controller)
+        this->controller->Brake(this->vehicleStateConfig_.completed_deceleration_mps2);
 }
 
 void RacecarCorePlugin::OnEBS()
 {
-    // ignmsg << "Emergency Brake Activated!" << std::endl;
+    // 紧急制动：进入制动模式，按配置的最大减速度刹停（幂等，见 OnCompleted）。
+    std::lock_guard<std::mutex> lock(this->controllerMutex_);
+    if(this->controller)
+        this->controller->Brake(this->vehicleStateConfig_.ebs_deceleration_mps2);
 }
 
 void RacecarCorePlugin::OnCmdMsg(const gz::msgs::Twist &msg)
