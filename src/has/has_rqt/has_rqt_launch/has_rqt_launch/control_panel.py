@@ -1,7 +1,9 @@
 from std_msgs.msg import String
 from autoware_msgs.msg import Command
+from has_msgs.msg import RacecarStateInfo
 
 from python_qt_binding.QtCore import QObject, Signal, Qt
+from rclpy.qos import DurabilityPolicy, QoSProfile
 
 
 class _UiSignalBridge(QObject):
@@ -52,7 +54,11 @@ class ControlPanelMixin:
 
     def init_all_subscribers(self):
         """ROS2 订阅器初始化"""
-        self.racecar_state_subscription = self.node.create_subscription(String, '/core/racecar_state', self.on_racecar_state_msg, 10)
+        # 状态富消息（层内话题，transient_local：打开面板即收到最新状态，
+        # 无需等下一次状态切换；跨桥的状态名仍走 /core/racecar_state: String）
+        state_info_qos = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.racecar_state_subscription = self.node.create_subscription(
+            RacecarStateInfo, '/core/racecar_state/info', self.on_racecar_state_msg, state_info_qos)
 
     def init_ros(self):
         """ROS2 初始化（发布器、订阅器等）"""
@@ -276,8 +282,8 @@ class ControlPanelMixin:
     # ======================== 车辆状态显示 =========================
 
     def on_racecar_state_msg(self, msg):
-        """处理 /core/racecar_state 话题消息的回调函数"""
-        self._ui_signal_bridge.racecar_state_signal.emit(msg.data)
+        """处理 /core/racecar_state/info 话题消息的回调函数"""
+        self._ui_signal_bridge.racecar_state_signal.emit(msg.state)
 
     def _on_racecar_state_ui(self, racecar_state):
         """在 Qt 主线程更新与小车状态相关的界面。"""

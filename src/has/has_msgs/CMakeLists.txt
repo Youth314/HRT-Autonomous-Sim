@@ -8,9 +8,14 @@ endif()
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 
-# rosidl_generate_interfaces(${PROJECT_NAME}
-# )
+# 层内通信消息（不跨 ros_gz_bridge；跨桥话题必须使用标准消息类型，
+# 见 has_core/config/ros_gz_bridge.yaml 与 ros_gz_bridge/mappings.py）
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/RacecarStateInfo.msg"
+  DEPENDENCIES builtin_interfaces
+)
 
 ament_export_dependencies(rosidl_default_runtime)
 

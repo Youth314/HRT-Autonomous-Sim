@@ -91,7 +91,34 @@ vehicle_state:
 - 新增可配项流程：`.ui` 加控件 → `config_specs.py` 注册一行（点路径 key）→
   `LoadVehicleStateConfig` 加一行读取。
 
-## 6. rqt GUI 对接约定（编写 .ui 时的参考）
+## 6. 状态消息设计（双通道）
+
+跨桥 contract 与层内富消息分离：
+
+```text
+/core/racecar_state        std_msgs/String（状态名）        → ros_gz_bridge → Gz 插件
+/core/racecar_state/info   has_msgs/RacecarStateInfo        → rqt 面板 / 未来统计节点（不跨桥）
+```
+
+- 为什么跨桥只能用 String：`ros_gz_bridge/mappings.py` 的 `std_msgs` 家族仅支持
+  Bool/ColorRGBA/Empty/Float32/Float64/Header/Int32/UInt32/String/StringVec 十个类型，
+  自定义消息（has_msgs）在 gz 侧无对应 protobuf，bridge 拒绝——跨桥话题必须用标准类型；
+- `RacecarStateInfo.msg`（has_msgs，层内消息仓库）：
+
+  ```text
+  builtin_interfaces/Time stamp          # 本条消息时刻（sim 时间）
+  string state                           # 当前状态（与 /core/racecar_state 文本一致）
+  string previous_state                  # 上一状态
+  string trigger_event                   # 触发本次切换的事件名（START/COMPLETE/...）
+  ```
+
+- 发布策略：状态切换时发布；QoS `transient_local`（后加入的订阅者立即收到最新状态，
+  无需等下一次切换）；
+- **规则：富消息不桥接**。若未来 Gz 侧插件需要更多状态侧数据，先讨论方案
+  （如插件独立订阅某标准类型话题），不在 bridge 上打补丁；
+- `has_msgs` 定位：层内通信消息仓库（`RacecarStateInfo` + 将来的 `RacecarStats`）。
+
+## 7. rqt GUI 对接约定（编写 .ui 时的参考）
 
 控制面板与配置页均基于 Qt Designer 的 `has_launch.ui`，`has build` 经 `tools/ui2py.py`
 重新生成 `ui/has_launch_ui.py`。分工：**UI 文件由人工编写，接线（连接信号/注册配置）
@@ -119,7 +146,7 @@ WidgetSpec('vehicle_state.finish.lap_count', 'FinishLapCountSpinBox', 'value', 1
 - `attr` 必须是控件在 ui 对象上的属性名（objectName）；
 - 新增配置项默认值应同时写入本文档第 5 节与 C++ 读取处的回退值。
 
-## 7. 赛道统计接口设计（预留，待实现）
+## 8. 赛道统计接口设计（预留，待实现）
 
 目标：圈速、总用时、撞桶数等在 GUI 显示。**前后端只经话题解耦**（GUI 只订阅显示，
 统计逻辑独立聚合，可随时替换/增删显示项）。数据源全部现有：
@@ -149,7 +176,7 @@ uint32   cone_hits_last_lap   # 上一圈撞桶数
 注意：`/core/racecar_state` 必须保持 `std_msgs/String`（ros_gz_bridge 只支持标准
 消息类型映射），富消息只走 ROS 内部话题，不进 bridge。
 
-## 8. 遗留待办
+## 9. 遗留待办
 
 - [ ] 完赛判定：回绕占位算法替换为正式算法（终点线跨越 + 进度约束）；
 - [ ] 赛道统计：实现 `RacecarStatsNode` + `RacecarStats.msg` + GUI 显示接线；
