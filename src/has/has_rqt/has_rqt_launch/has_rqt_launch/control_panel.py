@@ -5,6 +5,8 @@ from has_msgs.msg import RacecarStateInfo
 from python_qt_binding.QtCore import QObject, Signal, Qt
 from rclpy.qos import DurabilityPolicy, QoSProfile
 
+from has_rqt_launch.config_specs import nested_get
+
 
 class _UiSignalBridge(QObject):
     """用于将 ROS 回调线程中的事件安全转发到 Qt 主线程。"""
@@ -43,6 +45,10 @@ class ControlPanelMixin:
         self._ui.GoButton.setEnabled(False)
         self._ui.ResetButton.setEnabled(False)
         self._ui.EBSButton.setEnabled(False)
+
+        # 圈数统计（状态消息驱动）：COMPLETED 次数，INITIALIZING（RESET/首启）清零
+        self._lap_completed_count = 0
+        self._update_lap_display()
         # 初始化 ROS2 发布器、订阅器等
         self.init_ros()
 
@@ -185,7 +191,31 @@ class ControlPanelMixin:
             self.max_angular,
         )
 
-    # ======================== 信号接线 =========================
+    # ======================== 圈数统计（统计组框 CurrentLapLabel） ========================
+
+def _lap_total(self):
+    """总共圈数：读 launch.yaml 的 vehicle_state.finish.lap_count（缺键/读取失败回退 1）。"""
+    try:
+        launch_config = self.read_yaml(getattr(self, 'has_core_config_path', '')) or {}
+        return nested_get(launch_config, 'vehicle_state.finish.lap_count', 1)
+    except Exception:
+        return 1
+
+def _update_lap_display(self):
+    """刷新「当前圈数：已跑/总共」显示。
+
+    lap_count > 0 时：一次 COMPLETE 即完成 lap_count 圈（回绕计数在插件侧），
+    故已跑圈数 = COMPLETED 次数 × lap_count；lap_count <= 0（-1，不限圈/不完赛）
+    时插件永不发布 COMPLETE，保持 0/∞。
+    """
+    total = self._lap_total()
+    if total > 0:
+        self._ui.CurrentLapLabel.setText(
+            f"当前圈数：{self._lap_completed_count * total}/{total}")
+    else:
+        self._ui.CurrentLapLabel.setText("当前圈数：0/∞（不完赛）")
+
+# ======================== 信号接线 =========================
 
     def connect_control_signals(self):
         """连接控制面板的信号和槽"""
@@ -287,6 +317,14 @@ class ControlPanelMixin:
 
     def _on_racecar_state_ui(self, racecar_state):
         """在 Qt 主线程更新与小车状态相关的界面。"""
+        # 圈数统计：进入 COMPLETED 完成一圈（一次 COMPLETE = lap_count 圈，见 _update_lap_display）
+        if racecar_state == "COMPLETED":
+            self._lap_completed_count += 1
+        elif racecar_state == "INITIALIZING":
+            # RESET 或首次启动：圈数清零（与插件侧回绕计数复位语义一致）
+            self._lap_completed_count = 0
+        self._update_lap_display()
+
         # 根据小车状态消息更新 Go 和 Reset 按钮的可用性
         if racecar_state == "READY":
             self._ui.GoButton.setEnabled(True)
