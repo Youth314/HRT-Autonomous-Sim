@@ -58,29 +58,38 @@ RacecarCorePlugin（has_gazebo，执行）
 | 触发源 | 判定 | 配置 |
 |---|---|---|
 | 手动按钮（rqt） | 面板 EBS 按钮，仅 DRIVING 可用，发布 `EBS_TRIGGERED` | 无（人触发） |
-| 偏离赛道（插件） | 距中线最近点距离 > `off_track_threshold_m` 且持续 `off_track_hysteresis_s`（防抖） | `ebs.off_track_enabled` 开关 + 阈值/防抖 |
+| 偏离赛道（插件） | 距中线最近点距离 > `off_track_threshold_m` 且持续 `off_track_hysteresis_s`（防抖） | 开关/阈值 GUI 可配；防抖时长硬编码 |
 
 进入 `EBS` 状态后 `OnEBS()` 每帧调用 `controller->Brake(ebs.deceleration_mps2)`（幂等）；
 `COMPLETED` 同理用 `completed.deceleration_mps2`（平稳停车，小于 EBS）。
 
 ## 5. launch.yaml 配置节（用户配置，经 LaunchConfig 读取）
 
+仅以下三项经 GUI / launch.yaml 可配（rqt 面板「车辆状态机」配置组，注册于
+`has_rqt_launch/config_specs.py` 的 `WIDGET_SPECS`）：
+
 ```yaml
 vehicle_state:
   finish:
     lap_count: 1                 # 完赛圈数（闭环回绕计数阈值）
-    start_line_radius_m: 10.0    # 回绕判定：距起点/终点线的半径限（防误判）
   ebs:
     off_track_enabled: true      # 偏离赛道触发 EBS 开关
     off_track_threshold_m: 5.0   # 偏离阈值（距赛道中线最近距离）
-    off_track_hysteresis_s: 0.1  # 持续超阈值时长（防抖）
-    deceleration_mps2: 12.0      # 紧急制动减速度
-  completed:
-    deceleration_mps2: 4.0       # 完赛平稳停车减速度
 ```
 
-- 缺键/读失败回退 C++ 代码内默认值（同上表），老 launch.yaml 无缝兼容；
-- 配置属于**用户配置**（`${HAS_CONFIG_DIR}/launch.yaml`），不落入包内系统配置。
+其余参数**硬编码**于 `RacecarCorePlugin::VehicleStateConfig` 默认值（不读配置）：
+
+| 参数 | 硬编码值 | 语义 |
+|---|---|---|
+| `finish.start_line_radius_m` | 10.0 | 回绕判定：距起点/终点线半径限（防误判） |
+| `ebs.off_track_hysteresis_s` | 0.1 | 持续超阈值时长（防抖） |
+| `ebs.deceleration_mps2` | 12.0 | 紧急制动减速度 |
+| `completed.deceleration_mps2` | 4.0 | 完赛平稳停车减速度 |
+
+- 缺键/读失败回退上述默认值，老 launch.yaml 无缝兼容；
+- 配置属于**用户配置**（`${HAS_CONFIG_DIR}/launch.yaml`），不落入包内系统配置；
+- 新增可配项流程：`.ui` 加控件 → `config_specs.py` 注册一行（点路径 key）→
+  `LoadVehicleStateConfig` 加一行读取。
 
 ## 6. rqt GUI 对接约定（编写 .ui 时的参考）
 

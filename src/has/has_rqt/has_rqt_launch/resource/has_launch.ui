@@ -480,6 +480,75 @@
              </widget>
             </item>
             <item>
+             <layout class="QHBoxLayout" name="horizontalLayout_10">
+              <item>
+               <widget class="QCheckBox" name="OffTrackEnableCheckBox">
+                <property name="text">
+                 <string>偏离赛道</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QDoubleSpinBox" name="OffTrackThresholdDoubleSpinBox">
+                <property name="singleStep">
+                 <double>0.500000000000000</double>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QLabel" name="OffTrackEnableLabel">
+                <property name="text">
+                 <string>m 时触发 EBS</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="horizontalSpacer_9">
+                <property name="orientation">
+                 <enum>Qt::Horizontal</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>40</width>
+                  <height>20</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </item>
+            <item>
+             <widget class="QLabel" name="FinishConditionLabel">
+              <property name="text">
+               <string>完赛判定条件：</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <layout class="QHBoxLayout" name="horizontalLayout_12">
+              <item>
+               <widget class="QLabel" name="LapCountLabel">
+                <property name="maximumSize">
+                 <size>
+                  <width>16777215</width>
+                  <height>16777215</height>
+                 </size>
+                </property>
+                <property name="text">
+                 <string>圈数（-1表示不完赛）</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QSpinBox" name="LapCountSpinBox">
+                <property name="minimum">
+                 <number>-1</number>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
+            <item>
              <spacer name="verticalSpacer_4">
               <property name="orientation">
                <enum>Qt::Vertical</enum>
@@ -502,9 +571,16 @@
            </property>
            <layout class="QVBoxLayout" name="verticalLayout_16">
             <item>
-             <widget class="QLabel" name="label">
+             <widget class="QLabel" name="CurrentLapLabel">
               <property name="text">
-               <string>总用时</string>
+               <string>当前圈数：0/0</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="AverageSpeedLapLabel">
+              <property name="text">
+               <string>平均圈速：</string>
               </property>
              </widget>
             </item>

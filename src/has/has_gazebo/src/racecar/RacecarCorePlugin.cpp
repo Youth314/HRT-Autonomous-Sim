@@ -551,7 +551,10 @@ void RacecarCorePlugin::OnDriving(const gz::sim::UpdateInfo &info,
 void RacecarCorePlugin::LoadVehicleStateConfig()
 {
     // 经 LaunchConfig 读取 launch.yaml 的 vehicle_state 节（用户配置）。
-    // 参考 command_delay 等既有配置的读取方式；缺键/读失败回退默认值。
+    // 仅读取 GUI 可配置的三项（rqt 面板 vehicle_state 组，注册于 has_rqt_launch
+    // config_specs.py 的 WIDGET_SPECS）；其余参数（起点线半径、防抖时长、两项
+    // 制动减速度）硬编码于 VehicleStateConfig 默认值，不再经配置文件覆盖。
+    // 参考 docs/design/vehicle-state-machine.md 第 5 节。
     has::common::LaunchConfig launch;
     const auto [ok, error] = launch.Load();
     if(!ok)
@@ -564,32 +567,20 @@ void RacecarCorePlugin::LoadVehicleStateConfig()
     this->vehicleStateConfig_.finish_lap_count =
         launch.ValueOr<int>({"vehicle_state", "finish", "lap_count"},
                             this->vehicleStateConfig_.finish_lap_count);
-    this->vehicleStateConfig_.finish_start_line_radius_m =
-        launch.ValueOr<double>({"vehicle_state", "finish", "start_line_radius_m"},
-                               this->vehicleStateConfig_.finish_start_line_radius_m);
     this->vehicleStateConfig_.ebs_off_track_enabled =
         launch.ValueOr<bool>({"vehicle_state", "ebs", "off_track_enabled"},
                              this->vehicleStateConfig_.ebs_off_track_enabled);
     this->vehicleStateConfig_.ebs_off_track_threshold_m =
         launch.ValueOr<double>({"vehicle_state", "ebs", "off_track_threshold_m"},
                                this->vehicleStateConfig_.ebs_off_track_threshold_m);
-    this->vehicleStateConfig_.ebs_off_track_hysteresis_s =
-        launch.ValueOr<double>({"vehicle_state", "ebs", "off_track_hysteresis_s"},
-                               this->vehicleStateConfig_.ebs_off_track_hysteresis_s);
-    this->vehicleStateConfig_.ebs_deceleration_mps2 =
-        launch.ValueOr<double>({"vehicle_state", "ebs", "deceleration_mps2"},
-                               this->vehicleStateConfig_.ebs_deceleration_mps2);
-    this->vehicleStateConfig_.completed_deceleration_mps2 =
-        launch.ValueOr<double>({"vehicle_state", "completed", "deceleration_mps2"},
-                               this->vehicleStateConfig_.completed_deceleration_mps2);
 
     ignmsg << "vehicle_state config: finish.lap_count=" << this->vehicleStateConfig_.finish_lap_count
-           << ", finish.start_line_radius_m=" << this->vehicleStateConfig_.finish_start_line_radius_m
            << ", ebs.off_track_enabled=" << (this->vehicleStateConfig_.ebs_off_track_enabled ? "true" : "false")
            << ", ebs.off_track_threshold_m=" << this->vehicleStateConfig_.ebs_off_track_threshold_m
-           << ", ebs.off_track_hysteresis_s=" << this->vehicleStateConfig_.ebs_off_track_hysteresis_s
-           << ", ebs.deceleration_mps2=" << this->vehicleStateConfig_.ebs_deceleration_mps2
-           << ", completed.deceleration_mps2=" << this->vehicleStateConfig_.completed_deceleration_mps2
+           << ", finish.start_line_radius_m(硬编码)=" << this->vehicleStateConfig_.finish_start_line_radius_m
+           << ", ebs.off_track_hysteresis_s(硬编码)=" << this->vehicleStateConfig_.ebs_off_track_hysteresis_s
+           << ", ebs.deceleration_mps2(硬编码)=" << this->vehicleStateConfig_.ebs_deceleration_mps2
+           << ", completed.deceleration_mps2(硬编码)=" << this->vehicleStateConfig_.completed_deceleration_mps2
            << std::endl;
 }
 
@@ -687,7 +678,9 @@ void RacecarCorePlugin::UpdateTrackDetection(const gz::sim::UpdateInfo &info,
     // 3. 完赛检测：闭环回绕判定（当前为占位算法）
     // TODO(vehicle-state): 回绕判定为占位实现，后续替换为正式完赛判定算法（如
     //   终点线跨越 + 累计进度约束），替换时同步更新 docs/design/vehicle-state-machine.md。
-    if(this->centerlineClosed_ && !this->finishTriggered_)
+    //   注意：finish.lap_count <= 0（GUI 最小值 -1）表示禁用完赛检测。
+    if(this->centerlineClosed_ && !this->finishTriggered_ &&
+       this->vehicleStateConfig_.finish_lap_count > 0)
     {
         if(this->lastCenterlineS_ >= 0.0)
         {

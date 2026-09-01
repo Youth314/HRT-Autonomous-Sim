@@ -50,7 +50,7 @@ class WidgetSpec:
     """
     key: str                                        # launch.yaml 键（顶层键或点路径嵌套键）
     attr: str                                       # 控件在 ui 对象上的属性名
-    kind: str                                       # 'bool'（CheckBox）或 'value'（SpinBox）
+    kind: str                                       # 'bool'（CheckBox）、'value'（SpinBox）或 'double'（QDoubleSpinBox）
     default: Any                                    # 配置侧默认值（与 launch.yaml 同单位）
     to_config: Callable[[Any], Any] = lambda v: v   # 控件值 -> 配置值
     from_config: Callable[[Any], Any] = lambda v: v  # 配置值 -> 控件值
@@ -89,6 +89,12 @@ WIDGET_SPECS = [
     WidgetSpec('command_delay', 'ControllerDelaySpinBox', 'value', 0.0,
                to_config=lambda ms: ms / 1000.0,
                from_config=lambda s: int(round(float(s) * 1000.0))),
+    # 车辆状态机配置（launch.yaml 存数值，UI 同单位显示）：
+    # 仅以下三项经 GUI 可配置；其余 vehicle_state 参数硬编码于
+    # RacecarCorePlugin 的 VehicleStateConfig（见 docs/design/vehicle-state-machine.md）。
+    WidgetSpec('vehicle_state.finish.lap_count', 'LapCountSpinBox', 'value', 1),
+    WidgetSpec('vehicle_state.ebs.off_track_enabled', 'OffTrackEnableCheckBox', 'bool', True),
+    WidgetSpec('vehicle_state.ebs.off_track_threshold_m', 'OffTrackThresholdDoubleSpinBox', 'double', 5.0),
 ]
 
 # ros_topics 配置项：前 5 个进列表（话题名 + 频率 + 配置按钮）；后 2 个为独立开关

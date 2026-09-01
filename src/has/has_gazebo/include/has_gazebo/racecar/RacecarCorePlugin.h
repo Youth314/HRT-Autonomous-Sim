@@ -64,22 +64,25 @@ private:
     void OnEBS();
 
     // ========== 赛道检测（完赛 / 偏离赛道 EBS） =========
-    // launch.yaml vehicle_state 节配置（用户配置，见 docs/design/vehicle-state-machine.md）。
+    // launch.yaml vehicle_state 节配置（仅三项经 GUI/launch.yaml 可配，其余硬编码）：
+    //   finish.lap_count、ebs.off_track_enabled、ebs.off_track_threshold_m
+    // 见 docs/design/vehicle-state-machine.md 第 5 节。
     struct VehicleStateConfig
     {
-        // 完赛：回绕计数达到 lap_count 判定完赛
+        // 完赛：回绕计数达到 lap_count 判定完赛（GUI 可配，最小值 -1）；
+        // lap_count <= 0 表示禁用完赛检测
         int finish_lap_count = 1;
-        // 完赛：回绕瞬间距起点/终点线（s=0 采样点）的距离限（防误判）
+        // 完赛：回绕瞬间距起点/终点线（s=0 采样点）的距离限（防误判，硬编码）
         double finish_start_line_radius_m = 10.0;
-        // EBS：偏离赛道检测开关
+        // EBS：偏离赛道检测开关（GUI 可配）
         bool ebs_off_track_enabled = true;
-        // EBS：偏离赛道阈值（距中线最近距离，m）
+        // EBS：偏离赛道阈值（距中线最近距离，m，GUI 可配）
         double ebs_off_track_threshold_m = 5.0;
-        // EBS：持续超阈值时长才触发（防抖，s）
+        // EBS：持续超阈值时长才触发（防抖，s，硬编码）
         double ebs_off_track_hysteresis_s = 0.1;
-        // EBS：紧急制动减速度（m/s²）
+        // EBS：紧急制动减速度（m/s²，硬编码）
         double ebs_deceleration_mps2 = 12.0;
-        // 完赛：平稳停车减速度（m/s²，小于 EBS）
+        // 完赛：平稳停车减速度（m/s²，小于 EBS，硬编码）
         double completed_deceleration_mps2 = 4.0;
     };
     VehicleStateConfig vehicleStateConfig_; // vehicle_state 配置（Configure 时读取）

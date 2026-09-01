@@ -443,8 +443,11 @@ class ConfigControllerMixin:
                 if stored is None:
                     # 无存档值：从配置侧默认值转换为控件侧单位
                     widget.setValue(spec.from_config(fallback))
+                elif spec.kind == 'double':
+                    # 存档值为控件侧原始单位（浮点），直接回填
+                    widget.setValue(float(stored))
                 else:
-                    # 存档值为控件侧原始单位，直接回填
+                    # 存档值为控件侧原始单位（整数），直接回填
                     widget.setValue(int(round(float(stored))))
 
         # 话题配置项（注册表驱动）
