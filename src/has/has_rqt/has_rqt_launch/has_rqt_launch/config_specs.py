@@ -6,11 +6,49 @@ from typing import Any, Callable
 # 每个配置项一条声明：launch.yaml 键、控件名、类型、默认值、双向转换。
 # 新增配置项只需在 .ui 中拖入控件后在此加一行，
 # 信号接线 / start.yaml 加载 / current_config 构建 / QSettings 保存恢复 / 迁移全部自动完成。
+#
+# key 支持点路径嵌套键（如 'vehicle_state.finish.lap_count' 对应 launch.yaml 的
+# vehicle_state: {finish: {lap_count: ...}}），嵌套读写由 config_controller 的
+# _nested_get / _nested_set 处理；无点的 key 行为与顶层键完全一致。
+
+# 点路径分隔符（同时用于 QSettings 键，避免 INI 段/键歧义）
+KEY_PATH_SEP = '.'
+
+def key_path_parts(key):
+    """把注册表 key 拆成 launch.yaml 嵌套路径；顶层键返回单元素列表。"""
+    return key.split(KEY_PATH_SEP) if key else []
+
+def nested_key(key):
+    """注册表 key 转 QSettings 键：点路径 -> 斜杠路径（'a.b' -> 'a/b'）。"""
+    return '/'.join(key_path_parts(key))
+
+def nested_get(config, key, default=None):
+    """按点路径从配置字典取值；无点 key 等价于 dict.get(key, default)。"""
+    node = config
+    for part in key_path_parts(key):
+        if not isinstance(node, dict) or part not in node:
+            return default
+        node = node[part]
+    return node
+
+def nested_set(config, key, value):
+    """按点路径写入配置字典（自动创建中间字典）；无点 key 等价于 config[key] = value。"""
+    parts = key_path_parts(key)
+    node = config
+    for part in parts[:-1]:
+        if not isinstance(node.get(part), dict):
+            node[part] = {}
+        node = node[part]
+    node[parts[-1]] = value
 
 @dataclass(frozen=True)
 class WidgetSpec:
-    """顶层配置项（launch.yaml 顶层键）与控件的映射"""
-    key: str                                        # launch.yaml 顶层键
+    """顶层配置项（launch.yaml 顶层键）与控件的映射。
+
+    key 支持点路径嵌套键（如 'vehicle_state.finish.lap_count'），
+    见本文件头部说明；配置项所在小节见 docs/design/vehicle-state-machine.md。
+    """
+    key: str                                        # launch.yaml 键（顶层键或点路径嵌套键）
     attr: str                                       # 控件在 ui 对象上的属性名
     kind: str                                       # 'bool'（CheckBox）或 'value'（SpinBox）
     default: Any                                    # 配置侧默认值（与 launch.yaml 同单位）

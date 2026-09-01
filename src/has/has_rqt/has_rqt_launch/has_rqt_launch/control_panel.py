@@ -36,6 +36,8 @@ class ControlPanelMixin:
             Qt.QueuedConnection,
         )
         self._init_state_from_ui_defaults()
+        # EBS 按钮在收到第一条车辆状态消息前保持禁用（仅在 DRIVING 状态可用）
+        self._ui.EBSButton.setEnabled(False)
         # 初始化 ROS2 发布器、订阅器等
         self.init_ros()
 
@@ -180,6 +182,7 @@ class ControlPanelMixin:
         """连接控制面板的信号和槽"""
         self._ui.ResetButton.clicked.connect(self.on_ResetButton_clicked)
         self._ui.GoButton.clicked.connect(self.on_GoButton_clicked)
+        self._ui.EBSButton.clicked.connect(self.on_EBSButton_clicked)
         # /command面板
         self._ui.CommandPubRateSpinBox.valueChanged.connect(self.on_CommandPubRateSpinBox_changed)
         self._ui.UseControllerCheckBox.toggled.connect(self.on_UseControllerCheckBox_toggled)
@@ -211,6 +214,12 @@ class ControlPanelMixin:
         go_msg = String()
         go_msg.data = "START"
         self.racecar_event_publisher.publish(go_msg)
+
+    def on_EBSButton_clicked(self):
+        """处理 EBS 按钮点击事件的回调函数（手动触发紧急制动）"""
+        ebs_msg = String()
+        ebs_msg.data = "EBS_TRIGGERED"
+        self.racecar_event_publisher.publish(ebs_msg)
 
     # /command 面板回调函数
     def on_CommandPubRateSpinBox_changed(self, value):
@@ -279,6 +288,9 @@ class ControlPanelMixin:
             self._ui.ResetButton.setEnabled(True)
         else:
             self._ui.ResetButton.setEnabled(False)
+
+        # EBS 按钮仅在行驶中可用（手动触发紧急制动）
+        self._ui.EBSButton.setEnabled(racecar_state == "DRIVING")
 
         # 控制台上显示当前小车状态
         self._ui.CurrentRacecarState.setText(f"{racecar_state}")

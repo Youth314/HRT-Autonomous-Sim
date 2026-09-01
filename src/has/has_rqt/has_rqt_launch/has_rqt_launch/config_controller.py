@@ -19,7 +19,14 @@ from python_qt_binding.QtWidgets import (
 
 from std_srvs.srv import Trigger
 
-from has_rqt_launch.config_specs import WIDGET_SPECS, TOPIC_SPECS, _topic_settings_name
+from has_rqt_launch.config_specs import (
+    WIDGET_SPECS,
+    TOPIC_SPECS,
+    _topic_settings_name,
+    nested_get,
+    nested_set,
+    nested_key,
+)
 
 # 赛道文件后缀：*.track.json 是唯一信源（YAML 中间层已移除，xacro 直接解析 JSON）
 TRACK_FILE_SUFFIX = '.track.json'
@@ -139,10 +146,10 @@ class ConfigControllerMixin:
         self.start_config = self.read_yaml(self.start_config_path)
         start_config = self.start_config
 
-        # ============= 加载顶层配置项（注册表驱动） =============
+        # ============= 加载顶层配置项（注册表驱动；key 支持点路径嵌套键） =============
         for spec in WIDGET_SPECS:
             widget = getattr(self._ui, spec.attr)
-            value = start_config.get(spec.key, spec.default)
+            value = nested_get(start_config, spec.key, spec.default)
             if spec.kind == 'bool':
                 widget.setChecked(bool(value))
             else:
@@ -210,13 +217,13 @@ class ConfigControllerMixin:
             'ros_topics': {},
         }
 
-        # 顶层配置项（注册表驱动）
+        # 顶层配置项（注册表驱动；key 支持点路径嵌套键）
         for spec in WIDGET_SPECS:
             widget = getattr(self._ui, spec.attr)
             if spec.kind == 'bool':
-                self.current_config[spec.key] = widget.isChecked()
+                nested_set(self.current_config, spec.key, widget.isChecked())
             else:
-                self.current_config[spec.key] = spec.to_config(widget.value())
+                nested_set(self.current_config, spec.key, spec.to_config(widget.value()))
 
         # 话题配置项（注册表驱动）
         loaded = getattr(self, '_loaded_ros_topics', {})
@@ -344,11 +351,11 @@ class ConfigControllerMixin:
         """Save all widget states to instance_settings for rqt perspective persistence."""
         ui = self._ui
 
-        # 顶层配置项（注册表驱动，存控件侧原始值）
+        # 顶层配置项（注册表驱动，存控件侧原始值；key 支持点路径嵌套键）
         for spec in WIDGET_SPECS:
             widget = getattr(ui, spec.attr)
             value = widget.isChecked() if spec.kind == 'bool' else widget.value()
-            instance_settings.set_value(f'widgets/{spec.key}', value)
+            instance_settings.set_value(f'widgets/{nested_key(spec.key)}', value)
 
         # 话题配置项（注册表驱动）
         for spec in TOPIC_SPECS:
@@ -390,13 +397,13 @@ class ConfigControllerMixin:
             try:
                 launch_config = self.read_yaml(launch_path)
                 if launch_config:
-                    # 迁移顶层配置项（注册表驱动，value 型转为控件侧单位）
+                    # 迁移顶层配置项（注册表驱动，value 型转为控件侧单位；key 支持点路径嵌套键）
                     for spec in WIDGET_SPECS:
-                        if spec.key in launch_config:
-                            value = launch_config[spec.key]
+                        value = nested_get(launch_config, spec.key, None)
+                        if value is not None:
                             if spec.kind != 'bool':
                                 value = spec.from_config(value)
-                            instance_settings.set_value(f'widgets/{spec.key}', value)
+                            instance_settings.set_value(f'widgets/{nested_key(spec.key)}', value)
 
                     # Migrate track name
                     if 'track' in launch_config and 'name' in launch_config['track']:
@@ -423,15 +430,16 @@ class ConfigControllerMixin:
         ros_defaults = start.get('ros_topics', {})
         ui = self._ui
 
-        # 顶层配置项（注册表驱动）
+        # 顶层配置项（注册表驱动；key 支持点路径嵌套键）
         for spec in WIDGET_SPECS:
             widget = getattr(ui, spec.attr)
-            fallback = start.get(spec.key, spec.default)
+            fallback = nested_get(start, spec.key, spec.default)
+            settings_key = f'widgets/{nested_key(spec.key)}'
             if spec.kind == 'bool':
                 widget.setChecked(
-                    self._coerce_bool(instance_settings.value(f'widgets/{spec.key}', fallback)))
+                    self._coerce_bool(instance_settings.value(settings_key, fallback)))
             else:
-                stored = instance_settings.value(f'widgets/{spec.key}', None)
+                stored = instance_settings.value(settings_key, None)
                 if stored is None:
                     # 无存档值：从配置侧默认值转换为控件侧单位
                     widget.setValue(spec.from_config(fallback))
@@ -537,12 +545,12 @@ class ConfigControllerMixin:
     # 注册表配置项由通用回调处理；专用回调保持 on_<组件名>_<事件名> 命名
 
     def _on_bool_spec_toggled(self, spec, checked):
-        """布尔配置项（CheckBox）切换的通用回调"""
-        self.current_config[spec.key] = checked
+        """布尔配置项（CheckBox）切换的通用回调（key 支持点路径嵌套键）"""
+        nested_set(self.current_config, spec.key, checked)
 
     def _on_value_spec_changed(self, spec, value):
         """数值配置项（SpinBox）变化的通用回调（经 to_config 转换后写入配置）"""
-        self.current_config[spec.key] = spec.to_config(value)
+        nested_set(self.current_config, spec.key, spec.to_config(value))
 
     def _on_topic_enabled_toggled(self, spec, checked):
         """话题开关切换的通用回调"""

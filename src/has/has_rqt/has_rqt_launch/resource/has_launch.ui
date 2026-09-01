@@ -141,8 +141,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>305</width>
-               <height>370</height>
+               <width>189</width>
+               <height>160</height>
               </rect>
              </property>
              <attribute name="label">
@@ -201,8 +201,8 @@
               <rect>
                <x>0</x>
                <y>0</y>
-               <width>305</width>
-               <height>370</height>
+               <width>250</width>
+               <height>125</height>
               </rect>
              </property>
              <attribute name="label">
@@ -427,7 +427,7 @@
          <item>
           <widget class="QGroupBox" name="RacecarStateGroupBox">
            <property name="title">
-            <string>车辆状态</string>
+            <string>车辆状态机</string>
            </property>
            <layout class="QVBoxLayout" name="verticalLayout_9">
             <property name="topMargin">
@@ -473,6 +473,13 @@
              </widget>
             </item>
             <item>
+             <widget class="QPushButton" name="EBSButton">
+              <property name="text">
+               <string>EBS</string>
+              </property>
+             </widget>
+            </item>
+            <item>
              <spacer name="verticalSpacer_4">
               <property name="orientation">
                <enum>Qt::Vertical</enum>
@@ -484,6 +491,22 @@
                </size>
               </property>
              </spacer>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QGroupBox" name="StatisticsGroupBox">
+           <property name="title">
+            <string>统计</string>
+           </property>
+           <layout class="QVBoxLayout" name="verticalLayout_16">
+            <item>
+             <widget class="QLabel" name="label">
+              <property name="text">
+               <string>总用时</string>
+              </property>
+             </widget>
             </item>
            </layout>
           </widget>
