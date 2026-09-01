@@ -2,15 +2,16 @@ from std_msgs.msg import Int32, String
 from autoware_msgs.msg import Command
 from has_msgs.msg import RacecarStateInfo
 
-from python_qt_binding.QtCore import QObject, Signal, Qt
+from python_qt_binding.QtCore import QObject, QTimer, Signal, Qt
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.time import Time
 
 from has_rqt_launch.config_specs import nested_get
 
 
 class _UiSignalBridge(QObject):
     """用于将 ROS 回调线程中的事件安全转发到 Qt 主线程。"""
-    racecar_state_signal = Signal(str)
+    racecar_state_signal = Signal(str, object)  # (状态名, 状态切换时刻 stamp)
     lap_signal = Signal(int)
 
 
@@ -54,6 +55,18 @@ class ControlPanelMixin:
         # 圈数显示：初始 0，随后由 /sim/racecar_lap 话题驱动（插件侧唯一计数源）
         self._current_lap = 0
         self._update_lap_display()
+
+        # 用时统计（TimeUsedLabel）：GO（进入 DRIVING）开始计时，RESET（INITIALIZING）
+        # 清零，完赛/EBS 冻结；时间轴 = 仿真时间（use_sim_time，暂停即冻结）。
+        # 起点取状态切换时刻（info 消息 stamp），不是按钮点击时刻（更贴近"车实际起步"）。
+        self._timing = False
+        self._started_at = None  # rclpy Time（进入 DRIVING 的切换时刻）
+        self._display_elapsed = 0.0  # 冻结状态下的显示值（秒）
+        self._time_timer = QTimer()  # 200ms 周期刷新显示（Qt 定时器，UI 线程）
+        self._time_timer.timeout.connect(self._update_time_display)
+        self._time_timer.start(200)
+        self._update_time_display()
+
         # 初始化 ROS2 发布器、订阅器等
         self.init_ros()
 
@@ -318,8 +331,8 @@ class ControlPanelMixin:
     # ======================== 车辆状态显示 =========================
 
     def on_racecar_state_msg(self, msg):
-        """处理 /core/racecar_state/info 话题消息的回调函数"""
-        self._ui_signal_bridge.racecar_state_signal.emit(msg.state)
+        """处理 /core/racecar_state/info 话题消息的回调函数（转发状态名 + 切换时刻）"""
+        self._ui_signal_bridge.racecar_state_signal.emit(msg.state, msg.stamp)
 
     def on_lap_msg(self, msg):
         """处理 /sim/racecar_lap 话题消息的回调函数（已完成圈数，插件侧唯一计数源）"""
@@ -330,8 +343,37 @@ class ControlPanelMixin:
         self._current_lap = lap
         self._update_lap_display()
 
-    def _on_racecar_state_ui(self, racecar_state):
+    def _update_time_display(self):
+        """按时钟刷新用时显示（200ms 周期；仿真暂停时 sim 时间冻结，计时自然停）。"""
+        if self._timing and self._started_at is not None:
+            now = self.node.get_clock().now()
+            self._display_elapsed = (now - self._started_at).nanoseconds / 1e9
+        self._ui.TimeUsedLabel.setText(f"用时：{self._display_elapsed:.2f} s")
+
+    def _freeze_time_display(self):
+        """停表并记录当前累计（进入 COMPLETED/EBS 时调用）。"""
+        if self._started_at is not None:
+            now = self.node.get_clock().now()
+            self._display_elapsed = (now - self._started_at).nanoseconds / 1e9
+        self._timing = False
+
+    def _on_racecar_state_ui(self, racecar_state, stamp):
         """在 Qt 主线程更新与小车状态相关的界面（圈数显示由 /sim/racecar_lap 独立驱动）。"""
+        # 用时统计：DRIVING 开始计时（stamp=切换时刻）；INITIALIZING（RESET/首启）清零；
+        # COMPLETED/EBS 冻结；其余状态（UNLOADED/READY）不计时也不改动显示
+        if racecar_state == "DRIVING":
+            if self._started_at is None:
+                self._started_at = Time.from_msg(stamp)
+            self._timing = True
+        elif racecar_state == "INITIALIZING":
+            self._timing = False
+            self._started_at = None
+            self._display_elapsed = 0.0
+            self._update_time_display()
+        elif racecar_state in ("COMPLETED", "EBS"):
+            self._freeze_time_display()
+            self._update_time_display()
+
         # 根据小车状态消息更新 Go 和 Reset 按钮的可用性
         if racecar_state == "READY":
             self._ui.GoButton.setEnabled(True)
