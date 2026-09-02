@@ -205,8 +205,3 @@ YAML 子集），C++ 侧统一经 `TrackProvider`（`has_core/include/has_core/c
 
 - 正文中文；文件名小写连字符（如 `collision-debug.md`）。
 - 指南写"步骤 + 命令 + 注意事项"；设计记录写"背景 → 备选 → 决定 → 后果"。
-
----
-
-> 本文档整合自原 `.codex/AGENTS.md`（协作规范）、原 `CLAUDE.md`（项目知识，2026-09 合并，
-> 修正 dependency.repos/has_rqt_control/神经文档等过时描述）、写作约定（2026-09 新增）。
