@@ -3,6 +3,7 @@ from autoware_msgs.msg import Command
 from has_msgs.msg import RacecarStateInfo
 
 from python_qt_binding.QtCore import QObject, QTimer, Signal, Qt
+from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.time import Time
 
@@ -23,6 +24,12 @@ class ControlPanelMixin:
     def init_control_panel(self):
         """控制面板初始化：ROS 节点、发布器/订阅器、命令定时器与 UI 默认值同步。"""
         self.node = self.context.node  # 获取 ROS2 节点实例
+
+        # rqt 共享节点的时钟默认是系统时间；计时/时间戳需要与仿真时间轴对齐，
+        # 显式按 launch.yaml 的 use_sim_time 统一基准（use_sim_time=true 时走 /clock）。
+        launch_config = self.read_yaml(getattr(self, 'has_core_config_path', '')) or {}
+        use_sim_time = bool(nested_get(launch_config, 'use_sim_time', True))
+        self.node.set_parameters([Parameter('use_sim_time', Parameter.Type.BOOL, use_sim_time)])
 
         self.command_pub_rate = 10.0  # 发布频率
         self.should_publish_command = False  # 是否应该发布命令的标志
