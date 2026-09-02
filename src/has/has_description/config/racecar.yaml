@@ -19,7 +19,6 @@ core_plugin:
   # 整车模型：
   # - PacejkaFourWheelModel: Pacejka 四轮模型（执行器限幅 + 轮胎载荷转移 + 平面刚体积分）
   # - DynamicBicycleModel: EUFS 单轨自行车模型（原汁原味移植，参数自持于其配置文件）
-  # - NeuralModel: ghost_graph_v1 神经整车模型（需配置下方 Neural Model 参数）
   vehicle_model: PacejkaFourWheelModel # DynamicBicycleModel
   # 当前模型的参数配置文件（每个模型自持，见 has_description/config/vehicle_models/）。
   # 留空（默认）时按 vehicle_model 自动解析：
@@ -28,17 +27,8 @@ core_plugin:
   #   PacejkaFourWheelModel -> config/vehicle_models/pacejka_four_wheel.yaml
   #       （质量/惯量/执行器/轮胎/气动/Ackermann；几何除外——几何来自下方 geometry 段，
   #        因为它同时驱动 xacro 拼装物理模型）
-  # NeuralModel 的参数仍在下方 Neural Model 段内联。
   # 需要覆盖时（如指向自定义变体），改为显式绝对路径即可。
   vehicle_model_config: ""
-
-  # ==================== Neural Model 参数 ====================
-  # 仅在 vehicle_model=NeuralModel 时生效
-  neural_bundle_dir: "/home/youth/HRT/Simulation/HPS_ws/src/has/has_gazebo/neural_dynamics/artifacts/export/run_20260511_231123"
-  neural_model_path: ""
-  neural_model_config_path: ""
-  neural_python_executable: /home/youth/anaconda3/envs/neural-dynamics/bin/python
-  neural_history_length: 10
 
   # ==================== 已移入 config/vehicle_models/<模型>.yaml 的参数 ====================
   # 以下整车模型专属动力学参数不再内联于此，改由 vehicle_model_config 指向的

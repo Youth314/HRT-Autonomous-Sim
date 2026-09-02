@@ -19,7 +19,7 @@
 |---|---|
 | `odom_pub_plugin` | `src/racecar/topics/OdomPubPlugin.cpp` |
 | `cone_contact_plugin` | `src/racecar/topics/ConeContactPlugin.cpp` |
-| `racecar_core_plugin` | `src/racecar/RacecarCorePlugin.cpp` + `control/RacecarController.cpp` + `control/DebugSnapshotWriter.cpp` + `control/RacecarModelFactory.cpp` + `control/models/NeuralModel.cpp` |
+| `racecar_core_plugin` | `src/racecar/RacecarCorePlugin.cpp` + `control/RacecarController.cpp` + `control/DebugSnapshotWriter.cpp` + `control/RacecarModelFactory.cpp` + `control/models/DynamicBicycleModel.hpp` |
 
 外部依赖：`ament_cmake`、`yaml-cpp`、`ignition-gazebo6/plugin1/math6/common4`、
 `has_core`（header-only 提供 TrackProvider / LaunchConfig）、`ament_index_cpp`。
@@ -53,7 +53,7 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
    使用顺序：`Init(params, initialDynamics, initialWheelState)` → `SetVehicleModel` →
    每帧 `Update`；`SetControlCmd` 回调设指令，`Reset` 重置位姿并清制动。
 3. 模型选择：`racecar.yaml` 的 `vehicle_model` 字段。无参模型（Pacejka）经
-   `RacecarModelFactory` 注册表创建；需额外配置的模型（DynamicBicycle / Neural）由
+   `RacecarModelFactory` 注册表创建；DynamicBicycle（需配置文件）由
    `RacecarCorePlugin` 单独装配。
 
 ## 3. 模型注册表与装配
@@ -67,7 +67,6 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
 
 - `DynamicBicycleModel`：要求 `vehicle_model_config` 指向其自持 yaml
   （`has_description/config/vehicle_models/dynamic_bicycle.yaml`），缺配置时报错并回退工厂 Pacejka。
-- `NeuralModel`：读 `racecar.yaml` 的 `neural_*` 参数构造 Options（无独立配置文件）。
 
 ## 4. 模型实现（control/models/）
 
@@ -75,8 +74,6 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
 |---|---|---|
 | `PacejkaFourWheelModel` | header-only（554 行） | 原 Executor→Tire→Force→Integrator 链路的合并版：执行器（转向/轮速限幅，可选 Ackermann 几何）→ 轮胎（Pacejka Magic Formula + 载荷转移 + 摩擦圆）→ 合力（四轮 wrench 合成 + 气动阻力 + 低速偏航阻尼）→ 积分（平面刚体显式欧拉）；车体系计算，内部子步保证显式积分稳定。配置见 `config/vehicle_models/pacejka_four_wheel.yaml`（几何除外，几何来自 racecar.yaml geometry 段驱动 xacro） |
 | `DynamicBicycleModel` | header-only（481 行） | EUFS DynamicBicycle 单轨自行车"原汁原味"移植（源自 simulation_ros2-humble 的 eufs_sim/eufs_models）；公式、参数 decode、低速运动学混合修正（`_fKinCorrection`）、限幅逐字保留；参数完全自持于 `config/vehicle_models/dynamic_bicycle.yaml`（`SetParams` 空实现）；两处 HAS 接口适配：转向速率限幅搬进 Step 开头、纵向命令按 EUFS velocity 模式换算 acc。当前未注册进工厂，由 CorePlugin 经 `vehicle_model_config` 装配 |
-| `NeuralModel` | .h + .cpp | ghost_graph_v1 神经整车模型：构造时解析 bundle、加载并校验 inference spec、启动持久化 Python 推理 sidecar；Step 维护（命令, 车体系速度）历史窗口经 sidecar 推理得下一步全局状态；runtime 未就绪退化为占位模式（保持状态不动）。Options：`{bundle_dir, model_path, config_path, python_executable=python3, history_length=10}`。研究性实现（效果不理想，归档见 `.agents/docs/archives/neural-model.md`） |
-
 ## 5. 数据结构（racecar/datastruct/，聚合于 RacecarData.hpp）
 
 - `RacecarCommand.hpp`：`CommandMode{kDrive,kBrake}` + `ControlCommand{linear_velocity,
@@ -120,7 +117,7 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
 
 ## 8. 架构取舍（为什么是现在这样）
 
-当前形态是三个架构决策的结果：
+当前形态是两个架构决策的结果：
 
 - **控制链 = 单一多态接缝**：`RacecarController` → `VehicleModel` 单接口。
   任何模型内部分段（执行器/轮胎/动力学）都是实现私事——不再有 Executor→Tire→Dynamics
@@ -128,5 +125,3 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
 - **不用物理引擎积分车辆**：车辆位姿由 `WorldPoseCmd` 每步写回（幽灵车），
   物理引擎积分路径与位姿写回互斥（**踩坑**：写回会覆盖物理推进结果），故车辆
   动力学由插件内模型自积分。
-- **神经控制器并入整车模型**：不做独立的 controller 分支，神经模型作为
-  `VehicleModel` 实现之一（`NeuralModel`）装配。

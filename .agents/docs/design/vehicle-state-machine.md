@@ -38,7 +38,7 @@ RacecarCorePlugin（has_gazebo，执行）
   - `Reset()` 自动清回 `kDrive`（与「复位清空命令」一致）。
 - 各整车模型纵向执行器按模式分流（`PacejkaFourWheelModel` 的轮速斜坡、`DynamicBicycleModel`
   的 velocity 换算）：`kBrake` 目标速度 0、减速度上限取制动请求；加速/减速仍按目标速度差
-  与模型参数限幅。`NeuralModel` 为黑盒不感知模式（制动时收到目标速度 0 的命令）。
+  与模型参数限幅。
 
 ## 3. 完赛检测（RacecarCorePlugin，占位算法）
 
@@ -185,4 +185,3 @@ uint32   cone_hits_last_lap   # 上一圈撞桶数
 - [ ] 完赛判定：回绕占位算法替换为正式算法（终点线跨越 + 进度约束）；
 - [ ] 赛道统计：实现 `RacecarStatsNode` + `RacecarStats.msg` + GUI 显示接线；
 - [ ] 状态机加固（非法事件告警日志、状态变更时间戳）——已排期，另行实施；
-- [ ] NeuralModel 制动通道（当前黑盒仅收到目标速度 0 的命令）。

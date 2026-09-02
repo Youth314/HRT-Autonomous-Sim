@@ -5,7 +5,6 @@
 
 #include "has_gazebo/racecar/control/RacecarModelFactory.h"
 #include "has_gazebo/racecar/control/models/DynamicBicycleModel.hpp"
-#include "has_gazebo/racecar/control/models/NeuralModel.h"
 
 #include <gz/common/Console.hh>
 #include <gz/math/Pose3.hh>
@@ -29,7 +28,7 @@
 namespace
 {
 // 按模型名解析默认配置文件路径（相对于 has_description 的 package share）。
-// 返回空表示该模型没有默认配置文件（如 NeuralModel，参数内联在 SDF 中）。
+// 返回空表示该模型没有默认配置文件。
 std::string ResolveDefaultVehicleModelConfig(const std::string &vehicleType)
 {
     if(vehicleType == "DynamicBicycleModel")
@@ -373,7 +372,7 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     const double commandDelay = this->GetCommandDelayFromLaunch();
     ignmsg << "Command delay from launch.yaml command_delay: " << commandDelay << " s" << std::endl;
 
-    // 2、选择整车模型：NeuralModel / DynamicBicycleModel 需要额外配置，在这里单独装配；
+    // 2、选择整车模型：DynamicBicycleModel 需要额外配置，在这里单独装配；
     // 其余无参模型统一走工厂注册表。
     const std::string vehicleType = this->sdf_->Get<std::string>("vehicle_model", "PacejkaFourWheelModel").first;
     // 当前模型的参数配置文件（每个模型自持，见 has_description/config/vehicle_models/）。
@@ -403,17 +402,7 @@ void RacecarCorePlugin::InitializeController(gz::sim::EntityComponentManager &ec
     }
 
     std::unique_ptr<VehicleModel> vehicleModel;
-    if(vehicleType == "NeuralModel")
-    {
-        NeuralModel::Options options;
-        options.bundle_dir = this->sdf_->Get<std::string>("neural_bundle_dir", "").first;
-        options.model_path = this->sdf_->Get<std::string>("neural_model_path", "").first;
-        options.config_path = this->sdf_->Get<std::string>("neural_model_config_path", "").first;
-        options.python_executable = this->sdf_->Get<std::string>("neural_python_executable", "python3").first;
-        options.history_length = this->sdf_->Get<unsigned int>("neural_history_length", 10u).first;
-        vehicleModel = std::make_unique<NeuralModel>(options);
-    }
-    else if(vehicleType == "DynamicBicycleModel")
+    if(vehicleType == "DynamicBicycleModel")
     {
         // 自持参数模型：必须给出配置文件路径
         if(vehicleModelConfig.empty())

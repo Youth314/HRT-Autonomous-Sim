@@ -30,11 +30,6 @@
            模型专属动力学参数（质量/轮胎/执行器/气动等）由该文件提供，
            RacecarCorePlugin 加载后覆盖下方 SDF 兜底值 -->
       <vehicle_model_config>${cfg['core_plugin'].get('vehicle_model_config', '')}</vehicle_model_config>
-      <neural_bundle_dir>${cfg['core_plugin']['neural_bundle_dir']}</neural_bundle_dir>
-      <neural_model_path>${cfg['core_plugin']['neural_model_path']}</neural_model_path>
-      <neural_model_config_path>${cfg['core_plugin']['neural_model_config_path']}</neural_model_config_path>
-      <neural_python_executable>${cfg['core_plugin']['neural_python_executable']}</neural_python_executable>
-      <neural_history_length>${cfg['core_plugin']['neural_history_length']}</neural_history_length>
 
       <!-- 几何参数：由 racecar.yaml geometry 段提供，注入 SDF 供 RacecarCorePlugin
            读取（同时用于拼装物理模型）。其余动力学参数由 vehicle_model_config 指向的

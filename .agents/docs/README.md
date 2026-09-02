@@ -41,7 +41,7 @@
 
 ### 历史归档（archives/）
 
-- [神经动力学模型归档](archives/neural-model.md)：ghost_graph_v1 神经整车模型的完整设计/配置知识——研究性已完成但效果不理想，代码计划从 main 移除，留档供未来分支开发参考
+- [神经动力学模型归档](archives/neural-model.md)：ghost_graph_v1 神经整车模型的完整设计/配置知识——研究性已完成但效果不理想，代码已从 main 移除，留档供未来分支开发参考
 
 ### 独立工具（自带 README，文档留在包内）
 

@@ -66,7 +66,6 @@ add_library(racecar_core_plugin SHARED
   src/racecar/control/RacecarController.cpp
   src/racecar/control/DebugSnapshotWriter.cpp
   src/racecar/control/RacecarModelFactory.cpp
-  src/racecar/control/models/NeuralModel.cpp
 )
 
 target_include_directories(racecar_core_plugin PRIVATE

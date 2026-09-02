@@ -211,7 +211,7 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 
 * **赛道校验与部署方式加固**：`validate_tracks.py` 依赖 jsonschema（未装时静默降级，README 部署清单未含此依赖）；计划：README 补依赖、校验工具缺失改为硬失败、部署流程脚本化（依赖检查/环境自检），长期考虑 git 工作流或 CI
 
-* **神经网络模型移除**：`NeuralModel.cpp/.h`、`RacecarCorePlugin` 装配分支、`racecar.yaml` 相关配置从 main 分支移除；设计文档已合并归档至 `.agents/docs/archives/neural-model.md`（✅ 已归档），代码文件保留于独立分支，后续有时间完善后再合并（方法：删除前先开分支留档）
+* **神经网络模型移除**：✅ 已完成（2026-09，直接删除不留分支）：`NeuralModel.cpp/.h`、`RacecarCorePlugin` 装配分支与 include、`racecar.yaml`/xacro 的 `neural_*` 配置、CMake 编译项全部移除；本地 `neural_dynamics/` 训练管线目录一并删除；设计文档归档于 `.agents/docs/archives/neural-model.md` 供未来参考
 
 * **has_testing 处置评估**：`command_replay/recorder_node` 是当前唯一命令录制/回放手段（算法回归验证依赖），但 keyboard/random_teleport 等调试杂项使用率低；评估整包保留 / 精简 / 拆除，与用户确认后执行
 
