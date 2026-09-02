@@ -1,6 +1,6 @@
 # 设计决策：/INSOutput 数据接口（模拟 Asensing INS570D）
 
-- 状态：已实施（2026-08）
+
 - 相关代码：`src/has/has_core/src/topics/INSOutputPubNode.cpp`、`src/has/has_core/config/ins_output_pub.yaml`、`src/ins_msgs/msg/INSOutput.msg`、`src/ins_msgs/msg/RPYAngle.msg`
 - 硬件依据：仓库根目录 `Asensing_CANMsg_标准DBC协议V1.2.1_500-50C_50F-515_520.pdf`（Asensing INS570D 组合导航 CAN 协议）
 
@@ -11,9 +11,9 @@ Asensing CAN 帧后填充的消息**。HAS 无物理 INS 传感器（物理 IMU 
 [coordinate-system.md](coordinate-system.md)），`INSOutputPubNode` 从 `/sim/odom` 合成该消息。
 
 关键原则：**仿真模拟的是"真车驱动输出"（= 硬件），而非某个消费者的中间量**。因此各字段的坐标系、
-单位与符号严格按硬件 PDF 约定；消费者需要什么转换，由消费者自己按真车同样的方式完成。曾按旧
-"Subscriber 期望（前y右x上z）"反向映射的做法（`INSOutputPubNode.cpp` 旧注释）是错的，会让控制侧
-`v_y`/`r` 的符号与轴向错乱。
+单位与符号严格按硬件 PDF 约定；消费者需要什么转换，由消费者自己按真车同样的方式完成。
+**踩坑**：不要按"Subscriber 期望（前y右x上z）"反向映射字段——会让控制侧 `v_y`/`r`
+的符号与轴向错乱。
 
 ## 消息字段契约
 
@@ -64,8 +64,7 @@ Asensing CAN 帧后填充的消息**。HAS 无物理 INS 传感器（物理 IMU 
 
 - `geodetic`：参考经纬度/海拔、地球半径（球体模型）。
 - `noise`：对 odom 源量注入噪声。`mode` 两档：`none`（关闭）、`ar1`（**默认**，
-  AR(1) 有色噪声，更接近组合导航滤波输出；旧 `normal` 高斯白噪声已并入 ar1，
-  φ=0 即白噪声）。`stddev` 为每帧注入的 AR(1) 新息 σ_w，`ar1.tau_s` 为各轴相关时间
+  AR(1) 有色噪声，更接近组合导航滤波输出；φ=0 即白噪声）。`stddev` 为每帧注入的 AR(1) 新息 σ_w，`ar1.tau_s` 为各轴相关时间
   （0=白噪声），`velocity_bins` 按 odom 水平速度分档覆盖速度噪声 σ。位置/航向噪声之外，
   `angular_velocity.z`（av_z）单独叠加噪声。
 - `quantization`：模拟 Asensing CAN 15-bit 二进制编码，合成后对最终输出字段量化
@@ -76,8 +75,7 @@ Asensing CAN 帧后填充的消息**。HAS 无物理 INS 传感器（物理 IMU 
   固定延迟时语义不变）与漏帧概率（跳过本帧，到达间隔翻倍）；
   消息时间戳保持精确 10ms 不变（与实车一致）。参数：`jitter_std_ms`（默认 1.8）与
   `drop_frame_probability`（默认 0.0033）。
-- `fault_injection`：**实测异常事件模型**（取代旧 stutter/anomaly 假设——实车 71 万帧中
-  无数值突变与内容冻结，旧模型已删除）：
+- `fault_injection`：**实测异常事件模型**（基于 71 万帧实车数据；无数值突变/内容冻结型异常，故无此类模型）：
   - `interruption`（默认开）：输出中断——窗口内停发新帧（等效消息戳停滞），
     实测 ~170ms、约 1.5 次/小时（71 万帧中仅 3 次真实输出中断；>50ms 的
     间隙绝大多数是记录侧写盘延迟，非 INS 行为，故不模拟）；

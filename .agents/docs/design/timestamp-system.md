@@ -1,6 +1,6 @@
 # 时间戳系统现状盘点
 
-- 状态：现状盘点（2026-08）；全数据链已启用 `use_sim_time`（`/clock` 桥 + yaml 开关 + create_timer），动态 TF 固定 sim 戳，`timestamp_source` 配置已移除
+- 状态：现状盘点；全数据链已启用 `use_sim_time`（`/clock` 桥 + yaml 开关 + create_timer），动态 TF 固定 sim 戳，`timestamp_source` 配置已移除
 - 相关代码：has_gazebo 的 `OdomPubPlugin`；has_core 的 `CurrentPosePubNode` / `INSOutputPubNode` / `LidarOutputPubNode` / `SenseConeBBoxPubNode` / `FinalWaypointsPubNode` / `RacecarMeshPubNode` / `ConeMeshPubNode` / `GroundTruthPubNode` / `TFPubNode` / `EcuMsgPubNode`；ros_gz_bridge；`base.sdf.xacro` SceneBroadcaster
 
 ## 1. 时间基准定义
@@ -59,14 +59,10 @@ info.simTime (gz)                              /core/set_pose
 
 ## 4. 关键问题已解决：动态 TF 固定用 sim 时间戳
 
-- 历史问题：点云 `header.stamp` 是 **sim 时间**，动态 TF `map→base_link` 曾用**墙钟**，两钟不同源 → foxglove 按点云戳查 TF 找不到精确匹配 → "瞬移"。
+- **踩坑**：点云 `header.stamp` 是 **sim 时间**；动态 TF `map→base_link` 若用**墙钟**，两钟不同源，foxglove 按点云戳查 TF 找不到精确匹配 → "瞬移"。教训：动态 TF 必须与点云/odom 同一时间基准。
 - 现状：`TFPubNode` 动态 TF **固定用 odom 的 sim 时间戳**（`tf.yaml` 不再有 `timestamp_source` 配置），与点云/odom 同源，foxglove 精确匹配。静态 TF（stamp=0）不受影响。
 
-## 5. 时钟统一先例（已移除的 timestamp_source）
-
-早期方案：`tf.yaml` / `sense_cone_bbox_pub.yaml` 提供 `timestamp_source` 在"墙钟 / sim"间切换。启用 use_sim_time 后 `now()` 统一为 sim，该配置已删除；`SenseConeBBoxPubNode` 不再订阅 `/sim/lidar/points` 对齐戳（无延迟用 `now()`，delay 启用用 odom 戳）。
-
-## 6. 边界情况
+## 5. 边界情况
 
 - **暂停/继续**：use_sim_time 节点定时器与 `now()` 随 `/clock` 冻结 → 数据链整体停摆（含延迟缓冲停发），恢复后同步继续。gz 侧 `info.paused` 短路 + 命令延迟线（sim 时间键控）天然一致。不再出现暂停时墙钟定时器重发同戳消息的 "Non-increasing timestamp" 告警。
 - **延迟缓冲暂停后追赶**：长暂停后恢复，`release_stamp` 已过期的中间帧被丢弃、直接跳到最新到期帧（数据年龄语义：过旧数据作废，属预期）。
@@ -75,13 +71,13 @@ info.simTime (gz)                              /core/set_pose
 - **启动期**：首个 `/clock` 到达前 `now()==0`，定时器不触发（数据链等 odom/时钟自然静默）；`racecar_mesh` 100Hz 与 `cone_mesh` 1Hz 定时器均有 `now()>0` 守卫。
 - **`/ECU_msg`**：header.stamp 未设置（恒 0），下游若依赖时间戳需注意。
 
-## 7. 现状结论
+## 6. 现状结论
 
 - 全数据链（odom、点云、current_pose、INS、lidar_output、sense_cone_bbox、final_waypoints、racecar_mesh、cone_mesh、ground_truth、动态 TF）已统一 **sim 时间**，且定时器/时钟/延迟全部同源。
 - 暂停/继续语义由 `/clock` 冻结/推进自然承载，无需任何节点感知暂停。
 - 残留墙钟节点均为交互/工具性质，不与传感器链混用。
 
-## 8. 统一输出延迟机制（2026-08）
+## 7. 统一输出延迟机制
 
 为传感器/算法话题模拟**链路时延**，与 gz 侧命令延迟线（`command_delay`）配套、语义一致。
 

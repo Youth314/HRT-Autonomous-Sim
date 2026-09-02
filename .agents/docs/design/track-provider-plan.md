@@ -1,6 +1,6 @@
 # 设计与实施计划：TrackProvider（赛道信息统一门面）
 
-- 状态：实施中（2026-07 起）
+- 状态：实施中
 - 前置讨论：[锥桶碰撞检测设计](cone-collision-detection.md)、[新老仿真功能对比](legacy-sim-comparison.md)
 - 目标：track.json 作为赛道唯一信源；所有 C++ 运行时代码**不得自行读取**赛道/坐标系信息，统一经 TrackProvider（现 `MapLoader` 升级而来）按需获取。
 
@@ -43,7 +43,7 @@ TrackProvider
 
 ## 4. 分期实施
 
-- [x] **第 1 期：ConeRecord 去 ROS 化强化（纯重构，无行为变化）** ✅ 2026-07-26
+- [x] **第 1 期：ConeRecord 去 ROS 化强化（纯重构，无行为变化）** 
   - `ConeRecord` 改纯 POD：补 `name`；`label` 裸 int → `enum class ConeColor`；位姿/尺寸用 POD 结构
   - ROS 消息转换函数收敛到独立头（保留 red=0/blue=1/yellow=2/unknown=100 的对外 label 值约定）
   - 迁移现有 3 个消费者（SenseConeBBox、LidarOutput、GlobalMapMarker）
@@ -51,26 +51,26 @@ TrackProvider
     使按分量访问的代码（噪声管线、tf2 运算）零改动，仅整体赋值给消息的边界处经
     `MapTypesRos.hpp` 的 `ToRosPose`/`ToRosVector3` 转换；`ConeColor` 枚举值直接取
     对外 label 数值（`LabelOf()` 即 cast）；`MapLoader` 顺带去除 tf2 依赖（RPY→四元数手算）
-- [x] **第 2 期：LaunchConfig 工具类 + TrackProvider 坐标系 API** ✅ 2026-07-26
+- [x] **第 2 期：LaunchConfig 工具类 + TrackProvider 坐标系 API** 
   - `MapLoader` 更名 `TrackProvider`；实现 Frame 化接口与变换缓存（placement 先恒等，接口预留）
   - fail-fast 错误策略落地；包内 `README.md` 写 API 契约（坐标系定义、优先级、错误策略）
   - 实现记录：四元数/刚体变换运算以零依赖形式放入 MapTypes（QuatMultiply/Compose/Inverse/Apply 等）；
     各坐标系锥桶/中线在 Load 时一次性缓存（GetCones 返回引用零拷贝）；
     JSON start_pose 与 mid_points 解析落地；三个既有消费者已切到 `Load()` + `GetCones(Frame::World)`
-- [x] **第 3 期：消费者迁移** ✅ 2026-07-26
+- [x] **第 3 期：消费者迁移** 
   - 4 处 start_pose 手写解析收编（GlobalMapMarkerNode、PlanningSimulatorNode、TFPubNode、RacecarCorePlugin）
   - has_gazebo → has_core 依赖落地；ConeContactPlugin 改"启动绑定 + ID 成员判定"；删除两处死 `<type>` 标签
   - 实现记录：实际收编 5 处（审计时发现 CurrentPosePubNode 也在直读 start_pose）；
     GlobalMapMarkerNode 直接改用 `GetCones(Frame::Map)`，整个手写变换层删除；
     RacecarCorePlugin 的 control_snapshot 一并迁移到 LaunchConfig（yamlConfig 成员移除）；
     ConeContactPlugin 绑定数不足时启动告警（暴露 JSON/world 错位）；headless 冒烟通过
-- [x] **第 4 期：schema 硬性落地** ✅ 2026-07-26
+- [x] **第 4 期：schema 硬性落地** 
   - 构建期：`has build` 跑 jsonschema 校验 + 语义校验（锥桶 name 全局唯一、track_name == 文件名、坐标合理性）
   - 运行期：TrackProvider 结构校验（手写字段检查）；JSON/YAML mtime 过期告警兜底
   - 实现记录：`src/tools/track/validate_tracks.py`（jsonschema 未安装时退化为内置结构检查并提示，
     语义校验始终执行；现有 14 条赛道全部通过）；TrackProvider 增加 name 非空/唯一 fail-fast
     与 YAML 过期 stderr 告警（已实测触发与消退）
-- [x] **追加：移除赛道 YAML 中间层（原赛道体系路线 P2）** ✅ 2026-07-26
+- [x] **追加：移除赛道 YAML 中间层（原赛道体系路线 P2）** 
   - 实验确认 xacro（PyYAML）可直接加载 `*.track.json`（JSON 是 YAML 合法子集），
     全部 14 条赛道生成的 world 与走 YAML 逐字节一致
   - 切换：launch_gazebo 直接解析 JSON；rqt TrackSelector 改列 `.track.json`

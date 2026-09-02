@@ -1,7 +1,6 @@
 # HAS 深入文档
 
-本目录（`.agents/docs/`）是仓库的**统一文档归档区**（2026-09 起由原 `docs/` 迁移而来，
-并在 `.agents/AGENTS.md` 工作区约定下集中管理）。承载 README-DEV 之外的深度内容：
+本目录（`.agents/docs/`）是仓库的**统一文档归档区**：承载 README-DEV 之外的深度内容，
 
 - `guides/`：**操作指南**——"怎么做某件事"，与具体历史背景无关，可长期复用。
 - `design/`：**设计决策记录**（ADR，Architecture Decision Record）——"为什么是现在这样"，记录背景、备选方案、决定与后果，防止设计知识流失。
@@ -29,11 +28,11 @@
 - [TrackProvider 设计与实施计划](design/track-provider-plan.md)：赛道信息统一门面——三坐标系模型、API 蓝图、已定决策与分期实施清单
 - [随机发车位姿设计](design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、为什么 launch 内做不了屏障（Humble 局限）、GUI 按钮与 headless `--once` 两种触发
 - [赛道中线流水线计划](design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的设计与曲线契约、editor 编辑体验与消费端分期（第 1、2 期已完成）
-- [track-editor 第 3 期工作简报](design/track-editor-phase3-brief.md)：中线编辑功能的交接材料——必读文件索引、已定决策、工作项（阶段性文档，完成后归档）
+- [track-editor 第 3 期工作简报](archives/track-editor-phase3-brief.md)：中线编辑功能的阶段性交接材料——必读文件索引、已定决策、工作项（工作已完成，归档供参考）
 
 ### 包内专题（topics/）
 
-- [has_gazebo 包综述（当前架构版）](topics/has-gazebo-project-review.md)：插件构成、控制链（RacecarController → VehicleModel）、模型注册表与装配、数据结构、CorePlugin 职责、历史变迁（2026-07 重构说明）
+- [has_gazebo 包综述（当前架构版）](topics/has-gazebo-project-review.md)：插件构成、控制链（RacecarController → VehicleModel）、模型注册表与装配、数据结构、CorePlugin 职责、架构取舍说明
 - [lidar_output_pub 架构说明](topics/lidar_output_pub_architecture.md)：节点架构、地图来源、配置与唯一真源约束
 - [sense_cone_bbox_pub 架构说明](topics/sense_cone_bbox_pub_architecture.md)：节点架构、地图来源、配置与唯一真源约束
 - [track-editor 用户文档](topics/track-editor-usage.md)：赛道编辑器使用说明
@@ -42,7 +41,7 @@
 
 ### 历史归档（archives/）
 
-- [神经动力学模型归档](archives/neural-model.md)：ghost_graph_v1 神经整车模型的完整设计/配置知识——已完成但效果不理想，代码计划从 main 移除，留档供未来分支开发参考
+- [神经动力学模型归档](archives/neural-model.md)：ghost_graph_v1 神经整车模型的完整设计/配置知识——研究性已完成但效果不理想，代码计划从 main 移除，留档供未来分支开发参考
 
 ### 独立工具（自带 README，文档留在包内）
 
@@ -55,5 +54,10 @@
 
 - 文件名：小写连字符（如 `collision-debug.md`）；正文中文
 - 指南写"步骤 + 命令 + 注意事项"；设计记录写"背景 → 备选 → 决定 → 后果"
+- **禁止历史记录**：除非涉及踩坑（踩过的坑、缺陷、教训），否则一律不允许写历史记录
+  （如"某年某月做了某事""之前 XX 是 YY，后来改成 ZZ""演进 v1→v2"等）；
+  文档只描述**当前状态与使用方式**。
+- **踩坑记录也只记有用的部分**：只保留结论、原因与规避方法（能防止再踩即可），
+  不保留过程流水账、时间线、中间尝试。
 - 新文档创建后在本索引和 README-DEV 的"深入文档"一节补充链接
 - 新增/迁移文档一律放在本目录（`.agents/docs/`）下，按上述分类归位；不得重新散落到包内或仓库其他位置（包内仅允许保留随代码分发的 README）

@@ -15,7 +15,7 @@
 - 中线的目标消费者：进度/完赛判定（COMPLETE 事件源）、圈速统计、`final_waypoints_pub`
   的发布原料、可视化。
 
-## 2. 核心设计：文件只存线，采样在 TrackProvider（2026-07-26 评审修订）
+## 2. 核心设计：文件只存线，采样在 TrackProvider
 
 > 修订记录：初版设计为"editor 导出时烘焙 mid_points"（消费存点），评审中改为
 > 采样下沉到 TrackProvider——文件不存任何派生数据，与"移除 YAML 中间层"同一哲学，
@@ -49,7 +49,7 @@
 
 ## 4. 分期实施
 
-- [x] **第 1 期：曲线规格定死 + schema 统一 + 数据大扫除** ✅ 2026-07-26
+- [x] **第 1 期：曲线规格定死 + schema 统一 + 数据大扫除** 
   - **调研并定死曲线规格**：editor 的 arc = 三点外接圆（共线退化直线）、bezier 任意阶
     De Casteljau、arc 的 z 为起终点线性插值（中点 z 忽略）——规格落档
     `has_core/schemas/track_path_spec.md`；黄金测试向量 `schemas/testdata/path_golden.json`
@@ -64,7 +64,7 @@
     新增 `path_sampler.py`（Python 参考采样实现，黄金向量生成器）
   - 删除 fsd 1–9 的自动生成 mid_points（共 700 点；figure8/example 暂留并有警告提示）
   - editor 独立性审计通过：src/ 无跨工作区引用（唯一关联收敛在适配脚本）
-- [x] **第 2 期：TrackProvider 曲线采样（权威实现）** ✅ 2026-07-26
+- [x] **第 2 期：TrackProvider 曲线采样（权威实现）** 
   - 零依赖曲线求值落地 `common/PathSampler.hpp`：line / arc / De Casteljau（任意阶）+
     N=64 打平 + 等弧长行走；`TrackProvider::ParsePathSpec` 解析 path（id→下标、
     连通性校验、闭环结构推导，违规即 Load 失败）
@@ -89,7 +89,7 @@
     （**前置调研**：其现有数据源与消息装配逻辑，动工前补充）
   - 可视化：GlobalMapMarker 中线 LINE_STRIP + 方向箭头；rqt 缩略图叠加中线
 
-## 5. 决策记录（2026-07-26 评审已定）
+## 5. 决策记录
 
 | # | 决策 | 结论 |
 |---|---|---|
@@ -99,7 +99,7 @@
 | 4 | figure8 的 30 个 mid_points | **暂不动**，后续单独确认 |
 | 5 | 逐点速度字段 | 指 `autoware_msgs/Lane` 中 waypoint 的目标速度（`twist.twist.linear.x`），弯道限速的原料；**暂不进 schema**，`mid_points` 元素保持对象形态为将来可选 `speed` 字段留位 |
 
-## 6. 曲线与平滑性契约（2026-07-26 评审补充）
+## 6. 曲线与平滑性契约
 
 "spline 还是 bezier"是伪对立——首尾相接的三次 bezier 链即分段样条（SVG/矢量编辑器模型）。
 实质问题是**接头连续性等级**，约定如下：
@@ -117,7 +117,7 @@
 
 三道防线：生成平滑（CR 草稿）→ 编辑保平滑（smooth 约束）→ 校验验平滑（yaw 连续性）。
 
-## 7. track-editor 独立性约束（2026-07-26 评审补充）
+## 7. track-editor 独立性约束
 
 editor 的定位是**实现 track.json 格式规格的独立可视化工具**，不是 HAS 项目的组件
 （类比：SVG 编辑器实现 SVG 规格）。与本项目的全部关联收敛在可再生成的适配层：

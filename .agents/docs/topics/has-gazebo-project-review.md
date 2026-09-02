@@ -1,7 +1,6 @@
-# has_gazebo 包综述（当前架构版，2026-09 重写）
+# has_gazebo 包综述（当前架构版）
 
-> 本文档为 `has_gazebo` 包的**当前**架构综述（原 ProjectReview.md 描述 2026-07 之前的旧三层
-> Executor→Tire→Dynamics 结构，已随重构过期，本版重写对齐现状）。
+> 本文档为 `has_gazebo` 包的**当前**架构综述。
 > 控制链更精简的说明见 `include/has_gazebo/racecar/control/README.md`，
 > 完赛/EBS 与状态机设计见 `.agents/docs/design/vehicle-state-machine.md`。
 
@@ -119,15 +118,18 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
 - `OdomPubPlugin`（Configure + PostUpdate）：默认 200Hz 读 Gazebo Pose 组件差分估速
   （lastPublishedPose_），发布 `/sim/odom`（gz.msgs.Odometry）。
 
-## 8. 历史变迁（为什么现在长这样）
+## 8. 架构取舍（为什么是现在这样）
 
-2026-07 重构之前，`has_gazebo` 是：
+当前形态是三个架构决策的结果：
 
-- `Executor -> Tire -> Dynamics(Force+Integrator)` 多层接口链路（executors/、tires/ 目录）
-- 另有 Gazebo 物理引擎积分路径（在幽灵车位姿写回驱动下无法工作）
-- 独立的 neural 控制器分支（controller_mode classic/neural-model 双模式）
+- **控制链 = 单一多态接缝**：`RacecarController` → `VehicleModel` 单接口。
+  任何模型内部分段（执行器/轮胎/动力学）都是实现私事——不再有 Executor→Tire→Dynamics
+  多层接口链路。
+- **不用物理引擎积分车辆**：车辆位姿由 `WorldPoseCmd` 每步写回（幽灵车），
+  物理引擎积分路径与位姿写回互斥（**踩坑**：写回会覆盖物理推进结果），故车辆
+  动力学由插件内模型自积分。
+- **神经控制器并入整车模型**：不做独立的 controller 分支，神经模型作为
+  `VehicleModel` 实现之一（`NeuralModel`）装配。
 
-三者在重构中均已移除（git 历史可查）：多层接口合并进 `VehicleModel` 单接口，
-物理引擎路径放弃（位姿写回是架构固有行为），神经控制器并入 `NeuralModel` 整车模型。
 `include/has_gazebo/racecar/control/reference.cpp` 为 EUFS 动态自行车参考实现，留作参照
 （未编译，需要时参考其公式）。

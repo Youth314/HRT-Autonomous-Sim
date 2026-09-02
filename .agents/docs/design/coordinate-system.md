@@ -1,6 +1,6 @@
 # 设计决策：车辆坐标系系统
 
-- 状态：已实施（2026-08）
+
 - 相关代码：`has_description/config/racecar.yaml`（唯一真源）、`has_description/xacro/racecar/racecar.sdf.xacro`、`has_gazebo` 的 `RacecarCorePlugin`、`has_core` 的 `TFPubNode` / `RacecarMeshPubNode` / `lidar_output_pub` / `sense_cone_bbox`
 
 ## 约定：坐标系是平等关系，"原点"只是约定
@@ -27,7 +27,7 @@
 
 > 注：`sensors.lidar` 的 x/y 对齐 `others/lidar_slam` 的 `imu_to_lidar` 真车标定（`x:0.03` 右、`y:0.08` 前，车体系前y右x上z，见 `config/Track.yaml`），换算到本系统 x前y左z上 即 `(0.08, -0.03)`；z 沿用原挂载高度 0.5（lidar_slam 仅二维标定，无 z 信息）。
 
-> IMU 物理传感器已删除（2026-08）：幽灵车下角速度/加速度恒 0，无实际意义且全局无消费者；将来算法若需要 IMU 类数据，走 has_core 合成路线（仿 `INSOutputPubNode` 从 odom 派生）。
+> **无 IMU 物理传感器**：幽灵车下角速度/加速度恒 0，无意义且全局无消费者；算法需要 IMU 类数据时走 has_core 合成路线（仿 `INSOutputPubNode` 从 odom 派生）。
 
 > 注：`INSOutputPubNode` 合成的 `/INSOutput` 消息**内部各字段的坐标系/单位/符号**（角速度=IMU壳系 deg/s、线速度=NED、航向=罗盘度）不在此处约定的车体系/地图系内——它们按硬件 PDF 约定，详见 [ins-output-data-interface.md](ins-output-data-interface.md)。
 
@@ -49,7 +49,7 @@ world ──静态 start_pose──→ map ──动态 Inverse(world↔map)·od
 - `base_link → lidar`：静态，挂载来自 `racecar.yaml sensors.lidar`（`TFPubNode::AppendBaseLinkToLidar`）
 - `lidar → racecar/chassis/gpu_lidar`：静态 identity（`tf.yaml`），作为点云 frame 别名
 
-> 注：`map → base_link` 曾误用 odom 的 **world 系**位姿直接发布（2026-08 修复），导致 TF 树把 base_link 平移 start_pose 并旋转约 -93°；因当时无消费者使用该 TF 链路而未被发现。现改为与 `CurrentPosePubNode` / `PlanningSimulatorNode` 一致的 world→map 换算。
+> **踩坑**：`map → base_link` 不得直接发布 odom 的 **world 系**位姿——会把 base_link 平移 start_pose 并旋转约 -93°（当时无消费者使用该 TF 链路故未被及时发现）。必须做 world→map 换算，与 `CurrentPosePubNode` / `PlanningSimulatorNode` 一致。
 
 ## 唯一真源与同步机制
 
@@ -71,9 +71,9 @@ world ──静态 start_pose──→ map ──动态 Inverse(world↔map)·od
 
 若将来需要"感知假设的雷达位置 ≠ 物理位置"的标定错位测试，应在感知节点本地 yaml 增加**可选偏移**（真源挂载 + 偏移覆盖），而非复制挂载——保持唯一真源不变。
 
-## 物理引擎结论（2026-08）
+## 物理引擎结论
 
-物理引擎为 **dartsim**（默认）。曾尝试用插件级 `<engine>` 强制加载 bullet（gz-physics5），实测与"幽灵车 + contact sensor"架构根本性不兼容（位姿写回被静默丢弃、contact 特征缺失、`<gravity>` 被忽略）后回退 DART。完整推导见 [cone-collision-detection.md](cone-collision-detection.md)；`base.sdf.xacro` 的 `<engine>` 块已移除。注：`<kinematic>` 标签在 Fortress 整条链路为 no-op（2026-08 沙盒实证），已从 racecar.sdf.xacro 删除，不影响任何行为。
+物理引擎为 **dartsim**（默认）。**踩坑**：不要用插件级 `<engine>` 加载 bullet（gz-physics5）——与"幽灵车 + contact sensor"架构根本性不兼容（位姿写回被静默丢弃、contact 特征缺失、`<gravity>` 被忽略）。`<kinematic>` 标签在 Fortress 整条链路为 no-op，无任何效果。完整推导见 [cone-collision-detection.md](cone-collision-detection.md)；`base.sdf.xacro` 的 `<engine>` 块与 racecar.sdf.xacro 的 `<kinematic>` 均不存在。
 
 ## 待办与挂起
 

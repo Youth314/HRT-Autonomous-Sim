@@ -1,6 +1,6 @@
 # 设计记录：随机发车位姿（randomize_start_pose）
 
-- 状态：已落地（2026-08-12）
+
 - 关联：[TrackProvider 设计](track-provider-plan.md)、[坐标系](coordinate-system.md)、[启动链路](../guides/launch-chain.md)
 - 需求：发车位姿随机化，覆盖两种场景
   1. **GUI**：rqt「随机初始化位姿」按钮，每点一次随机一次；

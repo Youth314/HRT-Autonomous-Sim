@@ -1,16 +1,15 @@
 # 新老仿真功能对比与迁移取舍
 
 > 老仿真：`/home/youth/HRT/Simulation/Simulation_ws`（自称 `ignition_sim`，EUFS Sim 2.0 的 Gazebo Fortress 移植 + HRT 深度魔改版）
-> 新仿真：本工作空间 `HPS_ws`（HRT Autonomous Sim，全自研）
+> 新仿真：本工作空间（HRT Autonomous Sim，全自研）
 >
 > 本文档记录两代仿真的功能对比结论，作为"以新仿真为基础开发、对老仿真取其精华去其糟粕"的迁移依据。
-> 调研日期：2026-07-26。老仿真路径以 `Simulation_ws/src/` 为根简写。
 
 ---
 
 ## 1. 总体定位对比
 
-| 维度 | 老仿真 Simulation_ws | 新仿真 HPS_ws |
+| 维度 | 老仿真 Simulation_ws | 新仿真 |
 |---|---|---|
 | 血统 | EUFS Sim 2.0 → Fortress 移植 + 补丁式魔改 | HRT 全自研，原生 Fortress + ros_gz |
 | 车辆运动 | "幽灵车"：link 全部 `kinematic` + `collide_bitmask 0`，解析自行车模型积分后直接写 Pose（`eufs_racecar/sdf/eufs_base.sdf.xacro`、`eufs_plugins/gazebo_race_car_model/src/gazebo_ros_race_car_model.cpp`） | 车辆 `static`，自研四段可插拔动力学链 Executor→Tire→Force→Integrator（`src/has/has_gazebo/include/has_gazebo/racecar/control/`），另留 `GazeboPhysicsIntegrator` 走 DART 的备选后端 |
@@ -18,7 +17,7 @@
 | 车辆描述 | URDF/SDF 双轨方案（同一配置跑两次 xacro，`eufs_racecar/launch/load_car.launch.py`） | 纯 SDF + xacro，参数收敛到唯一 `src/has/has_description/config/racecar.yaml` |
 | 赛道信源 | png/csv/launch/world 四格式互转（`eufs_tracks/src/eufs_tracks/ConversionTools.py`，2011 行） | `*.track.json` 唯一信源（schema：`src/has/has_core/schemas/track.schema.json`），运行期 xacro 直接加载（JSON 是 YAML 合法子集）生成 world，C++ 侧经 `TrackProvider` 读取 |
 | 感知模拟 | `gazebo_cone_ground_truth`（FOV 裁剪 + 颜色缺失 + 距离指数噪声）+ `simulate_perception`（全局累积建图 → `/lidar_output`） | `/lidar_output`（增量建图 + 三类 TTL 噪声，`src/has/has_core/src/topics/lidar_output_pub/`）+ `/sense_cone_bbox`（单帧检测） |
-| 碰撞检测 | 实质不存在（ghost 车 `collide_bitmask 0`，撞锥桶无反馈） | contact sensor + static 锥桶方案（DART 计算接触；早期"bullet 可算 static-static 接触"系 DART 时代误标，2026-08 实证 bullet contact 特征缺失，见 [cone-collision-detection.md](cone-collision-detection.md)） |
+| 碰撞检测 | 实质不存在（ghost 车 `collide_bitmask 0`，撞锥桶无反馈） | contact sensor + static 锥桶方案（DART 计算接触；**踩坑**：bullet 无 contact 特征，见 [cone-collision-detection.md](cone-collision-detection.md)） |
 | 状态机 | FSAC 语义 AS/AMI 状态机（`eufs_plugins/gazebo_race_car_model/src/state_machine.cpp`） | 通用车辆生命周期状态机（`src/has/has_core/include/has_core/racecar/RacecarStateMachine.hpp`），无 mission 概念 |
 | 配置管理 | GUI 滑条 → 重写 csv/launch 的脆弱流程 | 用户配置（`${HAS_CONFIG_DIR}/launch.yaml`）与系统配置（包内 YAML）硬性分层 |
 | 文档 | 中文 README 详尽但多处与代码脱节 | guides/design ADR 分类，感知节点带 ARCHITECTURE.md |
@@ -128,7 +127,7 @@
 - **圈速计时 / 性能统计**：两边都只有消息定义（老仿真 `eufs_msgs/LapStats.msg`），无运行时实现
 - **完赛自动判定**：新仿真 COMPLETE 事件无触发源；老仿真靠算法侧发 `/ros_can/mission_completed`
 - **批量实验编排**：新仿真有原料（`--gui false` 无人值守 + `command_replay_node` 回放 + debug snapshot CSV），但无编排脚本
-- **IMU 桥接**：新仿真物理 IMU 已删除（2026-08，幽灵车下无意义且零消费者，见 [coordinate-system.md](coordinate-system.md)）；将来算法若需 IMU，走 has_core 合成路线（仿 INSOutput 从 odom 派生）
+- **IMU 桥接**：新仿真无物理 IMU（幽灵车下无意义且零消费者，见 [coordinate-system.md](coordinate-system.md)）；算法需 IMU 时走 has_core 合成路线（仿 INSOutput 从 odom 派生）
 
 ---
 

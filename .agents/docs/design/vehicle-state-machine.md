@@ -1,6 +1,6 @@
 # 设计决策：车辆状态机补全（完赛检测 / EBS 触发 / 通用制动路径）
 
-- 状态：已实施（2026-08），遗留待办见文末
+- 状态：已实施，遗留待办见文末
 - 相关代码：`has_core/RacecarStateMachine`（决策层）、`has_gazebo/RacecarCorePlugin`（执行层）、`RacecarController`（通用制动）、`has_rqt_launch/control_panel`（GUI）
 
 ## 1. 架构：决策在 core、执行在插件

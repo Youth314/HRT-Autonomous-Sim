@@ -1,6 +1,6 @@
 # 设计决策：has_core 节点生命周期与受控关闭
 
-- 状态：已实施（2026-08）
+
 - 相关代码：`has_core/include/has_core/common/{ManagedNode,NodeMain}.hpp`；has_core 全部 14 个节点已迁移至 `common::ManagedNode`；`has_rqt_launch` 的 Start/Stop 仿真按钮（`has_rqt_launch_plugin.py`）；`has_core/launch/has_core.launch.py`
 
 ## 背景与需求
@@ -33,12 +33,11 @@ has_core 的 14 个节点长期是同一套重复骨架（`Node("xxx")` + 逐字
 1. **新增三个 header-only 工具类**（`has_core/common/`）：
    - `ManagedNode.hpp`：轻量生命周期基类，注册 `~/shutdown` 服务（`std_srvs/srv/Trigger`）；
      同时承担系统配置读取（`LoadPackageYaml` / `DeclarePublishRate` / `DeclareTopicName`，
-     可选能力，需要时调用）。原 `NodeConfig.hpp` 的 yaml 加载能力已并入，`PublishMode`
-     等过时设计随文件删除。
+     可选能力，需要时调用），`publish_rate`/`publish_mode` 与 yaml 加载统一在此。
    - `NodeMain.hpp`：`RunNode<T>()` 统一入口（init → 构造 → Start → spin → Stop → shutdown）。
 2. **`~/shutdown` 服务回调语义**：先 `Stop()`（相位推进并执行 `OnStop()`），再由分离线程延迟 50ms 调 `rclcpp::shutdown()`——不在回调内直接 shutdown，规避单线程 executor 下服务响应无法送达/死锁的问题。
 3. **整树关闭走进程组 SIGINT**：Launcher「停止仿真」按钮与插件关闭都发 SIGINT；终端 Ctrl+C 同理。
-4. **移除 has_core.launch.py 中 has_rqt_control 的自动启动**：运行控制面板并入 Launcher（`control_panel.py`），避免 GUI 模式出现双面板。`has_rqt_control` 包保留，供无 GUI 模式手动使用。
+4. **移除 has_core.launch.py 中 has_rqt_control 的自动启动**：运行控制面板并入 Launcher（`control_panel.py`），避免 GUI 模式出现双面板。
 
 ## 后果
 
@@ -50,4 +49,3 @@ has_core 的 14 个节点长期是同一套重复骨架（`Node("xxx")` + 逐字
 ## 后续演进（当前未做）
 
 - **有序关闭**：若出现"必须先停控制命令、再停感知、再停 gz"的硬性顺序需求，再加一个 coordinator 节点登记受管节点并逐个调 `~/shutdown`。
-- ~~**`NodeConfig` 下沉**~~（已完成，2026-08）：`publish_rate/publish_mode` 与 yaml 加载的重复代码已并入 `ManagedNode`，各节点改经 `LoadPackageYaml` / `DeclarePublishRate` / `DeclareTopicName` 读取。
