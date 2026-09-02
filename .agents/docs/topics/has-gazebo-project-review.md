@@ -130,6 +130,3 @@ VehicleModel              唯一多态接缝：一个实现 = 一种完整车辆
   动力学由插件内模型自积分。
 - **神经控制器并入整车模型**：不做独立的 controller 分支，神经模型作为
   `VehicleModel` 实现之一（`NeuralModel`）装配。
-
-`include/has_gazebo/racecar/control/reference.cpp` 为 EUFS 动态自行车参考实现，留作参照
-（未编译，需要时参考其公式）。

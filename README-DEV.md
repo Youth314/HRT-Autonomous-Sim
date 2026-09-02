@@ -28,8 +28,7 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 │   ├── tools/                  # 随工作空间的开发辅助脚本
 │   │   └── track/
 │   │       ├── validate_tracks.py
-│   │       ├── track_json_viewer.py
-│   │       └── track_generator/
+│   │       └── track_json_viewer.py
 │   │
 │   └── ...                     # 依赖包（autoware_msgs、ins_msgs、lidar_msgs、
 │                               # can_msgs、jsk_recognition、hpl、pathplanninga 等）
@@ -205,7 +204,7 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 
 * **仓库整理（本轮讨论定的待办）**：清理 git 仓库内的孤儿/废弃/过时内容，逐项执行前与用户确认：
   * **废弃包 `has_rqt_control`**：控制面板已并入 `has_rqt_launch`，包仍留在 `has build` 全量构建清单与 CLAUDE.md/README-DEV/launch-chain 文档中；处理方式（移出构建清单保留源码 / 彻底删除）待定
-  * **孤儿死代码**：`has_core/app/GzLaunchNodeMain.cpp`（引用不存在的头）、`has_core/app/KeyboardControlNodeMain.cpp`（has_testing 有 Python 版）、`has_gazebo/.../control/reference.cpp`（引用仓库外 eufs_models）、`src/tools/track/track_generator/track_generator.py`（空 stub）、`has_rqt_control/.../ui/has_control_ui_old.py`（旧生成文件）
+  * **孤儿死代码**：✅ 已完成（2026-09）：已删除 `has_core/app/GzLaunchNodeMain.cpp`（引用不存在的头）、`has_core/app/KeyboardControlNodeMain.cpp`（has_testing 有 Python 版）、`has_gazebo/.../control/reference.cpp`（引用仓库外 eufs_models）、`src/tools/track/track_generator/track_generator.py`（空 stub）、`has_rqt_control/.../ui/has_control_ui_old.py`（旧生成文件）
   * **文档索引与新鲜度**：`.agents/docs/README.md` 此前缺 vehicle-state-machine 链接（本次已补）；`has_gazebo/ProjectReview.md` 已重写为当前架构版并归档至 `.agents/docs/topics/has-gazebo-project-review.md`（✅ 已完成）；`CLAUDE.md` 的依赖包清单/`dependency.repos` 表述与现状不符
   * **`HPS_ws` 绝对路径残留**：`has_description/config/racecar.yaml`（neural_bundle_dir）、`has_testing/README.md`、`.agents/docs/guides/launch-chain.md`（旧类名 `HpsRqtControlPlugin`）——随「工作区目录名更名」一并清理
 
@@ -217,7 +216,7 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 
 * **has_testing 处置评估**：`command_replay/recorder_node` 是当前唯一命令录制/回放手段（算法回归验证依赖），但 keyboard/random_teleport 等调试杂项使用率低；评估整包保留 / 精简 / 拆除，与用户确认后执行
 
-* **通用工具层级梳理**：`src/tools/` 下 `track_json_viewer.py`（已有 track-editor 与 rqt track_viewer 替代）、`track_generator.py`（空 stub）疑似冗余；`LaunchConfig.hpp` 等公共工具归 has_core 属正确分层（has_gazebo 已跨包依赖），仅需文档明确边界
+* **通用工具层级梳理**：`src/tools/` 下 `track_json_viewer.py`（已有 track-editor 与 rqt track_viewer 替代）疑似冗余（`track_generator.py` 空 stub 已删）；`LaunchConfig.hpp` 等公共工具归 has_core 属正确分层（has_gazebo 已跨包依赖），仅需文档明确边界
 
 * **Agent 工作区规范化**：✅ 已完成（2026-09）：`.agents/` 统一工作区，规范唯一真源 `.agents/AGENTS.md`，根 `AGENTS.md` / `.codex/AGENTS.md` / `CLAUDE.md` 仅作指向；清理 `.codex/read-depos-as-reference.md` 等散落遗迹、归档根目录游离文档
 
