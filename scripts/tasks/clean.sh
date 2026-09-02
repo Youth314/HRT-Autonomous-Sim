@@ -32,6 +32,16 @@ main() {
     rm -rf log
   fi
 
+  # rqt / Qt 运行时状态缓存（XDG_CONFIG_HOME 被 setup.sh 指到仓库内）：
+  # 缓存会绕过插件环境扫描，删包/改名后残留的 plugin.xml 路径会让 rqt
+  # 每次启动报 "plugin.xml not found"，且重编译/重建环境都无法消除。
+  # 删除后 rqt 下次启动自动重新爬取插件（仅损失界面布局记忆，无害）。
+  rqt_cache_path="${HAS_WS_PATH}/.config/xdg_config_home/ros.org"
+  if [ -e "${rqt_cache_path}" ]; then
+    has_log "removing rqt/Qt runtime state cache: ${rqt_cache_path}"
+    rm -rf "${rqt_cache_path}"
+  fi
+
   # 只清理 HAS 自己的包产物，避免误删同工作空间中的其他包。
   for package_name in "${HAS_PACKAGES[@]}"; do
     for base_dir in build install; do
