@@ -12,6 +12,7 @@
 
 ```text
 HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，计划更名 HAS_ws，见「开发计划」）
+├── .agents/                    # Agent 统一工作区（协作规范唯一真源、agent 文档/工具/脚本/skill）
 ├── src/
 │   ├── has/                    # 仿真系统本体
 │   │   ├── has_bringup/
@@ -61,6 +62,8 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 ```
 
 **根据以上目录结构，项目主要分为以下几个部分：**
+
+* `.agents/`：Agent 统一工作区。所有 AI 协作代理（Claude Code、Codex 等）的协作规范唯一真源为 `.agents/AGENTS.md`（根目录 `AGENTS.md` 及各工具入口仅作指向），agent 相关文档、工具、脚本、skill 一律存放于此，不散落在仓库其他位置。
 
 * `src/has/`：仿真系统本体的所有 ROS2 软件包，每个包负责不同的功能模块。
 
@@ -125,6 +128,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 - [随机发车位姿设计](docs/design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、launch 内做不了屏障的原因、GUI 按钮与 headless `--once` 两种触发
 - [赛道中线流水线计划](docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
 - [节点生命周期与受控关闭设计](docs/design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍；基类兼系统配置统一加载（原 NodeConfig 已并入）
+- [车辆状态机补全设计](docs/design/vehicle-state-machine.md)：完赛/EBS 检测与通用制动路径、状态消息双通道（String 跨桥 + has_msgs 富消息）、GUI 配置接线与统计接口设计
 - [/INSOutput 数据接口设计](docs/design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 七段配置与已知边界（噪声/量化/时序参数来自实车 lidar_slam_bag 数据分析，工具见 `tools/bag_ins_analysis/`）
 
 新增文档请同步更新 `docs/README.md` 索引与本节链接。
@@ -200,25 +204,34 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 编辑器可以使用 Clangd，并指定其读取 ROS2 的编译配置文件 `compile_commands.json` 来获得更好的代码提示和错误检查，尤其是头文件查找的问题。
 
 ## 开发计划
-* **track-editor**: 优化交互逻辑和代码，弄清validate逻辑，尝试用electron等重写
 
-* **手动控制器操作和界面优化**
+* **仓库整理（本轮讨论定的待办）**：清理 git 仓库内的孤儿/废弃/过时内容，逐项执行前与用户确认：
+  * **废弃包 `has_rqt_control`**：控制面板已并入 `has_rqt_launch`，包仍留在 `has build` 全量构建清单与 CLAUDE.md/README-DEV/launch-chain 文档中；处理方式（移出构建清单保留源码 / 彻底删除）待定
+  * **孤儿死代码**：`has_core/app/GzLaunchNodeMain.cpp`（引用不存在的头）、`has_core/app/KeyboardControlNodeMain.cpp`（has_testing 有 Python 版）、`has_gazebo/.../control/reference.cpp`（引用仓库外 eufs_models）、`src/tools/track/track_generator/track_generator.py`（空 stub）、`has_rqt_control/.../ui/has_control_ui_old.py`（旧生成文件）
+  * **文档索引与新鲜度**：`docs/README.md` 此前缺 vehicle-state-machine 链接（本次已补 README-DEV 侧）；`has_gazebo/ProjectReview.md` 仍描述已删除的旧三层 Executor→Tire→Dynamics 结构，需重写或标注历史；`CLAUDE.md` 的依赖包清单/`dependency.repos` 表述与现状不符
+  * **`HPS_ws` 绝对路径残留**：`has_description/config/racecar.yaml`（neural_bundle_dir）、`has_testing/README.md`、`NeuralModelControllerUsage.md`、`docs/guides/launch-chain.md`（旧类名 `HpsRqtControlPlugin`）——随「工作区目录名更名」一并清理
 
-* **优化ui界面**: 改进用户界面，提升用户体验。
+* **tracks 的 user/default 双机制废除**：`user/` 目录长期空置（仅 .gitkeep），机制散在 `launch_gazebo.launch.py` 解析、`tracks/.gitignore`、track-editor 适配脚本等处；评估后删除并简化赛道名解析
 
-* **将配置和 git 解耦**: 将配置文件与 git 仓库解耦，以便更好地管理配置。
+* **赛道校验与部署方式加固**：`validate_tracks.py` 依赖 jsonschema（未装时静默降级，README 部署清单未含此依赖）；计划：README 补依赖、校验工具缺失改为硬失败、部署流程脚本化（依赖检查/环境自检），长期考虑 git 工作流或 CI
+
+* **神经网络模型移除**：`NeuralModel.cpp/.h`、`RacecarCorePlugin` 装配分支、`racecar.yaml` 相关配置与 3 篇设计文档（`NeuralDynamicsPlan.md` / `NeuralModelControllerDesign.md` / `NeuralModelControllerUsage.md`）从 main 分支移除；文件保留于独立分支，后续有时间完善后再合并（方法：删除前先开分支留档）
+
+* **has_testing 处置评估**：`command_replay/recorder_node` 是当前唯一命令录制/回放手段（算法回归验证依赖），但 keyboard/random_teleport 等调试杂项使用率低；评估整包保留 / 精简 / 拆除，与用户确认后执行
+
+* **通用工具层级梳理**：`src/tools/` 下 `track_json_viewer.py`（已有 track-editor 与 rqt track_viewer 替代）、`track_generator.py`（空 stub）疑似冗余；`LaunchConfig.hpp` 等公共工具归 has_core 属正确分层（has_gazebo 已跨包依赖），仅需文档明确边界
+
+* **Agent 工作区规范化**：✅ 已完成（2026-09）：`.agents/` 统一工作区，规范唯一真源 `.agents/AGENTS.md`，根 `AGENTS.md` / `.codex/AGENTS.md` / `CLAUDE.md` 仅作指向；清理 `.codex/read-depos-as-reference.md` 等散落遗迹、归档根目录游离文档
+
+---
+
+* **优化整体配置机制**: 将配置文件进行统一管理并提供基础设施。
 
 * **感知仿真**: 实现感知仿真功能，支持激光雷达、摄像头的仿真数据输出。
-
-* **项目改名为 HAS**：✅ 已完成（2026-08，分支 `feat/rename-to-has`，已验证构建与无头运行）：8 个 ROS 包 `hps_*` → `has_*`、命令 `hps` → `has`、环境变量 `HPS_*` → `HAS_*`、目录 `src/hps` → `src/has`、文档/GUI/工具链品牌同步（历史文档 ADR 等保留原文并加注）。
 
 * **工作区目录名更名**（待办）：本地目录 `HPS_ws` → `HAS_ws`。涉及：
   * `~/.bashrc` 中 `source ~/HRT/Simulation/HPS_ws/scripts/setup.sh` 路径
   * 仓库内所有 `HPS_ws` 绝对路径引用（如 `has_description/config/racecar.yaml` 的 `neural_bundle_dir`、`has_testing/README.md` 示例、`NeuralModelControllerUsage.md` 等）
-
-* **远端仓库更名**（待办）：`origin`（`http://47.104.22.120/hrt26d/autonomous/hps_ws.git`）→ `has_ws.git`，需在服务器端操作后执行 `git remote set-url origin <新地址>`（github 远端 `HRT-Autonomous-Sim` 已符合）。
-
-* **配置服务器**：开发一个配置服务器，用于管理和分发仿真配置。
 
 * **赛道旋转**：实现赛道的旋转功能，以支持不同角度的仿真测试。
 
@@ -226,6 +239,8 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 * **Gazebo GUI 相机**
 
-* **Vibe Coding 优化**: 建立RAG知识库，提供纯命令行调试手段供AI使用
-
 * **编译优化**: 使用预编译头文件和静态链接等技术，提高编译速度。
+
+* **算法话题噪声模型优化**
+
+* **单边路径**

@@ -30,6 +30,13 @@ tools/track-editor/public/project-data/
 
 !README-DEV.md
 !README.md
+!AGENTS.md
+
+# Agent 统一工作区（规范唯一真源、agent 文档/工具/脚本/skill）
+!.agents/
+!.agents/**
+!.codex/
+!.codex/**
 
 # 项目深入文档（指南与设计决策记录）
 !docs/

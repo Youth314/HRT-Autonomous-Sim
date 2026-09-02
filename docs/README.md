@@ -17,6 +17,7 @@
 ### 设计决策
 
 - [节点生命周期与受控关闭设计](design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍（备选方案与后果）；基类同时承担系统配置统一加载（`LoadPackageYaml` 等，原 NodeConfig 已并入）
+- [车辆状态机补全设计](design/vehicle-state-machine.md)：完赛/EBS 检测与通用制动路径、状态消息双通道（String 跨桥 + has_msgs 富消息）、GUI 配置接线与统计接口设计
 - [锥桶碰撞检测设计](design/cone-collision-detection.md)：contact sensor 方案的完整约束推导与最终形态（为什么锥桶是"无重力大质量动态体"等）
 - [车辆坐标系系统设计](design/coordinate-system.md)：车辆局部坐标系约定（CG/base_link 参考系）、全部局部相对位置、TF 树、racecar.yaml 唯一真源与消费端同步机制、全局 world↔map 深审挂起项
 - [/INSOutput 数据接口设计](design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（各字段坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 七段配置（含实车实测的噪声/量化/时序模型）与已知边界
