@@ -5,9 +5,9 @@
 ## 文档导航
 
 - `README.md`：总览、文档入口、维护规则
-- `docs/USAGE.md`：用户使用文档
-- `docs/DEVELOPMENT.md`：开发文档、结构说明、扩展约定
-- `docs/API.md`：领域接口文档，供算法/脚本/外部调用参考
+- `.agents/docs/topics/track-editor-usage.md`：用户使用文档
+- `.agents/docs/topics/track-editor-development.md`：开发文档、结构说明、扩展约定
+- `.agents/docs/topics/track-editor-api.md`：领域接口文档，供算法/脚本/外部调用参考
 
 ## 设计目标
 
@@ -31,7 +31,7 @@ npm run dev
 
 打开浏览器访问 `http://localhost:5173`。
 
-更完整的使用说明见：`docs/USAGE.md`
+更完整的使用说明见：`.agents/docs/topics/track-editor-usage.md`
 
 ## 文档维护规则（强制）
 
@@ -39,8 +39,8 @@ npm run dev
 
 最低要求如下：
 
-1. **改动用户可见行为** → 更新 `docs/USAGE.md`
-2. **改动代码结构、状态模型、配置格式、脚本** → 更新 `docs/DEVELOPMENT.md`
+1. **改动用户可见行为** → 更新 `.agents/docs/topics/track-editor-usage.md`
+2. **改动代码结构、状态模型、配置格式、脚本** → 更新 `.agents/docs/topics/track-editor-development.md`
 3. **改动文档入口、维护约定、整体定位** → 更新 `README.md`
 
 如果一次改动同时影响使用方式和开发结构，以上文档需要**一起更新**，不能只改一份。

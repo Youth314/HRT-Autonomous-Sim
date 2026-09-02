@@ -4,7 +4,7 @@
 TS（track-editor 预览）、Python（validate_tracks 校验）三端必须一致遵守，
 并以 `testdata/path_golden.json` 黄金测试向量互相锁定。
 
-配套设计文档：`docs/design/centerline-pipeline-plan.md`。
+配套设计文档：`.agents/docs/design/centerline-pipeline-plan.md`。
 规格源自 track-editor 既有实现（`src/domain/segments.ts`），调研日期 2026-07-26。
 
 ## 1. 数据结构

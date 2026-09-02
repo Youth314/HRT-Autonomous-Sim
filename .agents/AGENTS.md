@@ -3,12 +3,16 @@
 本目录（`.agents/`）是仓库内**所有 AI 协作代理**（Claude Code、Codex、其他 agent 工具）的统一工作区与唯一规范源：
 
 - `AGENTS.md` — 协作规范（本文档，唯一真源）
-- `docs/` — agent 相关文档（研究性 prompt、交接材料等）
+- `docs/` — **统一文档归档区**：仓库所有深度文档（团队指南 `guides/`、设计决策 `design/`、包内专题 `topics/`、历史归档 `archives/`）与 agent 相关文档，索引见 `docs/README.md`
 - `tools/` — agent 自用的工具
 - `scripts/` — agent 自用的脚本
 - `skills/` — agent skill 定义
 
-**约定**：所有 agent 相关的新内容一律放入本目录，不得散落在仓库其他位置；根目录 `AGENTS.md` 及各工具入口文件（如 `.codex/AGENTS.md`、`CLAUDE.md`）只保留指向本文件的指针。后续各 agent 工具以 `.agents/AGENTS.md` 为协作规范的唯一来源。
+**约定**：所有 agent 相关的新内容一律放入本目录，不得散落在仓库其他位置；仓库所有 md 文档
+（除根目录 README/README-DEV 与随代码分发的包内 README）统一归档到 `docs/`，新增文档必须先
+在 `docs/README.md` 索引登记；根目录 `AGENTS.md` 及各工具入口文件（如 `.codex/AGENTS.md`、
+`CLAUDE.md`）只保留指向本文件的指针。后续各 agent 工具以 `.agents/AGENTS.md` 为协作规范与
+文档布局的唯一来源。
 
 ---
 

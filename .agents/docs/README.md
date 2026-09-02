@@ -1,9 +1,12 @@
 # HAS 深入文档
 
-本目录承载 README-DEV 之外的深度内容，分两类：
+本目录（`.agents/docs/`）是仓库的**统一文档归档区**（2026-09 起由原 `docs/` 迁移而来，
+并在 `.agents/AGENTS.md` 工作区约定下集中管理）。承载 README-DEV 之外的深度内容：
 
 - `guides/`：**操作指南**——"怎么做某件事"，与具体历史背景无关，可长期复用。
 - `design/`：**设计决策记录**（ADR，Architecture Decision Record）——"为什么是现在这样"，记录背景、备选方案、决定与后果，防止设计知识流失。
+- `topics/`：**包内专题文档**——随代码包迁移过来的架构说明、工具文档、包综述。
+- `archives/`：**历史归档**——已完成/已暂停项目的设计知识，供未来参考。
 
 ## 索引
 
@@ -28,19 +31,29 @@
 - [赛道中线流水线计划](design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的设计与曲线契约、editor 编辑体验与消费端分期（第 1、2 期已完成）
 - [track-editor 第 3 期工作简报](design/track-editor-phase3-brief.md)：中线编辑功能的交接材料——必读文件索引、已定决策、工作项（阶段性文档，完成后归档）
 
-### 包内专题文档（暂存原处）
+### 包内专题（topics/）
 
-- 神经动力学相关：`src/has/has_gazebo/` 下的 `NeuralDynamicsPlan.md`、`NeuralModelControllerDesign.md`、`NeuralModelControllerUsage.md`
-- 赛道编辑器：`tools/track-editor/docs/`
+- [has_gazebo 包综述（当前架构版）](topics/has-gazebo-project-review.md)：插件构成、控制链（RacecarController → VehicleModel）、模型注册表与装配、数据结构、CorePlugin 职责、历史变迁（2026-07 重构说明）
+- [lidar_output_pub 架构说明](topics/lidar_output_pub_architecture.md)：节点架构、地图来源、配置与唯一真源约束
+- [sense_cone_bbox_pub 架构说明](topics/sense_cone_bbox_pub_architecture.md)：节点架构、地图来源、配置与唯一真源约束
+- [track-editor 用户文档](topics/track-editor-usage.md)：赛道编辑器使用说明
+- [track-editor 开发文档](topics/track-editor-development.md)：代码结构、扩展约定
+- [track-editor API 文档](topics/track-editor-api.md)：领域接口契约，供算法/脚本/外部调用参考
 
-### 独立工具（自带 README）
+### 历史归档（archives/）
+
+- [神经动力学模型归档](archives/neural-model.md)：ghost_graph_v1 神经整车模型的完整设计/配置知识——已完成但效果不理想，代码计划从 main 移除，留档供未来分支开发参考
+
+### 独立工具（自带 README，文档留在包内）
 
 - 实车数据与仿真验证：`tools/bag_ins_analysis/`——lidar_slam_bag `/INSOutput` 提取/分析
   工具链（量化步长、AR(1) 噪声参数、时序特征）与单节点仿真输出验证脚本
   （mock odom + `ins_output_pub_node`，无需 Gazebo）
+- 数学规格契约（不归档）：`src/has/has_core/schemas/track_path_spec.md`——赛道中线曲线的跨语言数学规格，被代码/工具直接引用，须随 schema 同步（track-editor 持有适配脚本单向同步的副本，不手改）
 
 ## 写作约定
 
 - 文件名：小写连字符（如 `collision-debug.md`）；正文中文
 - 指南写"步骤 + 命令 + 注意事项"；设计记录写"背景 → 备选 → 决定 → 后果"
 - 新文档创建后在本索引和 README-DEV 的"深入文档"一节补充链接
+- 新增/迁移文档一律放在本目录（`.agents/docs/`）下，按上述分类归位；不得重新散落到包内或仓库其他位置（包内仅允许保留随代码分发的 README）

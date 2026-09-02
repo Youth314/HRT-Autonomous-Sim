@@ -566,7 +566,7 @@ void RacecarCorePlugin::LoadVehicleStateConfig()
     // 仅读取 GUI 可配置的三项（rqt 面板 vehicle_state 组，注册于 has_rqt_launch
     // config_specs.py 的 WIDGET_SPECS）；其余参数（起点线半径、防抖时长、两项
     // 制动减速度）硬编码于 VehicleStateConfig 默认值，不再经配置文件覆盖。
-    // 参考 docs/design/vehicle-state-machine.md 第 5 节。
+    // 参考 .agents/docs/design/vehicle-state-machine.md 第 5 节。
     has::common::LaunchConfig launch;
     const auto [ok, error] = launch.Load();
     if(!ok)
@@ -691,7 +691,7 @@ void RacecarCorePlugin::UpdateTrackDetection(const gz::sim::UpdateInfo &info,
 
     // 3. 完赛检测：闭环回绕判定（当前为占位算法）
     // TODO(vehicle-state): 回绕判定为占位实现，后续替换为正式完赛判定算法（如
-    //   终点线跨越 + 累计进度约束），替换时同步更新 docs/design/vehicle-state-machine.md。
+    //   终点线跨越 + 累计进度约束），替换时同步更新 .agents/docs/design/vehicle-state-machine.md。
     //   注意：finish.lap_count <= 0（GUI 最小值 -1）表示禁用完赛检测。
     if(this->centerlineClosed_ && !this->finishTriggered_ &&
        this->vehicleStateConfig_.finish_lap_count > 0)

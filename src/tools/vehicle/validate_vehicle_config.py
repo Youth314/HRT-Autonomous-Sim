@@ -7,7 +7,7 @@
    防止新字段拼错或缺失导致 xacro / has_core 消费端静默回退到兜底值。
 2. 唯一真源约束：感知层（has_core/config/*_pub.yaml）不得再保留 lidar.mount
    副本——雷达挂载唯一真源是 racecar.yaml 的 sensors.lidar
-   （见 docs/design/coordinate-system.md）。
+   （见 .agents/docs/design/coordinate-system.md）。
 """
 
 from __future__ import annotations

@@ -54,7 +54,7 @@ private:
   bool has_world_to_map_ = false;
 
   // 雷达挂载（racecar.yaml sensors.lidar，相对 base_link/CG）：
-  // 用于发布静态 base_link->lidar TF，单一真源见 docs/design/coordinate-system.md
+  // 用于发布静态 base_link->lidar TF，单一真源见 .agents/docs/design/coordinate-system.md
   struct LidarMount { double x, y, z, roll, pitch, yaw; };
   bool LoadLidarMount();
   bool AppendBaseLinkToLidar(tf2_msgs::msg::TFMessage& tf_msg);

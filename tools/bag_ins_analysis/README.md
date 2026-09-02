@@ -7,7 +7,7 @@
 
 `INSOutputPubNode` 的噪声/量化/时序参数（`ins_output_pub.yaml` 的 `noise`、`quantization`、
 `timing` 三段）由本工具链从实车数据测量得出，参数依据与结论见
-[`docs/design/ins-output-data-interface.md`](../../docs/design/ins-output-data-interface.md)
+[`.agents/docs/design/ins-output-data-interface.md`](../../.agents/docs/design/ins-output-data-interface.md)
 以及仓库外报告 `/home/youth/HRT/bags/lidar_slam_analysis/report.md`（数据与报告默认
 输出在仓库外，避免大文件入库）。
 

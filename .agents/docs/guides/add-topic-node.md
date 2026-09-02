@@ -104,7 +104,7 @@ TopicSpec('/your_topic', default_rate=10, config_file='your_node.yaml'),
 ### 7. 文档
 
 - 新节点在本文档「已落地范例」可留一行示例；若流程本身有变化，同步更新本文。
-- 在 `docs/README.md` 的指南索引补充/修正链接。
+- 在 `.agents/docs/README.md` 的指南索引补充/修正链接。
 
 ## 已落地范例
 

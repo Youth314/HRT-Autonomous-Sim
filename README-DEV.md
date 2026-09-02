@@ -12,7 +12,7 @@
 
 ```text
 HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，计划更名 HAS_ws，见「开发计划」）
-├── .agents/                    # Agent 统一工作区（协作规范唯一真源、agent 文档/工具/脚本/skill）
+├── .agents/                    # Agent 统一工作区：规范唯一真源（AGENTS.md）+ 统一文档归档（docs/）
 ├── src/
 │   ├── has/                    # 仿真系统本体
 │   │   ├── has_bringup/
@@ -49,8 +49,6 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 │
 ├── tools/
 │   └── track-editor/           # 独立的本地 Web 赛道编辑器
-│
-├── docs/                       # 深入文档（操作指南与设计决策记录）
 │
 ├── README.md                   # 使用文档
 ├── README-DEV.md               # 开发文档（本文件）
@@ -116,22 +114,22 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 
 ## 📚 深入文档
 
-README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指南（`guides/`，"怎么做"）与设计决策记录（`design/`，"为什么"）两类：
+README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，分为操作指南（`guides/`，"怎么做"）与设计决策记录（`design/`，"为什么"）两类：
 
-- [碰撞调试指南](docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
-- [启动链路指南](docs/guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
-- [无头自动化仿真验证指南](docs/guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
-- [新增话题节点指南](docs/guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
-- [锥桶碰撞检测设计](docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
-- [新老仿真功能对比与迁移取舍](docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
-- [TrackProvider 设计与实施计划](docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
-- [随机发车位姿设计](docs/design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、launch 内做不了屏障的原因、GUI 按钮与 headless `--once` 两种触发
-- [赛道中线流水线计划](docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
-- [节点生命周期与受控关闭设计](docs/design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍；基类兼系统配置统一加载（原 NodeConfig 已并入）
-- [车辆状态机补全设计](docs/design/vehicle-state-machine.md)：完赛/EBS 检测与通用制动路径、状态消息双通道（String 跨桥 + has_msgs 富消息）、GUI 配置接线与统计接口设计
-- [/INSOutput 数据接口设计](docs/design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 七段配置与已知边界（噪声/量化/时序参数来自实车 lidar_slam_bag 数据分析，工具见 `tools/bag_ins_analysis/`）
+- [碰撞调试指南](.agents/docs/guides/collision-debug.md)：碰撞体/接触点可视化、Gazebo 命令行调试工具、headless 复现测试套路
+- [启动链路指南](.agents/docs/guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
+- [无头自动化仿真验证指南](.agents/docs/guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
+- [新增话题节点指南](.agents/docs/guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
+- [锥桶碰撞检测设计](.agents/docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
+- [新老仿真功能对比与迁移取舍](.agents/docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
+- [TrackProvider 设计与实施计划](.agents/docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
+- [随机发车位姿设计](.agents/docs/design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、launch 内做不了屏障的原因、GUI 按钮与 headless `--once` 两种触发
+- [赛道中线流水线计划](.agents/docs/design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的中线设计与分期实施（评审中）
+- [节点生命周期与受控关闭设计](.agents/docs/design/managed-node-lifecycle.md)：ManagedNode 轻量生命周期、`~/shutdown` 服务与进程组 SIGINT 的取舍；基类兼系统配置统一加载（原 NodeConfig 已并入）
+- [车辆状态机补全设计](.agents/docs/design/vehicle-state-machine.md)：完赛/EBS 检测与通用制动路径、状态消息双通道（String 跨桥 + has_msgs 富消息）、GUI 配置接线与统计接口设计
+- [/INSOutput 数据接口设计](.agents/docs/design/ins-output-data-interface.md)：`INSOutputPubNode` 模拟 Asensing INS570D 的消息字段契约（坐标系/单位/符号）、三方消费者换算证据、`ins_output_pub.yaml` 七段配置与已知边界（噪声/量化/时序参数来自实车 lidar_slam_bag 数据分析，工具见 `tools/bag_ins_analysis/`）
 
-新增文档请同步更新 `docs/README.md` 索引与本节链接。
+新增文档请同步更新 `.agents/docs/README.md` 索引与本节链接。
 
 
 ## 开发规范
@@ -208,14 +206,14 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 * **仓库整理（本轮讨论定的待办）**：清理 git 仓库内的孤儿/废弃/过时内容，逐项执行前与用户确认：
   * **废弃包 `has_rqt_control`**：控制面板已并入 `has_rqt_launch`，包仍留在 `has build` 全量构建清单与 CLAUDE.md/README-DEV/launch-chain 文档中；处理方式（移出构建清单保留源码 / 彻底删除）待定
   * **孤儿死代码**：`has_core/app/GzLaunchNodeMain.cpp`（引用不存在的头）、`has_core/app/KeyboardControlNodeMain.cpp`（has_testing 有 Python 版）、`has_gazebo/.../control/reference.cpp`（引用仓库外 eufs_models）、`src/tools/track/track_generator/track_generator.py`（空 stub）、`has_rqt_control/.../ui/has_control_ui_old.py`（旧生成文件）
-  * **文档索引与新鲜度**：`docs/README.md` 此前缺 vehicle-state-machine 链接（本次已补 README-DEV 侧）；`has_gazebo/ProjectReview.md` 仍描述已删除的旧三层 Executor→Tire→Dynamics 结构，需重写或标注历史；`CLAUDE.md` 的依赖包清单/`dependency.repos` 表述与现状不符
-  * **`HPS_ws` 绝对路径残留**：`has_description/config/racecar.yaml`（neural_bundle_dir）、`has_testing/README.md`、`NeuralModelControllerUsage.md`、`docs/guides/launch-chain.md`（旧类名 `HpsRqtControlPlugin`）——随「工作区目录名更名」一并清理
+  * **文档索引与新鲜度**：`.agents/docs/README.md` 此前缺 vehicle-state-machine 链接（本次已补）；`has_gazebo/ProjectReview.md` 已重写为当前架构版并归档至 `.agents/docs/topics/has-gazebo-project-review.md`（✅ 已完成）；`CLAUDE.md` 的依赖包清单/`dependency.repos` 表述与现状不符
+  * **`HPS_ws` 绝对路径残留**：`has_description/config/racecar.yaml`（neural_bundle_dir）、`has_testing/README.md`、`.agents/docs/guides/launch-chain.md`（旧类名 `HpsRqtControlPlugin`）——随「工作区目录名更名」一并清理
 
 * **tracks 的 user/default 双机制废除**：`user/` 目录长期空置（仅 .gitkeep），机制散在 `launch_gazebo.launch.py` 解析、`tracks/.gitignore`、track-editor 适配脚本等处；评估后删除并简化赛道名解析
 
 * **赛道校验与部署方式加固**：`validate_tracks.py` 依赖 jsonschema（未装时静默降级，README 部署清单未含此依赖）；计划：README 补依赖、校验工具缺失改为硬失败、部署流程脚本化（依赖检查/环境自检），长期考虑 git 工作流或 CI
 
-* **神经网络模型移除**：`NeuralModel.cpp/.h`、`RacecarCorePlugin` 装配分支、`racecar.yaml` 相关配置与 3 篇设计文档（`NeuralDynamicsPlan.md` / `NeuralModelControllerDesign.md` / `NeuralModelControllerUsage.md`）从 main 分支移除；文件保留于独立分支，后续有时间完善后再合并（方法：删除前先开分支留档）
+* **神经网络模型移除**：`NeuralModel.cpp/.h`、`RacecarCorePlugin` 装配分支、`racecar.yaml` 相关配置从 main 分支移除；设计文档已合并归档至 `.agents/docs/archives/neural-model.md`（✅ 已归档），代码文件保留于独立分支，后续有时间完善后再合并（方法：删除前先开分支留档）
 
 * **has_testing 处置评估**：`command_replay/recorder_node` 是当前唯一命令录制/回放手段（算法回归验证依赖），但 keyboard/random_teleport 等调试杂项使用率低；评估整包保留 / 精简 / 拆除，与用户确认后执行
 
@@ -231,7 +229,7 @@ README 之外的深度内容集中在 [docs/](docs/README.md)，分为操作指�
 
 * **工作区目录名更名**（待办）：本地目录 `HPS_ws` → `HAS_ws`。涉及：
   * `~/.bashrc` 中 `source ~/HRT/Simulation/HPS_ws/scripts/setup.sh` 路径
-  * 仓库内所有 `HPS_ws` 绝对路径引用（如 `has_description/config/racecar.yaml` 的 `neural_bundle_dir`、`has_testing/README.md` 示例、`NeuralModelControllerUsage.md` 等）
+  * 仓库内所有 `HPS_ws` 绝对路径引用（如 `has_description/config/racecar.yaml` 的 `neural_bundle_dir`、`has_testing/README.md` 示例、`.agents/docs/archives/neural-model.md` 等）
 
 * **赛道旋转**：实现赛道的旋转功能，以支持不同角度的仿真测试。
 

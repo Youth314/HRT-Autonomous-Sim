@@ -80,7 +80,7 @@ private:
     // 噪声配置（ins_output_pub.yaml 的 noise 段）
     std::string noise_mode_ = "none"; // 噪声模式（none/ar1；旧 normal 白噪声已并入 ar1）
     // 每帧注入 σ（即 AR(1) 新息 σ_w），参数依据实车 /INSOutput 数据分析：
-    // 见 docs/design/ins-output-data-interface.md 与 /home/youth/HRT/bags/lidar_slam_analysis/report.md
+    // 见 .agents/docs/design/ins-output-data-interface.md 与 /home/youth/HRT/bags/lidar_slam_analysis/report.md
     double noise_stddev_x_ = 0.0; // 位置北噪声（m，odom 系；固定解静止段实测 0.00052）
     double noise_stddev_y_ = 0.0; // 位置东（m，实测 0.00055）
     double noise_stddev_z_ = 0.0; // 高度（m，实测 0.00039）
@@ -148,7 +148,7 @@ private:
     //   实测每 ~9 分钟一次、持续 ~60s；默认关闭——退化期 status≠50 会破坏 lidar_slam
     //   零点标定对恒 50 的硬要求，需要时按场景开启）
     // 实测结论（61 bag/71 万帧）：实车无数值突变与内容冻结（旧 stutter/anomaly 假设
-    // 模型已删除），详见 docs/design/ins-output-data-interface.md。
+    // 模型已删除），详见 .agents/docs/design/ins-output-data-interface.md。
     bool interruption_enabled_ = false;
     double interruption_duration_s_ = 0.0; // 中断窗口时长（实测 0.17s）
     double interruption_interval_s_ = 0.0; // 平均间隔（均匀 [0, 2*interval] 采样）

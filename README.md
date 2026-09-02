@@ -156,7 +156,7 @@ HAS_THEME=dark-cyan has run    # 深色青
 
 ## 🚪 关闭
 
-优先点击 rqt 底部"停止仿真"按钮（SIGINT → 逐级升级优雅关闭）；或关闭 Gazebo 与 rqt 窗口。若从终端 `Ctrl+C`，建议先看 [启动链路指南](docs/guides/launch-chain.md) 的关闭一节。
+优先点击 rqt 底部"停止仿真"按钮（SIGINT → 逐级升级优雅关闭）；或关闭 Gazebo 与 rqt 窗口。若从终端 `Ctrl+C`，建议先看 [启动链路指南](.agents/docs/guides/launch-chain.md) 的关闭一节。
 
 ### 🌐 环境变量说明
 

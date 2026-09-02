@@ -66,7 +66,7 @@ private:
     // ========== 赛道检测（完赛 / 偏离赛道 EBS） =========
     // launch.yaml vehicle_state 节配置（仅三项经 GUI/launch.yaml 可配，其余硬编码）：
     //   finish.lap_count、ebs.off_track_enabled、ebs.off_track_threshold_m
-    // 见 docs/design/vehicle-state-machine.md 第 5 节。
+    // 见 .agents/docs/design/vehicle-state-machine.md 第 5 节。
     struct VehicleStateConfig
     {
         // 完赛：回绕计数达到 lap_count 判定完赛（GUI 可配，最小值 -1）；

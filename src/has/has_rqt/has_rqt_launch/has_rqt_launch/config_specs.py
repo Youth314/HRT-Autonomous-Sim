@@ -46,7 +46,7 @@ class WidgetSpec:
     """顶层配置项（launch.yaml 顶层键）与控件的映射。
 
     key 支持点路径嵌套键（如 'vehicle_state.finish.lap_count'），
-    见本文件头部说明；配置项所在小节见 docs/design/vehicle-state-machine.md。
+    见本文件头部说明；配置项所在小节见 .agents/docs/design/vehicle-state-machine.md。
     """
     key: str                                        # launch.yaml 键（顶层键或点路径嵌套键）
     attr: str                                       # 控件在 ui 对象上的属性名
@@ -91,7 +91,7 @@ WIDGET_SPECS = [
                from_config=lambda s: int(round(float(s) * 1000.0))),
     # 车辆状态机配置（launch.yaml 存数值，UI 同单位显示）：
     # 仅以下三项经 GUI 可配置；其余 vehicle_state 参数硬编码于
-    # RacecarCorePlugin 的 VehicleStateConfig（见 docs/design/vehicle-state-machine.md）。
+    # RacecarCorePlugin 的 VehicleStateConfig（见 .agents/docs/design/vehicle-state-machine.md）。
     WidgetSpec('vehicle_state.finish.lap_count', 'LapCountSpinBox', 'value', 1),
     WidgetSpec('vehicle_state.ebs.off_track_enabled', 'OffTrackEnableCheckBox', 'bool', True),
     WidgetSpec('vehicle_state.ebs.off_track_threshold_m', 'OffTrackThresholdDoubleSpinBox', 'double', 5.0),

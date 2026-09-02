@@ -1,7 +1,7 @@
 # has_core/common — 赛道信息与启动配置的统一入口
 
 本目录是赛道数据（唯一信源 `*.track.json`）与启动配置（`launch.yaml`）在 C++ 侧的**唯一访问入口**。
-设计背景与分期计划见 [docs/design/track-provider-plan.md](../../../../../../../docs/design/track-provider-plan.md)。
+设计背景与分期计划见 [docs/design/track-provider-plan.md](../../../../../../../.agents/docs/design/track-provider-plan.md)。
 
 ## 硬性规则
 
@@ -29,7 +29,7 @@
 ### 蓝图 vs 有效 start_pose
 
 - **有效位姿**（`GetStartPose`）：按上面优先级裁决的最终值，**仿真消费端统一用它**。
-  随机发车位姿（`randomize_start_pose_node`，见 [docs/design/random-start-pose.md](../../../../../../../docs/design/random-start-pose.md)）
+  随机发车位姿（`randomize_start_pose_node`，见 [docs/design/random-start-pose.md](../../../../../../../.agents/docs/design/random-start-pose.md)）
   覆写的正是 launch.yaml 的 `track.start_pose`，因此随机化后有效位姿 = 随机值，车真实落在那里（world 系）。
 - **蓝图位姿**（`HasBlueprintStartPose` / `GetBlueprintStartPose(Frame)`）：track.json 原始值，
   只作为**随机化的圆心**（稳定基准）。不要用它替代 `GetStartPose` 作仿真真值。
@@ -47,7 +47,7 @@ launch.yaml `track.track_mode`（`track_a`/`track_b`，缺省 `track_a`）当前
 **map 锚点恒为 track.json 蓝图 `start_pose`**（真实起点）：world->map 不随模式 /
 随机化变化，随机化偏移量恒显现在 map 系，/tf_static 启动时发布一次、RESET 不重发。
 track.json 缺失蓝图 `start_pose` 时 `Load()` fail-fast（map 锚点必需）。
-详见 [docs/design/track-mode.md](../../../../../../../docs/design/track-mode.md)。
+详见 [docs/design/track-mode.md](../../../../../../../.agents/docs/design/track-mode.md)。
 
 ## 错误策略（fail-fast）
 

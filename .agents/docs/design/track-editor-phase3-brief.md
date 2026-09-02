@@ -20,7 +20,7 @@
 
 | 文件 | 看什么 |
 |---|---|
-| `docs/design/centerline-pipeline-plan.md` | 总计划：§2 双层设计、§3 数据契约、§5 决策记录、§6 平滑性契约、第 3 期任务清单 |
+| `.agents/docs/design/centerline-pipeline-plan.md` | 总计划：§2 双层设计、§3 数据契约、§5 决策记录、§6 平滑性契约、第 3 期任务清单 |
 | `src/has/has_core/schemas/track_path_spec.md` | **曲线数学规格（跨语言硬契约）**：line/arc/bezier 定义、闭环结构性推导、等弧长采样算法（权威打平密度 N=64） |
 | `src/has/has_core/schemas/testdata/path_golden.json` | 黄金测试向量（4 用例，容差 1e-6）；editor 侧同步副本在 `tools/track-editor/src/schema/testdata/` |
 | `tools/track-editor/README.md` + `docs/{USAGE,DEVELOPMENT,API}.md` | editor 自身的使用/开发/接口文档 |
