@@ -309,8 +309,7 @@ def generate_launch_description():
     # racecar_state_node / command_sub_node 已并入 build_config_dependent_actions
     # （需读取 use_sim_time 配置，须在配置加载后创建）。
 
-    # 运行控制面板已并入 has_rqt_launch（use_gui 模式），此处不再单独启动 has_rqt_control。
-    # 需要手动控制面板时：ros2 run rqt --standalone has_rqt_control.has_rqt_control_plugin.HasRqtControlPlugin
+    # 运行控制面板已并入 has_rqt_launch（use_gui 模式）。
 
     # launch_gazebo
     gazebo = IncludeLaunchDescription(

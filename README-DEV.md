@@ -21,14 +21,13 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 │   │   ├── has_gazebo/
 │   │   ├── has_msgs/
 │   │   ├── has_rqt/
-│   │   │   ├── has_rqt_launch/
-│   │   │   └── has_rqt_control/
+│   │   │   └── has_rqt_launch/
 │   │   └── has_testing/
 │   │
 │   ├── tools/                  # 随工作空间的开发辅助脚本
 │   │   └── track/
 │   │       ├── validate_tracks.py
-│   │       └── track_json_viewer.py
+│   │       └── path_sampler.py
 │   │
 │   └── ...                     # 依赖包（autoware_msgs、ins_msgs、lidar_msgs、
 │                               # can_msgs、jsk_recognition、hpl、pathplanninga 等）
@@ -91,7 +90,7 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 
   * `has_msgs`：自定义 ROS 消息包，用于仿真内部通信。
 
-  * `has_rqt`：rqt 插件包，提供可视化界面。包含两个子包：`has_rqt_launch`（启动前配置界面）与 `has_rqt_control`（运行时控制界面），新增 GUI 的方式参见 `src/has/has_rqt/README.md`。
+  * `has_rqt`：rqt 插件包，提供可视化界面。包含 `has_rqt_launch`（启动前配置界面；运行时控制面板也集成其中），新增 GUI 的方式参见 `src/has/has_rqt/README.md`。
 
   * `has_testing`：测试与回放工具包（Python），提供 `command_replay_node` / `command_recorder_node` 等节点，用于录制和回放 `/command` 控制命令 trace（CSV 格式，存放于 `command_traces/`），以及键盘控制、随机传送等调试节点。
 
@@ -172,7 +171,7 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 
 * **文件命名**：
   * C++ 文件：使用大写字母开头的驼峰命名法，例如 `CurrentPosePubNode.cpp`。
-  * Python 文件：使用小写字母和下划线分隔，例如 `track_json_viewer.py`。
+  * Python 文件：使用小写字母和下划线分隔，例如 `validate_tracks.py`。
   
   * 特殊文件：
     * Gazebo 插件：以 `Plugin` 结尾，例如 `RacecarPlugin.cpp`。
@@ -203,10 +202,10 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 ## 开发计划
 
 * **仓库整理（本轮讨论定的待办）**：清理 git 仓库内的孤儿/废弃/过时内容，逐项执行前与用户确认：
-  * **废弃包 `has_rqt_control`**：控制面板已并入 `has_rqt_launch`，包仍留在 `has build` 全量构建清单与 CLAUDE.md/README-DEV/launch-chain 文档中；处理方式（移出构建清单保留源码 / 彻底删除）待定
+  * **废弃包 `has_rqt_control`**：✅ 已完成（2026-09）：控制面板已并入 `has_rqt_launch`，整包删除（含构建清单与文档引用）
   * **孤儿死代码**：✅ 已完成（2026-09）：已删除 `has_core/app/GzLaunchNodeMain.cpp`（引用不存在的头）、`has_core/app/KeyboardControlNodeMain.cpp`（has_testing 有 Python 版）、`has_gazebo/.../control/reference.cpp`（引用仓库外 eufs_models）、`src/tools/track/track_generator/track_generator.py`（空 stub）、`has_rqt_control/.../ui/has_control_ui_old.py`（旧生成文件）
   * **文档索引与新鲜度**：`.agents/docs/README.md` 此前缺 vehicle-state-machine 链接（本次已补）；`has_gazebo/ProjectReview.md` 已重写为当前架构版并归档至 `.agents/docs/topics/has-gazebo-project-review.md`（✅ 已完成）；`CLAUDE.md` 的依赖包清单/`dependency.repos` 表述与现状不符
-  * **`HPS_ws` 绝对路径残留**：`has_description/config/racecar.yaml`（neural_bundle_dir）、`has_testing/README.md`、`.agents/docs/guides/launch-chain.md`（旧类名 `HpsRqtControlPlugin`）——随「工作区目录名更名」一并清理
+  * **`HPS_ws` 绝对路径残留**：`has_description/config/racecar.yaml`（neural_bundle_dir）、`has_testing/README.md`——随「工作区目录名更名」一并清理
 
 * **tracks 的 user/default 双机制废除**：`user/` 目录长期空置（仅 .gitkeep），机制散在 `launch_gazebo.launch.py` 解析、`tracks/.gitignore`、track-editor 适配脚本等处；评估后删除并简化赛道名解析
 
@@ -216,7 +215,7 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 
 * **has_testing 处置评估**：`command_replay/recorder_node` 是当前唯一命令录制/回放手段（算法回归验证依赖），但 keyboard/random_teleport 等调试杂项使用率低；评估整包保留 / 精简 / 拆除，与用户确认后执行
 
-* **通用工具层级梳理**：`src/tools/` 下 `track_json_viewer.py`（已有 track-editor 与 rqt track_viewer 替代）疑似冗余（`track_generator.py` 空 stub 已删）；`LaunchConfig.hpp` 等公共工具归 has_core 属正确分层（has_gazebo 已跨包依赖），仅需文档明确边界
+* **通用工具层级梳理**：✅ 已完成（2026-09）：`track_json_viewer.py`（已有 track-editor 与 rqt track_viewer 替代）与 `track_generator.py` 空 stub 均删除；`LaunchConfig.hpp` 等公共工具归 has_core 属正确分层（has_gazebo 已跨包依赖），仅需文档明确边界
 
 * **Agent 工作区规范化**：✅ 已完成（2026-09）：`.agents/` 统一工作区，规范唯一真源 `.agents/AGENTS.md`，根 `AGENTS.md` / `.codex/AGENTS.md` / `CLAUDE.md` 仅作指向；清理 `.codex/read-depos-as-reference.md` 等散落遗迹、归档根目录游离文档
 

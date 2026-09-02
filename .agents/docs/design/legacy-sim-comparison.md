@@ -92,7 +92,7 @@
 
 - **老仿真实现**：MissionControlGUI（`eufs_rqt/src/eufs_rqt/MissionControlGUI.py`）选任务后 `spawn_in_terminal()` 起 gnome-terminal → tmux 四分屏拉起 `hrt_sense` / `lidar_slam` / `pathplanninga` / `control` 全栈（脚本：`eufs_launcher/scripts/{acceleration,skidpad,tracka,trackb}`）
 - **糟粕部分**：gnome-terminal 硬依赖、tmux 会话名硬编码、**`/home/hrt/hrt_25/install/...` 绝对路径硬编码**（rviz 配置，换机器即失效）
-- **迁移建议**：能力值得要，实现全部重做——用 ROS 2 launch 文件 + 环境变量定位算法栈工作空间，接进 `has_rqt_control` 或 launch.yaml 开关
+- **迁移建议**：能力值得要，实现全部重做——用 ROS 2 launch 文件 + 环境变量定位算法栈工作空间，接进 `has_rqt_launch` 控制面板或 launch.yaml 开关
 
 ### 2.9 干湿地参数预设
 
@@ -103,7 +103,7 @@
 
 - **ECU_Msgs 周期发送**：老仿真 MissionControlGUI 的 ECU_Msgs 复选框以 50 Hz 持续发 `can_msgs/EcuMsg` 模拟 RES；新仿真 `EcuMsgPubNode`（`src/has/has_core/src/racecar/EcuMsgPubNode.cpp`）只在 START 时发一次。如算法侧依赖持续心跳，需对齐行为
 - **INS 字段对照文档**：老仿真 `eufs_plugins/ins_plugin/INSOutput_field_mapping.md` 明确记录了 `INSOutput` 哪些字段是真值/硬编码/留空。新仿真 `INSOutputPubNode`（`src/has/has_core/src/topics/INSOutputPubNode.cpp`）走同类合成路线（同样的 35°N/122°E 基准），各字段的坐标系/单位/符号按硬件 Asensing CAN 协议约定，见 [ins-output-data-interface.md](ins-output-data-interface.md)——迁移算法时应对照该文档核对字段语义一致性，避免算法在两代仿真间行为不一致
-- **实时车速显示**：老仿真 MissionControlGUI 有 SpeedDisplay（订阅 `/ground_truth/state`）；新仿真 `has_rqt_control` 可加一个订阅 `/sim/odom` 的等价显示
+- **实时车速显示**：老仿真 MissionControlGUI 有 SpeedDisplay（订阅 `/ground_truth/state`）；新仿真 `has_rqt_launch` 控制面板可加一个订阅 `/sim/odom` 的等价显示
 
 ---
 

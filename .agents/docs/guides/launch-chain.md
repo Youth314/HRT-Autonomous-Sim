@@ -106,6 +106,5 @@ gz 靠 `on_exit_shutdown:=true` 随 launch 树退出。
 
 - **GUI 模式下 Ctrl+C 停不掉仿真**：Launcher 以新会话（独立进程组）启动 `has_core`，终端 Ctrl+C 不会传到子进程；请用「停止仿真」按钮或关闭 Launcher。
 - **`has run --gui false` 没有控制面板**：运行控制面板已并入 Launcher（GUI 模式）。
-  无 GUI 模式如需操控，手动开面板：`ros2 run rqt --standalone has_rqt_control.has_rqt_control_plugin.HpsRqtControlPlugin`，
-  或用 `has_testing` 的键盘/回放工具。
+  无 GUI 模式如需操控，用 `has_testing` 的键盘/回放工具。
 - **想保留日志**：GUI 勾选"日志输出"，写入 `$HAS_LOG_DIR/terminal_logs/`。

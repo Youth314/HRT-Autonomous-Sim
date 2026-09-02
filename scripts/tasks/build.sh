@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../common.sh"
 
 # 全量构建的包清单
-FULL_PACKAGES=(has_bringup has_core has_description has_gazebo has_msgs has_rqt_launch has_rqt_control has_testing)
+FULL_PACKAGES=(has_bringup has_core has_description has_gazebo has_msgs has_rqt_launch has_testing)
 # 需要在 colcon 构建前先由 ui2py 再生 UI 代码（resource/*.ui -> ui/*_ui.py）的包
 UI_PACKAGE=has_rqt_launch
 
