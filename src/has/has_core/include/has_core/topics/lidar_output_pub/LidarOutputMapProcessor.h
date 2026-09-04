@@ -45,6 +45,12 @@ public:
         Normal = 1
     };
 
+    enum class CropMode : uint8_t
+    {
+        Sector = 0,
+        Rectangle = 1
+    };
+
     struct Config
     {
         struct LidarMount
@@ -62,6 +68,18 @@ public:
         // +y 侧为正；支持非对称，如 [0.0, 60.0] 表示仅 +y 侧一半可见。
         double fov_min_deg = -60.0;
         double fov_max_deg = 60.0;
+        // 可见区域形态：sector=扇形（range + fov_deg）；rectangle=矩形走廊。
+        std::string crop_mode = "sector";
+
+        // rectangle 模式参数：以雷达为起点沿 +x（车头）向前延伸的矩形走廊，
+        // 沿车中轴 ±y 对称；该模式下忽略距离环与方位角区间。
+        struct Rect
+        {
+            double length = 20.0;  // 沿 +x 向前延伸长度
+            double width = 8.0;    // 横向全宽（半宽 = width/2）
+        };
+
+        Rect rect;
 
         struct ClutterNoise
         {
@@ -187,6 +205,7 @@ private:
     static ClutterNoiseMode ResolveClutterNoiseMode(const std::string& clutter_noise_mode_raw);
     static ColorMode ResolveColorMode(const std::string& color_mode_raw);
     static PositionNoiseMode ResolvePositionNoiseMode(const std::string& position_noise_mode_raw);
+    static CropMode ResolveCropMode(const std::string& crop_mode_raw);
 
     // 杂桶状态：记录杂桶 id、本体数据以及它的过期发布周期。
     struct ActiveClutterState
@@ -218,6 +237,7 @@ private:
     ClutterNoiseMode clutter_noise_mode_ = ClutterNoiseMode::None;
     ColorMode color_mode_ = ColorMode::Accurate;
     PositionNoiseMode position_noise_mode_ = PositionNoiseMode::None;
+    CropMode crop_mode_ = CropMode::Sector;
     uint32_t first_generated_cone_id_ = 1;
     uint32_t next_generated_cone_id_ = 1;
 
@@ -227,6 +247,9 @@ private:
     // 视野方位角区间（弧度），按 atan2 主值域 [-π, π] 判断，不跨 ±180°。
     double fov_min_rad_ = -M_PI / 3.0;
     double fov_max_rad_ = M_PI / 3.0;
+    // 矩形走廊缓存：前向长度与横向半宽。
+    double rect_length_ = 20.0;
+    double rect_half_width_ = 4.0;
 
     // 地图演化状态：记录哪些目标已经被输出到 /lidar_output。
     std::unordered_set<uint32_t> mapped_ids_;

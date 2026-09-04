@@ -10,6 +10,15 @@ lidar:
   # +y 侧为正；支持非对称写法，如 [-60.0, 60.0] 为对称 120°，
   # [0.0, 60.0] 表示仅 +y 侧一半可见。旧单值格式（总张角）已废弃。
   fov_deg: [-60.0, 60.0]
+  # 可见区域形态：sector=扇形（range_min/range_max + fov_deg）；
+  # rectangle=矩形走廊（rect.length/rect.width，从雷达位置沿 +x 向前延伸、
+  # 沿车中轴 ±y 对称，忽略距离环与方位角区间）。
+  crop_mode: rectangle
+  rect:
+    # 矩形长度：沿雷达 +x 轴（车头方向）向前延伸距离
+    length: 20.0
+    # 矩形宽度：横向全宽，沿车中轴线左右对称（半宽 = width/2）
+    width: 4.0
 
 # 杂桶噪声
 # 1) none: 无杂桶

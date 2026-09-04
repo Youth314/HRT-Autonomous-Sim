@@ -30,6 +30,7 @@ void LidarOutputMapProcessor::SetConfig(const Config& config)
     clutter_noise_mode_ = ResolveClutterNoiseMode(config_.clutter_noise.mode);
     color_mode_ = ResolveColorMode(config_.color_mode);
     position_noise_mode_ = ResolvePositionNoiseMode(config_.position_noise.mode);
+    crop_mode_ = ResolveCropMode(config_.crop_mode);
 
     config_.clutter_noise.visible_offset.spawn_prob_per_visible_cone = std::clamp(
         config_.clutter_noise.visible_offset.spawn_prob_per_visible_cone, 0.0, 1.0);
@@ -73,6 +74,12 @@ void LidarOutputMapProcessor::SetConfig(const Config& config)
     range_max_sq_ = config_.range_max * config_.range_max;
     fov_min_rad_ = config_.fov_min_deg * M_PI / 180.0;
     fov_max_rad_ = config_.fov_max_deg * M_PI / 180.0;
+
+    // 矩形走廊参数合法化：长度/宽度下限为 0，缓存半宽。
+    config_.rect.length = std::max(0.0, config_.rect.length);
+    config_.rect.width = std::max(0.0, config_.rect.width);
+    rect_length_ = config_.rect.length;
+    rect_half_width_ = config_.rect.width * 0.5;
 }
 
 LidarOutputMapProcessor::ClutterNoiseMode LidarOutputMapProcessor::ResolveClutterNoiseMode(
@@ -126,14 +133,38 @@ LidarOutputMapProcessor::PositionNoiseMode LidarOutputMapProcessor::ResolvePosit
     return PositionNoiseMode::None;
 }
 
+LidarOutputMapProcessor::CropMode LidarOutputMapProcessor::ResolveCropMode(
+    const std::string& crop_mode_raw)
+{
+    std::string mode = crop_mode_raw;
+    for (char& ch : mode)
+    {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+
+    if (mode == "rectangle")
+    {
+        return CropMode::Rectangle;
+    }
+    return CropMode::Sector;
+}
+
 bool LidarOutputMapProcessor::IsVisibleInLidar(const tf2::Vector3& p_map, const tf2::Transform& t_lidar_map) const
 {
     const tf2::Vector3 p_lidar = t_lidar_map * p_map;
     const double x = p_lidar.x();
     const double y = p_lidar.y();
     const double z = p_lidar.z();
-    const double range_sq = x * x + y * y + z * z;
 
+    // 矩形走廊：以雷达为起点沿 +x 向前延伸 length、横向 ±半宽（沿车中轴 ±y 对称），
+    // 在 xy 平面判断，忽略距离环与方位角区间。
+    if (crop_mode_ == CropMode::Rectangle)
+    {
+        return x >= 0.0 && x <= rect_length_ && std::abs(y) <= rect_half_width_;
+    }
+
+    // 扇形：距离环 + 方位角区间（z 参与距离计算）。
+    const double range_sq = x * x + y * y + z * z;
     if (range_sq < range_min_sq_ || range_sq > range_max_sq_)
     {
         return false;

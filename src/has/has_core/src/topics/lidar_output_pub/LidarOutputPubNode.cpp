@@ -249,6 +249,22 @@ bool LidarOutputPubNode::LoadProcessorConfig()
     }
     cfg.fov_min_deg = lidar["fov_deg"][0].as<double>();
     cfg.fov_max_deg = lidar["fov_deg"][1].as<double>();
+    if (lidar["crop_mode"])
+    {
+        cfg.crop_mode = lidar["crop_mode"].as<std::string>();
+    }
+    if (lidar["rect"])
+    {
+        const auto rect = lidar["rect"];
+        if (rect["length"])
+        {
+            cfg.rect.length = rect["length"].as<double>();
+        }
+        if (rect["width"])
+        {
+            cfg.rect.width = rect["width"].as<double>();
+        }
+    }
 
     if (root["clutter_noise"])
     {
