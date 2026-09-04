@@ -63,9 +63,16 @@ void LidarOutputMapProcessor::SetConfig(const Config& config)
     config_.position_noise.normal.stddev_y = std::max(0.0, config_.position_noise.normal.stddev_y);
     config_.position_noise.normal.stddev_z = std::max(0.0, config_.position_noise.normal.stddev_z);
 
+    // 视野区间合法化：min > max 时交换，保证闭区间 [min, max] 语义。
+    if (config_.fov_max_deg < config_.fov_min_deg)
+    {
+        std::swap(config_.fov_min_deg, config_.fov_max_deg);
+    }
+
     range_min_sq_ = config_.range_min * config_.range_min;
     range_max_sq_ = config_.range_max * config_.range_max;
-    tan_half_fov_ = std::tan(config_.fov_deg * 0.5 * M_PI / 180.0);
+    fov_min_rad_ = config_.fov_min_deg * M_PI / 180.0;
+    fov_max_rad_ = config_.fov_max_deg * M_PI / 180.0;
 }
 
 LidarOutputMapProcessor::ClutterNoiseMode LidarOutputMapProcessor::ResolveClutterNoiseMode(
@@ -131,12 +138,11 @@ bool LidarOutputMapProcessor::IsVisibleInLidar(const tf2::Vector3& p_map, const 
     {
         return false;
     }
-    if (x <= 0.0)
-    {
-        return false;
-    }
 
-    return std::abs(y) <= x * tan_half_fov_;
+    // 方位角区间判断：雷达系 +x 为 0°、+y 侧为正；
+    // 仅支持不跨 ±180°（atan2 主值域）的区间，如 [-60°, 60°] 或 [0°, 60°]。
+    const double bearing_rad = std::atan2(y, x);
+    return bearing_rad >= fov_min_rad_ && bearing_rad <= fov_max_rad_;
 }
 
 void LidarOutputMapProcessor::ApplyNoiseInPlace(

@@ -138,7 +138,7 @@
 - 当前字段：
   - `lidar.range_min`
   - `lidar.range_max`
-  - `lidar.fov_deg`
+  - `lidar.fov_deg`（`[min_deg, max_deg]` 方位角区间，相对雷达 +x 轴、0° 为车头、+y 侧为正，支持非对称）
   - `clutter_noise.mode`
   - `clutter_noise.visible_offset.{spawn_prob_per_visible_cone,ttl_frames_base,ttl_frames_random,delete_prob_after_ttl,offset_distance_min,offset_distance_max}`
   - `color.mode`
@@ -156,6 +156,7 @@
 4. 真实桶采用“首次看到即入图”策略，重复观测不做融合或位置更新；杂桶则可由噪声逻辑额外生成和删除。
 5. `partial_noise` 当前按“距离越远越容易出错，进入近距离后恢复正确并锁定”实现；错误颜色中 50% 为 `100`，50% 为其他颜色之一；每次错误颜色生成后会持续 `ttl_frames_base + [0, ttl_frames_random]` 个发布周期，过期后仅在再次可见时重判。
 6. `position_noise.normal` 当前按“每个 cone 首次采样一次 map 坐标系 xyz 高斯偏移，之后保持不变”实现，并在所有其他噪声处理之后叠加。
+7. `lidar.fov_deg` 按 atan2 主值域判断，区间不跨 ±180°。
 
 ---
 

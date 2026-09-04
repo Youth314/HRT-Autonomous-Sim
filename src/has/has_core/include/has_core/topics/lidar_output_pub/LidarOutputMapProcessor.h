@@ -58,7 +58,10 @@ public:
         LidarMount mount;
         double range_min = 0.0;
         double range_max = 40.0;
-        double fov_deg = 120.0;
+        // 视野范围：相对雷达 +x 轴（车头方向）的方位角区间（度），0° 为车头、
+        // +y 侧为正；支持非对称，如 [0.0, 60.0] 表示仅 +y 侧一半可见。
+        double fov_min_deg = -60.0;
+        double fov_max_deg = 60.0;
 
         struct ClutterNoise
         {
@@ -221,7 +224,9 @@ private:
     // 视场裁剪相关缓存参数。
     double range_min_sq_ = 0.0;
     double range_max_sq_ = 40.0 * 40.0;
-    double tan_half_fov_ = 0.0;
+    // 视野方位角区间（弧度），按 atan2 主值域 [-π, π] 判断，不跨 ±180°。
+    double fov_min_rad_ = -M_PI / 3.0;
+    double fov_max_rad_ = M_PI / 3.0;
 
     // 地图演化状态：记录哪些目标已经被输出到 /lidar_output。
     std::unordered_set<uint32_t> mapped_ids_;

@@ -239,7 +239,16 @@ bool LidarOutputPubNode::LoadProcessorConfig()
     cfg.mount.yaw = mount["yaw"].as<double>();
     cfg.range_min = lidar["range_min"].as<double>();
     cfg.range_max = lidar["range_max"].as<double>();
-    cfg.fov_deg = lidar["fov_deg"].as<double>();
+    // 视野范围：必填 [min_deg, max_deg] 方位角区间（度），支持非对称；
+    // 旧单值格式（总张角）已废弃，不再兼容。
+    if (!lidar["fov_deg"] || !lidar["fov_deg"].IsSequence() || lidar["fov_deg"].size() != 2)
+    {
+        RCLCPP_ERROR(this->get_logger(),
+            "lidar.fov_deg 必须为两个角的列表 [min_deg, max_deg]（如 [-60.0, 60.0]）。");
+        return false;
+    }
+    cfg.fov_min_deg = lidar["fov_deg"][0].as<double>();
+    cfg.fov_max_deg = lidar["fov_deg"][1].as<double>();
 
     if (root["clutter_noise"])
     {
