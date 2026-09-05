@@ -32,8 +32,8 @@ main() {
     rm -rf log
   fi
 
-  # rqt / Qt 运行时状态缓存（rqt 的 XDG_CONFIG_HOME 由 launch 仅对 rqt
-  # 进程注入到仓库内，见 has_bringup/launch/launch_has.launch.py）：
+  # rqt / Qt 运行时状态缓存（XDG_CONFIG_HOME 仅对 rqt 进程注入到仓库内，
+  # 见 has_bringup/launch/launch_has.launch.py）：
   # 缓存会绕过插件环境扫描，删包/改名后残留的 plugin.xml 路径会让 rqt
   # 每次启动报 "plugin.xml not found"，且重编译/重建环境都无法消除。
   # 删除后 rqt 下次启动自动重新爬取插件（仅损失界面布局记忆，无害）。

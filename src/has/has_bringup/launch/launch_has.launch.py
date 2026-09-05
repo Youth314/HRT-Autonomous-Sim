@@ -36,10 +36,9 @@ def check_env(context, *args, **kwargs):
     return actions
 
 def get_rqt_xdg_config_dir():
-    """rqt 专属 XDG 配置目录（路径须来自 HAS_CONFIG_DIR，禁止硬编码）。
+    """rqt 专属 XDG 配置目录（路径须来自 HAS_CONFIG_DIR）。
 
-    仅对 rqt 进程注入 XDG_CONFIG_HOME，隔离其 QSettings 配置
-    （$XDG_CONFIG_HOME/ros.org/rqt_gui.ini），避免全局重定向影响其它应用。
+    仅对 rqt 进程注入 XDG_CONFIG_HOME，隔离其 QSettings 配置。
     """
     rqt_config_dir = os.environ.get('HAS_RQT_CONFIG_DIR')
     if not rqt_config_dir:

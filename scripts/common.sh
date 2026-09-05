@@ -45,9 +45,8 @@ has_init_default_env() {
   export HAS_WS_PATH="${HAS_WS_PATH:-${HAS_WS_DEFAULT}}"
   mkdir -p "${HAS_WS_PATH}/.config/rqt" "${HAS_WS_PATH}/.sim_log"
   export HAS_CONFIG_DIR="${HAS_CONFIG_DIR:-${HAS_WS_PATH}/.config}"
-  # rqt 专属 XDG 配置目录。只对 rqt 子进程注入 XDG_CONFIG_HOME（见
-  # has_bringup/launch/launch_has.launch.py），不再全局重定向，避免其它
-  # 应用（VS Code、浏览器、ibus 等）的用户配置被吸入仓库。
+  # rqt 专属 XDG 配置目录：仅对 rqt 子进程注入 XDG_CONFIG_HOME
+  # （见 has_bringup/launch/launch_has.launch.py），不影响其它应用配置。
   export HAS_RQT_CONFIG_DIR="${HAS_RQT_CONFIG_DIR:-${HAS_CONFIG_DIR}/rqt}"
   export HAS_LOG_DIR="${HAS_LOG_DIR:-${HAS_WS_PATH}/.sim_log}"
   # ROS 日志格式统一（可被外部覆盖）：去重双标签 + 去掉不可读 epoch 时间，颜色分级
