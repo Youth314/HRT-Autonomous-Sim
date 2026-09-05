@@ -71,6 +71,11 @@ HAS_CONFIG_DIR="${VERIFY_DIR}" has run --gui false 2>&1 \
 
 **重要**：`terminal_log_output` 只在 GUI 路径（`has_rqt_launch` 插件）实现，`has run --gui false` 下**不会自动落盘**。无头时的终端日志要靠外部捕获（如上 `tee`，或脚本用 `setsid ... | tee` 后台化）。
 
+**后台化注意**：`has` 是 shell 函数（`setup.sh` 定义），**不会被子 shell 继承**——`setsid bash -c "has run ..."` 或任何 `bash -c` 包装都会报 `has: 未找到命令`。后台化必须：
+- 在已 `source scripts/setup.sh` 的**同一 shell** 内直接 `has run --gui false ... &`（进程存活于该 shell 会话）；或
+- 复用 `scripts/dev_sim.sh start`（封装了后台化与日志落盘）；或
+- 在新 shell 里先 `source scripts/setup.sh` 再调用。
+
 日志/产物位置：
 
 - 终端日志：`${HAS_LOG_DIR}/terminal_logs/terminal_<ts>.log`（由上面 `tee` 产生）
@@ -83,6 +88,7 @@ HAS_CONFIG_DIR="${VERIFY_DIR}" has run --gui false 2>&1 \
 ```bash
 ros2 topic list | rg 'sim/odom|current_pose|INSOutput|lidar_output|sense_cone_bbox|final_waypoints'
 ros2 topic hz /sim/odom          # 车辆里程计到达即表示仿真已开跑
+ros2 topic echo /sim/odom --once # 变体：首条消息即判定就绪，比 hz 更快，适合轮询探测
 ```
 
 ### 4.1 随机发车位姿（可选）
@@ -129,8 +135,13 @@ ros2 topic echo /sim/world_stats --field real_time_factor --once   # 实时率�
 **不要**直接 `kill` gz server 进程。标准做法是请求 gz 的 `/server_control` 服务（GUI 插件 StopSim 同款机制）：
 
 ```bash
+# Humble（Gazebo Fortress，ign 命令族）
 ign service -s /server_control --reqtype ignition.msgs.ServerControl \
   --reptype ignition.msgs.Boolean --timeout 1000 -r 'stop: 1'
+
+# Jazzy（Gazebo Harmonic，gz 命令族；ign/ignition.msgs 在 Jazzy 不可用）
+gz service -s /server_control --reqtype gz.msgs.ServerControl \
+  --reptype gz.msgs.Boolean --timeout 2000 -r 'stop: 1'
 ```
 
 机制链：gz-server 优雅退出 → `gz_sim.launch.py` 的 `on_exit_shutdown: true` 触发 → launch 树连带关闭各节点。随后等待 `has run` 的前台进程退出即可。
@@ -179,3 +190,6 @@ rm -rf "${HAS_WS_PATH}/.sim_log/verify"      # 可选：删临时配置
 - **关闭后仍有进程残留**：确认启动时用了 `setsid`/独立进程组，再用 `kill -- -PGID` 兜底；检查 `pgrep -af 'gz sim|ign gazebo'`。
 - **`$DISPLAY` 存在但指向不可用的 X server（如失效的 X 转发）时 gz server 崩溃**：表现是启动日志末尾 `X Error of failed request: BadValue` 后 `process has died`。此时 `-s` 无头也要初始化渲染引擎，而 `launch_gazebo.launch.py` 只在**没有** `$DISPLAY` 时才附加 `--headless-rendering`（EGL）；`$DISPLAY` 非空但连不上 X（CI/容器/SSH 会话常见）会误走 X 路径。无头验证统一 `unset DISPLAY`（或 `DISPLAY=` 置空）再启动即可。
 - **`$HOME` 不可写时 gz 日志缺失**：`~/.ignition/gazebo/log` 创建失败只会告警（`Failed to create log directories`），仿真照常运行，不影响验证结论；需要 gz 自己的日志时把 `HOME` 指向可写目录（如 `.sim_log/ign_home`）。
+- **`~/.ros/log` 写失败导致 launch 启动即崩**（沙箱/只读 HOME/CI 环境）：导出 `ROS_LOG_DIR` 指向可写目录（如 `${HAS_WS_PATH}/.sim_log/ros_log`）再启动，否则 `rclcpp::init` 抛 `OSError: Read-only file system`。
+- **双版本命令族差异**：Humble 用 `ign` 命令 + `ignition.msgs.*` 类型；Jazzy 必须用 `gz` 命令 + `gz.msgs.*` 类型（`ign` 命令在 Jazzy 不存在）。环境变量同理：`IGN_GAZEBO_*` 只在 Humble，Jazzy 是 `GZ_SIM_*`。判断当前版本：`source /opt/ros/${ROS_DISTRO}/setup.bash` 后 `command -v gz`。
+- **无头渲染的 EGL 告警可忽略**：SSH/CI 无显卡环境下 `gz sim -s --headless-rendering` 会打印 `libEGL warning: ... failed to create dri2 screen` 等，属渲染引擎降级提示，不影响仿真推进（RTF 正常即可判定运行良好）。
