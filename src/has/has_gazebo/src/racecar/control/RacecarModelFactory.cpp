@@ -1,6 +1,6 @@
 #include "has_gazebo/racecar/control/RacecarModelFactory.h"
 
-#include <gz/common/Console.hh>
+#include "has_gazebo/gz_log.hpp"
 
 #include <functional>
 #include <unordered_map>

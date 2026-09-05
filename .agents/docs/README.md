@@ -15,6 +15,7 @@
 - [启动链路指南](guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
 - [无头自动化仿真验证指南](guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
 - [新增话题节点指南](guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
+- [Jazzy 双机迁移开发流程](guides/jazzy-migration-workflow.md)：Humble/Jazzy 双版本并行开发的机拓扑与分工、代码同步、开发循环、工作站环境清单、验证标准与风险预案
 
 ### 设计决策
 

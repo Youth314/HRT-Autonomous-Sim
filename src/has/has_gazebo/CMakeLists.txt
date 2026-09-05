@@ -8,10 +8,22 @@ endif()
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(yaml-cpp REQUIRED)
-find_package(ignition-gazebo6 REQUIRED)
-find_package(ignition-plugin1 REQUIRED)
-find_package(ignition-math6 REQUIRED)
-find_package(ignition-common4 REQUIRED)
+# Gazebo 版本门控：Humble=Fortress(ignition-*)，Jazzy=Harmonic(gz-sim*)
+if("$ENV{ROS_DISTRO}" STREQUAL "jazzy")
+  find_package(gz-sim8 REQUIRED)
+  find_package(gz-plugin2 REQUIRED)
+  find_package(gz-math7 REQUIRED)
+  # 注意：ros-jazzy-ros-gz 的 vendor 依赖链是 gz-common5（非 gz-common6）
+  find_package(gz-common5 REQUIRED)
+  add_compile_definitions(HAS_GAZEBO_JAZZY)
+  set(HAS_GZ_DEPS gz-sim8 gz-plugin2 gz-common5)
+else()
+  find_package(ignition-gazebo6 REQUIRED)
+  find_package(ignition-plugin1 REQUIRED)
+  find_package(ignition-math6 REQUIRED)
+  find_package(ignition-common4 REQUIRED)
+  set(HAS_GZ_DEPS ignition-gazebo6 ignition-plugin1 ignition-common4)
+endif()
 # has_core 提供 TrackProvider / LaunchConfig 等 common 工具类（header-only）
 find_package(has_core REQUIRED)
 find_package(ament_index_cpp REQUIRED)
@@ -26,9 +38,7 @@ target_include_directories(odom_pub_plugin PRIVATE
 )
 
 ament_target_dependencies(odom_pub_plugin
-  ignition-gazebo6
-  ignition-plugin1
-  ignition-common4
+  ${HAS_GZ_DEPS}
 )
 
 install(TARGETS odom_pub_plugin
@@ -45,9 +55,7 @@ target_include_directories(cone_contact_plugin PRIVATE
 )
 
 ament_target_dependencies(cone_contact_plugin
-  ignition-gazebo6
-  ignition-plugin1
-  ignition-common4
+  ${HAS_GZ_DEPS}
   has_core
   ament_index_cpp
 )
@@ -73,9 +81,7 @@ target_include_directories(racecar_core_plugin PRIVATE
 )
 
 ament_target_dependencies(racecar_core_plugin
-  ignition-gazebo6
-  ignition-plugin1
-  ignition-common4
+  ${HAS_GZ_DEPS}
   has_core
   ament_index_cpp
 )

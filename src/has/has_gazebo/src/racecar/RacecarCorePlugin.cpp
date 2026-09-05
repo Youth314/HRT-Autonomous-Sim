@@ -6,13 +6,13 @@
 #include "has_gazebo/racecar/control/RacecarModelFactory.h"
 #include "has_gazebo/racecar/control/models/DynamicBicycleModel.hpp"
 
-#include <gz/common/Console.hh>
+#include "has_gazebo/gz_log.hpp"
 #include <gz/math/Pose3.hh>
 #include <gz/sim/components/PoseCmd.hh>
-#include <ignition/msgs/empty.pb.h>
-#include <ignition/msgs/int32.pb.h>
-#include <ignition/msgs/pose.pb.h>
-#include <ignition/msgs/twist.pb.h>
+#include <gz/msgs/empty.pb.h>
+#include <gz/msgs/int32.pb.h>
+#include <gz/msgs/pose.pb.h>
+#include <gz/msgs/twist.pb.h>
 
 #include <yaml-cpp/yaml.h>
 

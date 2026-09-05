@@ -2,7 +2,7 @@
 
 #include <gz/sim/Entity.hh>
 #include <gz/sim/System.hh>
-#include <gz/plugin/Register.hh>
+#include <ignition/plugin/Register.hh>
 
 #include <gz/sim/Model.hh>
 #include <gz/sim/components/Pose.hh>

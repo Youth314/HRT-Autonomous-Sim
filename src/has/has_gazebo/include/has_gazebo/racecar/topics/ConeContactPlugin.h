@@ -1,14 +1,14 @@
 #pragma once
 
 #include <gz/sim/System.hh>
-#include <gz/plugin/Register.hh>
+#include <ignition/plugin/Register.hh>
 
 #include <gz/sim/Model.hh>
 #include <gz/math/Pose3.hh>
 #include <gz/transport.hh>
 
-#include <ignition/msgs/contacts.pb.h>
-#include <ignition/msgs/stringmsg.pb.h>
+#include <gz/msgs/contacts.pb.h>
+#include <gz/msgs/stringmsg.pb.h>
 
 #include <atomic>
 #include <cstdint>

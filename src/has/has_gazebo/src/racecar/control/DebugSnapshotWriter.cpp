@@ -1,6 +1,6 @@
 #include "has_gazebo/racecar/control/DebugSnapshotWriter.h"
 
-#include <gz/common/Console.hh>
+#include "has_gazebo/gz_log.hpp"
 
 #include <algorithm>
 #include <chrono>

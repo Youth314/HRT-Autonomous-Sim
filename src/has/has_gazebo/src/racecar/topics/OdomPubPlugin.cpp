@@ -1,5 +1,7 @@
 #include "has_gazebo/racecar/topics/OdomPubPlugin.h"
 
+#include <gz/msgs/odometry.pb.h>
+
 #include <cmath>
 
 void OdomPubPlugin::Configure(const gz::sim::Entity& entity,

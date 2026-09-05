@@ -2,7 +2,7 @@
 
 #include <has_core/common/TrackProvider.hpp>
 
-#include <gz/common/Console.hh>
+#include "has_gazebo/gz_log.hpp"
 #include <gz/sim/Util.hh>
 #include <gz/sim/components/AngularVelocityCmd.hh>
 #include <gz/sim/components/Collision.hh>
