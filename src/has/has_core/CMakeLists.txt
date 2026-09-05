@@ -57,6 +57,7 @@ ament_target_dependencies(command_sub_node
   std_srvs
   autoware_msgs
   geometry_msgs
+  ament_index_cpp
 )
 
 install(TARGETS
@@ -291,6 +292,7 @@ ament_target_dependencies(sense_cone_bbox_marker_node
   std_srvs
   std_msgs
   visualization_msgs
+  ament_index_cpp
 )
 
 install(TARGETS
@@ -345,6 +347,7 @@ ament_target_dependencies(ins_output_map_pub_node
   geometry_msgs
   ins_msgs
   tf2
+  ament_index_cpp
 )
 
 install(TARGETS
@@ -404,6 +407,7 @@ ament_target_dependencies(lidar_output_marker_node
   lidar_msgs
   jsk_recognition_msgs
   visualization_msgs
+  ament_index_cpp
 )
 
 install(TARGETS
@@ -432,6 +436,7 @@ ament_target_dependencies(current_pose_pub_node
   tf2
   geometry_msgs
   nav_msgs
+  ament_index_cpp
 )
 
 install(TARGETS
@@ -454,6 +459,7 @@ ament_target_dependencies(racecar_state_node
   has_msgs
   std_msgs
   std_srvs
+  ament_index_cpp
 )
 
 install(TARGETS
@@ -476,6 +482,7 @@ ament_target_dependencies(ecu_msg_pub_node
   std_srvs
   std_msgs
   can_msgs
+  ament_index_cpp
 )
 
 install(TARGETS
