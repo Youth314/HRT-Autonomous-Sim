@@ -10,6 +10,10 @@
 
 #include <sdf/Element.hh>
 
+#include <gz/msgs/pose.pb.h>
+#include <gz/msgs/stringmsg.pb.h>
+#include <gz/msgs/twist.pb.h>
+
 #include <atomic>
 #include <chrono>
 #include <memory>
