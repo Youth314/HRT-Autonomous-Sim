@@ -118,6 +118,7 @@ README 之外的深度内容集中在 [.agents/docs/](.agents/docs/README.md)，
 - [启动链路指南](.agents/docs/guides/launch-chain.md)：两条启动路径、配置流向、优雅关闭三种方式
 - [无头自动化仿真验证指南](.agents/docs/guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
 - [新增话题节点指南](.agents/docs/guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
+- [Jazzy 双机迁移开发流程](.agents/docs/guides/jazzy-migration-workflow.md)：Humble/Jazzy 双版本并行开发的机拓扑与分工、代码同步、开发循环、工作站环境清单、验证标准与风险预案
 - [锥桶碰撞检测设计](.agents/docs/design/cone-collision-detection.md)：contact sensor 方案的约束推导与最终形态（含"锥桶为何是无重力大质量动态体"、重置信号选择等）
 - [新老仿真功能对比与迁移取舍](.agents/docs/design/legacy-sim-comparison.md)：与老仿真（Simulation_ws）的逐项功能对比、迁移建议与接口对照
 - [TrackProvider 设计与实施计划](.agents/docs/design/track-provider-plan.md)：赛道信息统一门面的设计模型与分期实施清单
