@@ -9,10 +9,10 @@ has_init_default_env
 has_source_ros_base
 has_source_workspace_if_available
 
-has_log "Workspace path: ${HAS_WS_PATH}"
-has_log "Config directory: ${HAS_CONFIG_DIR}"
-has_log "RQT config directory: ${HAS_RQT_CONFIG_DIR}"
-has_log "Log directory: ${HAS_LOG_DIR}"
+has_log "HAS 环境（根: ${HAS_WS_PATH}）"
+has_log "  config: ${HAS_CONFIG_DIR}"
+has_log "  log:    ${HAS_LOG_DIR}"
+has_log "  rqt:    ${HAS_RQT_CONFIG_DIR}"
 
 has() {
     # has 必须是 shell function，才能复用当前 shell 环境变量。
