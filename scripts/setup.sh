@@ -11,7 +11,7 @@ has_source_workspace_if_available
 
 has_log "Workspace path: ${HAS_WS_PATH}"
 has_log "Config directory: ${HAS_CONFIG_DIR}"
-has_log "XDG_CONFIG_HOME: ${XDG_CONFIG_HOME}"
+has_log "RQT config directory: ${HAS_RQT_CONFIG_DIR}"
 has_log "Log directory: ${HAS_LOG_DIR}"
 
 has() {

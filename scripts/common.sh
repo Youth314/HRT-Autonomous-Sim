@@ -43,9 +43,12 @@ has_require_command() {
 has_init_default_env() {
   # 这些目录属于运行期用户态目录，允许脚本按需自动创建。
   export HAS_WS_PATH="${HAS_WS_PATH:-${HAS_WS_DEFAULT}}"
-  mkdir -p "${HAS_WS_PATH}/.config/xdg_config_home" "${HAS_WS_PATH}/.sim_log"
+  mkdir -p "${HAS_WS_PATH}/.config/rqt" "${HAS_WS_PATH}/.sim_log"
   export HAS_CONFIG_DIR="${HAS_CONFIG_DIR:-${HAS_WS_PATH}/.config}"
-  export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-${HAS_CONFIG_DIR}/xdg_config_home}"
+  # rqt 专属 XDG 配置目录。只对 rqt 子进程注入 XDG_CONFIG_HOME（见
+  # has_bringup/launch/launch_has.launch.py），不再全局重定向，避免其它
+  # 应用（VS Code、浏览器、ibus 等）的用户配置被吸入仓库。
+  export HAS_RQT_CONFIG_DIR="${HAS_RQT_CONFIG_DIR:-${HAS_CONFIG_DIR}/rqt}"
   export HAS_LOG_DIR="${HAS_LOG_DIR:-${HAS_WS_PATH}/.sim_log}"
   # ROS 日志格式统一（可被外部覆盖）：去重双标签 + 去掉不可读 epoch 时间，颜色分级
   if [ -z "${RCUTILS_CONSOLE_OUTPUT_FORMAT+x}" ]; then

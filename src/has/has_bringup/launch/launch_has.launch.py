@@ -35,6 +35,19 @@ def check_env(context, *args, **kwargs):
         actions.append(Shutdown(reason="Missing required environment variables"))
     return actions
 
+def get_rqt_xdg_config_dir():
+    """rqt 专属 XDG 配置目录（路径须来自 HAS_CONFIG_DIR，禁止硬编码）。
+
+    仅对 rqt 进程注入 XDG_CONFIG_HOME，隔离其 QSettings 配置
+    （$XDG_CONFIG_HOME/ros.org/rqt_gui.ini），避免全局重定向影响其它应用。
+    """
+    rqt_config_dir = os.environ.get('HAS_RQT_CONFIG_DIR')
+    if not rqt_config_dir:
+        has_config_dir = os.environ.get('HAS_CONFIG_DIR')
+        if has_config_dir:
+            rqt_config_dir = os.path.join(has_config_dir, 'rqt')
+    return rqt_config_dir
+
 def generate_launch_description():
     ld = LaunchDescription()
     # 添加环境变量检查
@@ -77,9 +90,14 @@ def generate_launch_description():
     ld.add_action(randomize_node)
 
     # GUI
+    rqt_env = {}
+    rqt_xdg_config_dir = get_rqt_xdg_config_dir()
+    if rqt_xdg_config_dir:
+        rqt_env['XDG_CONFIG_HOME'] = rqt_xdg_config_dir
     has_rqt_launch = ExecuteProcess(
         cmd=['rqt', '--standalone', 'has_rqt_launch.has_rqt_launch_plugin.HasRqtLaunchPlugin', '-ht'], # -ht 表示隐藏工具栏
         output='screen',
+        additional_env=rqt_env,
         condition=IfCondition(LaunchConfiguration('use_gui')) 
     )
     ld.add_action(has_rqt_launch)

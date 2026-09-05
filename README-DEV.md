@@ -33,7 +33,7 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 │                               # can_msgs、jsk_recognition、hpl、pathplanninga 等）
 │
 ├── .config/
-│   ├── xdg_config_home/
+│   ├── rqt/                     # rqt 专属配置（仅 rqt 进程注入 XDG_CONFIG_HOME）
 │   └── launch.yaml
 │
 ├── scripts/
@@ -94,7 +94,7 @@ HPS_ws/                  # 当前工作区目录名（HAS 改名未含目录，�
 
   * `has_testing`：测试与回放工具包（Python），提供 `command_replay_node` / `command_recorder_node` 等节点，用于录制和回放 `/command` 控制命令 trace（CSV 格式，存放于 `command_traces/`），以及键盘控制、随机传送等调试节点。
 
-* `.config/`：目前仅包含 `launch.yaml`，后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
+* `.config/`：目前包含 `launch.yaml` 与 `rqt/`（rqt 专属配置，仅 rqt 进程注入为 `XDG_CONFIG_HOME`），后续考虑添加通过 rqt GUI 来管理和修改多个配置文件的功能。
 
 * `scripts/`：
   * `setup.sh`：用于设置开发环境变量，并在 shell 中注册 `has` 命令。

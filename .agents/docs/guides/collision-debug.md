@@ -38,7 +38,7 @@ ign model -m <模型名> -p         # 仅打印位姿
 
 ## 2. 查看接触点
 
-GUI 插件目录（`/usr/lib/x86_64-linux-gnu/ign-gazebo-6/plugins/gui/`）中有官方插件 **`libVisualizeContacts.so`**，可在接触发生位置实时绘制标记。前提是 world 已加载 `contact-system`（本项目 `base.sdf.xacro` 已加载）。可通过 world SDF 的 `<gui>` 段或 gui.config 加载该插件（本项目已将 `XDG_CONFIG_HOME` 隔离到 `.config/xdg_config_home`，gui.config 可纳入项目管理）。
+GUI 插件目录（`/usr/lib/x86_64-linux-gnu/ign-gazebo-6/plugins/gui/`）中有官方插件 **`libVisualizeContacts.so`**，可在接触发生位置实时绘制标记。前提是 world 已加载 `contact-system`（本项目 `base.sdf.xacro` 已加载）。可通过 world SDF 的 `<gui>` 段加载该插件；也可把 gui.config 纳入项目管理，用 `gz sim --gui-config <文件>` 显式指定（默认路径 `~/.ignition/gazebo/6/gui.config`）。
 
 原始接触数据也可直接订阅（contact sensor 的 scoped 话题，注意 Fortress 会忽略 `<sensor><topic>` 覆盖，实际话题始终为默认路径）：
 

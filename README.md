@@ -164,7 +164,8 @@ HAS_THEME=dark-cyan has run    # 深色青
 | --------- | -------------- |
 | `HAS_WS_PATH` | HAS 工作空间路径，默认为当前工作空间绝对路径 |
 | `HAS_CONFIG_DIR` | HAS 配置文件路径，默认为 `${HAS_WS_PATH}/.config` |
-| `XDG_CONFIG_HOME` | XDG 配置目录，默认为 `${HAS_CONFIG_DIR}/xdg_config_home`，用于隔离 rqt 等配置 |
+| `XDG_CONFIG_HOME` | 全局 XDG 配置目录，HAS **不**重定向；仅 rqt 子进程被注入项目内目录（见 `HAS_RQT_CONFIG_DIR`），其它应用使用用户自身配置 |
+| `HAS_RQT_CONFIG_DIR` | rqt 专属配置目录，默认为 `${HAS_CONFIG_DIR}/rqt`，仅对 rqt 进程注入为 `XDG_CONFIG_HOME` |
 | `HAS_LOG_DIR` | HAS 日志文件目录，默认为 `${HAS_WS_PATH}/.sim_log` |
 | `HAS_THEME` | UI 主题变体（BreezeStyleSheets），默认 `dark-blue` |
 | `RCUTILS_CONSOLE_OUTPUT_FORMAT` | ROS 2 控制台日志格式，默认为 `[{severity}] [{name}]: {message}`。注意：若手动覆盖该变量，请使用**单引号**赋值避免 bash 展开问题（`export RCUTILS_CONSOLE_OUTPUT_FORMAT='[{severity}] [{name}]: {message}'`） |
