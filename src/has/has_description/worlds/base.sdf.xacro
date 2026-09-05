@@ -2,6 +2,18 @@
 <sdf version="1.8" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <!-- 输入参数：赛道 YAML 配置路径 -->
   <xacro:arg name="track_config" default="" />
+  <!-- Gazebo 双版本门控：fortress=ignition 前缀（Humble），harmonic=gz 前缀（Jazzy）。
+       由 launch_gazebo.launch.py 按 ROS_DISTRO 传入。 -->
+  <xacro:arg name="gz_flavor" default="fortress" />
+  <xacro:property name="gz_flavor_val" value="$(arg gz_flavor)" />
+  <xacro:if value="${gz_flavor_val == 'harmonic'}">
+    <xacro:property name="gz_sim_prefix" value="gz-sim" />
+    <xacro:property name="gz_sim_ns" value="gz::sim" />
+  </xacro:if>
+  <xacro:if value="${gz_flavor_val != 'harmonic'}">
+    <xacro:property name="gz_sim_prefix" value="ignition-gazebo" />
+    <xacro:property name="gz_sim_ns" value="ignition::gazebo" />
+  </xacro:if>
   <!-- 从 YAML 加载赛道参数 -->
   <xacro:property name="cfg" value="${xacro.load_yaml('$(arg track_config)')}" />
 
@@ -62,28 +74,28 @@
            碰撞盒落到地面把车钉住。
          详见 docs/design/cone-collision-detection.md。 -->
     <plugin
-      filename="libignition-gazebo-physics-system.so"
-      name="ignition::gazebo::systems::Physics">
+      filename="lib${gz_sim_prefix}-physics-system.so"
+      name="${gz_sim_ns}::systems::Physics">
     </plugin>
     <plugin
-      filename="libignition-gazebo-user-commands-system.so"
-      name="ignition::gazebo::systems::UserCommands">
+      filename="lib${gz_sim_prefix}-user-commands-system.so"
+      name="${gz_sim_ns}::systems::UserCommands">
     </plugin>
     <plugin
-      filename="libignition-gazebo-scene-broadcaster-system.so"
-      name="ignition::gazebo::systems::SceneBroadcaster">
+      filename="lib${gz_sim_prefix}-scene-broadcaster-system.so"
+      name="${gz_sim_ns}::systems::SceneBroadcaster">
       <!-- 时钟话题发布频率 1kHz：use_sim_time 节点 now() 的粒度/分辨率，
            需高于最高数据发布频率（INSOutput 100Hz）以避免时钟跳变引发定时器突发 -->
       <time_publishing_frequency>1000</time_publishing_frequency>
     </plugin>
     <plugin
-      filename="libignition-gazebo-sensors-system.so"
-      name="ignition::gazebo::systems::Sensors">
+      filename="lib${gz_sim_prefix}-sensors-system.so"
+      name="${gz_sim_ns}::systems::Sensors">
       <render_engine>ogre2</render_engine>
     </plugin>
     <plugin
-      filename="libignition-gazebo-contact-system.so"
-      name="ignition::gazebo::systems::Contact">
+      filename="lib${gz_sim_prefix}-contact-system.so"
+      name="${gz_sim_ns}::systems::Contact">
     </plugin>
 
     <!-- 光源设置 -->

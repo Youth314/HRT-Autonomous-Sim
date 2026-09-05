@@ -109,6 +109,9 @@ def launch_gazebo_func(context, *args, **kwargs):
     xacro_cmd = ['xacro', xacro_file]
     if track_config and os.path.isfile(track_config):
         xacro_cmd.append(f'track_config:={track_config}')
+    # Gazebo 双版本门控：Humble=fortress(ignition 前缀)，Jazzy=harmonic(gz 前缀)
+    gz_flavor = 'harmonic' if os.environ.get('ROS_DISTRO', '') == 'jazzy' else 'fortress'
+    xacro_cmd.append(f'gz_flavor:={gz_flavor}')
     else:
         print(f'[WARN] track config 未找到，跳过锥桶生成: {track_config}', flush=True)
 
