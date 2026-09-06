@@ -16,6 +16,7 @@
 - [无头自动化仿真验证指南](guides/headless-verification.md)：实现→构建→运行→验证→清理的可重复闭环（临时配置目录、日志捕获、`/server_control` 优雅关闭、验证脚本）
 - [新增话题节点指南](guides/add-topic-node.md)：在 has_core 新增可配置话题发布节点的端到端流程（launch + rqt + 配置 + 文档）
 - [Jazzy 双机迁移开发流程](guides/jazzy-migration-workflow.md)：Humble/Jazzy 双版本并行开发的机拓扑与分工、代码同步、开发循环、工作站环境清单、验证标准与风险预案
+- [Jazzy 迁移现状](guides/jazzy-migration-status.md)：迁移分支改动主题、双侧验证数据、遗留问题、合并门槛与衔接
 
 ### 设计决策
 
@@ -30,6 +31,7 @@
 - [随机发车位姿设计](design/random-start-pose.md)：`randomize_start_pose_node` 机制——写 launch.yaml 单点落盘、蓝图 vs 有效位姿、为什么 launch 内做不了屏障（Humble 局限）、GUI 按钮与 headless `--once` 两种触发
 - [赛道中线流水线计划](design/centerline-pipeline-plan.md)：文件只存线（path）、TrackProvider 运行时采样的设计与曲线契约、editor 编辑体验与消费端分期（第 1、2 期已完成）
 - [track-editor 第 3 期工作简报](archives/track-editor-phase3-brief.md)：中线编辑功能的阶段性交接材料——必读文件索引、已定决策、工作项（工作已完成，归档供参考）
+- [编排层与前后端分离计划](design/orchestrator-plan.md)：系统生命周期统一编排（Orchestrator 状态机 + 有序关闭 + 收敛自检）、命令/状态服务化、UI 降级为服务调用者；背景源于迁移期暴露的关闭不收敛问题
 
 ### 包内专题（topics/）
 
