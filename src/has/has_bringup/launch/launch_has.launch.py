@@ -97,7 +97,10 @@ def generate_launch_description():
         cmd=['rqt', '--standalone', 'has_rqt_launch.has_rqt_launch_plugin.HasRqtLaunchPlugin', '-ht'], # -ht 表示隐藏工具栏
         output='screen',
         additional_env=rqt_env,
-        condition=IfCondition(LaunchConfiguration('use_gui')) 
+        condition=IfCondition(LaunchConfiguration('use_gui')),
+        # rqt 窗口关闭 = 外层 launch 整体退出（否则外壳与本层常驻节点
+        # randomize_start_pose_node 会残留，二次启动出现双实例）
+        on_exit=Shutdown()
     )
     ld.add_action(has_rqt_launch)
 
