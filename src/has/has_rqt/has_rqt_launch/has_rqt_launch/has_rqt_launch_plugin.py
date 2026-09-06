@@ -20,6 +20,17 @@ from has_rqt_launch.log_formatter import LogFormatter
 from has_rqt_launch.ui_style import apply_sim_status
 
 
+def _gz_tool_names():
+    """Gazebo 工具命令与消息命名空间按 ROS_DISTRO 选择。
+
+    Humble(Fortress)=ign + ignition.msgs；Jazzy(Harmonic)=gz + gz.msgs——
+    Harmonic 不提供 ign 命令，服务端注册 gz.msgs.* 类型。
+    """
+    if os.environ.get('ROS_DISTRO', '') == 'jazzy':
+        return 'gz', 'gz.msgs'
+    return 'ign', 'ignition.msgs'
+
+
 def _classify_service_result(result):
     """根据 ign service 的输出判断请求是否真正送达。
 
@@ -47,15 +58,16 @@ def _request_gz_service(service, reqtype, reptype, request_text,
                         retries=1, retry_interval=1.0, timeout_ms=5000):
     """带重试地调用 gz 服务请求，返回 (is_success, detail)。
 
-    ign 用 shutil.which('ign') 从 PATH 解析（与 gz_sim.launch.py 的
-    get_executable_path('ign') 一致，保证客户端与服务端同版本同 transport），
-    解析不到再回退固定路径。外层 subprocess 超时 = timeout_ms + 3s 余量，
-    避免外层提前掐掉内层请求。
+    工具命令按 ROS_DISTRO 选择（_gz_tool_names），用 shutil.which 从 PATH 解析
+    （与 gz_sim.launch.py 的 get_executable_path 一致，保证客户端与服务端
+    同版本同 transport），解析不到再回退固定路径。外层 subprocess 超时 =
+    timeout_ms + 3s 余量，避免外层提前掐掉内层请求。
     """
-    ign_bin = shutil.which('ign') or '/usr/bin/ign'
+    cmd_name, _ns = _gz_tool_names()
+    gz_bin = shutil.which(cmd_name) or f'/usr/bin/{cmd_name}'
     detail = ''
     for attempt in range(retries + 1):
-        cmd = [ign_bin, 'service', '-s', service,
+        cmd = [gz_bin, 'service', '-s', service,
                '--reqtype', reqtype,
                '--reptype', reptype,
                '--timeout', str(timeout_ms),
@@ -313,10 +325,11 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         ign service 的 returncode 在超时与成功时都是 0，因此按响应文本
         （data: true / timed out）严格判定是否送达，避免"已请求"假成功。
         """
+        _cmd, msgs_ns = _gz_tool_names()
         ok, detail = _request_gz_service(
             '/server_control',
-            'ignition.msgs.ServerControl',
-            'ignition.msgs.Boolean',
+            f'{msgs_ns}.ServerControl',
+            f'{msgs_ns}.Boolean',
             'stop: 1',
             retries=retries,
             retry_interval=retry_interval,
@@ -361,11 +374,12 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             if proc.poll() is not None:
                 break
         if proc.poll() is None:
-            # gz-server 脱离进程组的最后兜底（argv 含 'ign gazebo'，即
-            # ruby /usr/bin/ign gazebo ...，headless 下就是服务器本体）。
+            # gz-server 脱离进程组的最后兜底（argv 含 'ign gazebo'/'gz sim'，
+            # headless 下就是服务器本体；进程名按版本选择）。
+            gz_proc = 'gz sim' if os.environ.get('ROS_DISTRO', '') == 'jazzy' else 'ign gazebo'
             try:
                 result = subprocess.run(
-                    ['pkill', '-9', '-f', 'ign gazebo'],
+                    ['pkill', '-9', '-f', gz_proc],
                     capture_output=True, text=True, timeout=5,
                 )
                 print(f'[WARN] 已对 gz-server 执行 pkill -9 (rc={result.returncode})。', flush=True)
@@ -388,14 +402,16 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
     def _request_pause_gazebo(self, pause):
         """调用 gz 的 /world/default_world/control 服务暂停/恢复仿真。
 
-        请求类型 ignition.msgs.WorldControl，其 pause 字段为 true 暂停、false 恢复。
+        请求类型按版本选择（ignition.msgs/gz.msgs.WorldControl），
+        其 pause 字段为 true 暂停、false 恢复。
         与 _request_server_stop 相同，按响应文本严格判定送达与否；暂停失败无害，
         不做重试升级。
         """
+        _cmd, msgs_ns = _gz_tool_names()
         ok, detail = _request_gz_service(
             '/world/default_world/control',
-            'ignition.msgs.WorldControl',
-            'ignition.msgs.Boolean',
+            f'{msgs_ns}.WorldControl',
+            f'{msgs_ns}.Boolean',
             'pause: 1' if pause else 'pause: 0',
             retries=0,
             timeout_ms=5000,

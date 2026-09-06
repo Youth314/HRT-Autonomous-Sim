@@ -108,9 +108,12 @@ cmd_stop() {
 
   # 优雅停止：请求 gz 的 /server_control 服务（按分区路由，只作用于本 sim 的 gz-server）。
   # gz-server 退出 → on_exit_shutdown 触发 → launch 树连带关闭各节点。
-  if has_require_command ign; then
-    if ign service -s /server_control --reqtype ignition.msgs.ServerControl \
-      --reptype ignition.msgs.Boolean --timeout 1000 -r 'stop: 1' >/dev/null 2>&1; then
+  # 命令族按 ROS_DISTRO：Humble=ign/ignition.msgs，Jazzy=gz/gz.msgs（Harmonic 无 ign）。
+  local gz_bin="ign" gz_ns="ignition.msgs"
+  if [[ "${ROS_DISTRO:-}" == "jazzy" ]]; then gz_bin="gz"; gz_ns="gz.msgs"; fi
+  if has_require_command "${gz_bin}"; then
+    if "${gz_bin}" service -s /server_control --reqtype "${gz_ns}.ServerControl" \
+      --reptype "${gz_ns}.Boolean" --timeout 1000 -r 'stop: 1' >/dev/null 2>&1; then
       has_log "已请求 gz-server 优雅停止。"
     else
       has_error "调用 /server_control 失败，将直接杀进程组兜底。"
