@@ -4,8 +4,6 @@
 
     <static>true</static>
 
-    <type>ground</type>
-
     <link name="link">
 
       <!-- 碰撞 -->
