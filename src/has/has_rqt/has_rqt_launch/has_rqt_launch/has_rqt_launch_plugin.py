@@ -317,13 +317,18 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
         self._update_sim_controls()
 
     def _request_server_stop(self, retries=1, retry_interval=1.0,
-                             timeout_ms=5000, escalate=False):
-        """带重试地请求 gz-server 优雅停止；escalate=True 时失败后升级进程级强杀。
+                             timeout_ms=5000, escalate=False, wait_exit_s=10.0):
+        """带重试地请求 gz-server 优雅停止；成功后等待 launch 树收敛退出。
 
         该服务按 gz transport 分区路由，只作用于本机本分区的 gz-server，
         是官方设计的无头模式停止入口，不误杀其他进程。
-        ign service 的 returncode 在超时与成功时都是 0，因此按响应文本
+        gz service 的 returncode 在超时与成功时都是 0，因此按响应文本
         （data: true / timed out）严格判定是否送达，避免"已请求"假成功。
+
+        收敛等待：请求成功只代表 gz-server 已退出，整树关闭还依赖
+        gz_sim.launch.py 的 on_exit_shutdown 间接链；轮询 sim_process
+        退出确认全树收敛，超时说明链未生效（会残留旧节点继续驱动车辆），
+        按 escalate 升级进程级强杀补齐。
         """
         _cmd, msgs_ns = _gz_tool_names()
         ok, detail = _request_gz_service(
@@ -336,7 +341,19 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
             timeout_ms=timeout_ms,
         )
         if ok:
-            print('[INFO] gz-server 停止请求已送达并确认 (data: true)。', flush=True)
+            proc = self.sim_process
+            if proc is not None:
+                deadline = time.time() + wait_exit_s
+                while time.time() < deadline and proc.poll() is None:
+                    time.sleep(0.2)
+                if proc.poll() is None:
+                    print(
+                        f'[WARN] gz-server 已停止但 launch 树 {wait_exit_s:.0f}s 内未收敛，'
+                        '升级进程级强杀兜底。', flush=True)
+                    if escalate:
+                        self._force_kill_sim()
+                    return False
+            print('[INFO] gz-server 停止请求已送达，launch 树已收敛退出。', flush=True)
             return True
         print(f'[WARN] 调用 /server_control 失败: {detail}。', flush=True)
         if escalate:
@@ -600,15 +617,17 @@ class HasRqtLaunchPlugin(ConfigControllerMixin, ControlPanelMixin, Plugin):
 
         先打印日志再调用 _request_server_stop：若进程在请求完成前被强制结束，
         日志只会有本条，不会有 _request_server_stop 的结果，据此可定位问题。
-        失败时 escalate=True 触发进程级强杀兜底，避免插件退出后残留 gz-server。
-        单次短超时（3s）以尽量挤进 launch 的 SIGTERM 宽限内。
+        失败或收敛超时 escalate=True 触发进程级强杀兜底，避免插件退出后
+        残留 gz-server / 节点。wait_exit_s=3 限制关窗等待时长：
+        收敛确认在 Windows 关闭宽限内尽力而为，超时直接强杀，不拖住退出。
         """
         proc = self.sim_process
         if proc is not None and proc.poll() is None:
             print('[INFO] 插件关闭，正在请求 gz-server 优雅停止...', flush=True)
             try:
                 self._request_server_stop(
-                    retries=0, retry_interval=0.5, timeout_ms=3000, escalate=True)
+                    retries=0, retry_interval=0.5, timeout_ms=3000,
+                    escalate=True, wait_exit_s=3.0)
             except Exception:
                 pass
         self.sim_process = None

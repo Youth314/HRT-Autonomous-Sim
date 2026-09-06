@@ -1,5 +1,7 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, LogInfo,
+                            OpaqueFunction, RegisterEventHandler, Shutdown)
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.substitutions import FindPackageShare
 
@@ -47,6 +49,21 @@ def load_start_pose():
     return start_pose
 
 
+def on_create_exit(event, context):
+    """ros_gz_sim create 退出码非 0 时显性失败：报错并中止启动。
+
+    不设 -allow_renaming：实体重名（旧世界残留/重复启动）是错误而非
+    可静默降级的场景，racecar_0 只掩盖根因。
+    """
+    if event.returncode != 0:
+        return [
+            LogInfo(msg=f'[ERROR] racecar 实体创建失败（退出码 {event.returncode}），'
+                        '可能世界中已存在同名实体或 create 服务异常，启动中止。'),
+            Shutdown(reason='racecar entity creation failed'),
+        ]
+    return []
+
+
 def load_racecar_func(context, *args, **kwargs):
     # 包安装目录下的 xacro 路径
     description_share = FindPackageShare('has_description').find('has_description')
@@ -90,14 +107,14 @@ def load_racecar_func(context, *args, **kwargs):
     # 从 launch.yaml 读取赛道起点作为赛车 spawn 位姿
     start_pose = load_start_pose()
 
-    # 调用 ros_gz_sim create 生成实体
+    # 调用 ros_gz_sim create 生成实体；不设 -allow_renaming，
+    # 重名（旧世界残留/重复启动）会直接失败并经 on_create_exit 显性报错。
     load_racecar = ExecuteProcess(
         cmd=[
             'ros2', 'run', 'ros_gz_sim', 'create',
             '-world', world_name,
             '-string', sdf_string,
             '-name', entity_name,
-            '-allow_renaming',
             '-x', str(start_pose['x']),
             '-y', str(start_pose['y']),
             '-z', str(start_pose['z']),
@@ -108,7 +125,12 @@ def load_racecar_func(context, *args, **kwargs):
         output='screen'
     )
 
-    return [load_racecar]
+    # create 进程退出时检查结果：失败则中止 launch（排查重复实体/服务异常）
+    check_create = RegisterEventHandler(
+        OnProcessExit(target_action=load_racecar, on_exit=on_create_exit)
+    )
+
+    return [load_racecar, check_create]
 
 
 def generate_launch_description():
